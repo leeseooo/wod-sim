@@ -20,7 +20,7 @@ const game = {
   dl: createDeadlift({ loadRel: 0.5 }),
   input: { pull: false, fatigue: 0 },
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
-  model: { athlete: null, barbell: null },
+  model: { athlete: null, barbell: null, rowing: null, platform: null },
   rig: null,
 };
 
@@ -69,17 +69,31 @@ window.addEventListener('keyup', (e) => {
 });
 
 async function boot() {
-  const [athlete, barbell] = await Promise.all([
-    loadModel(new URL('../public/models/athlete.glb', import.meta.url).href),
-    loadModel(new URL('../public/models/barbell.glb', import.meta.url).href),
+  const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
+  const [athlete, barbell, rowing, platform] = await Promise.all([
+    loadModel(url('athlete')),
+    loadModel(url('barbell')),
+    loadModel(url('rowing')),
+    loadModel(url('platform')),
   ]);
   game.model.athlete = athlete;
   game.model.barbell = barbell;
+  game.model.rowing = rowing;
+  game.model.platform = platform;
   if (athlete) {
     view.scene.add(athlete.scene);
     game.rig = createRig(athlete.scene);
   }
   if (barbell) view.scene.add(barbell.scene);
+  // 임시 배치: 장비를 옆에 세워 로드와 재질을 확인한다. 실제 배치는 박스 장면에서 정한다.
+  if (rowing) {
+    rowing.scene.position.set(-2.4, 0, -1);
+    view.scene.add(rowing.scene);
+  }
+  if (platform) {
+    platform.scene.position.set(2.4, 0, 0);
+    view.scene.add(platform.scene);
+  }
   draw();
 }
 
@@ -142,6 +156,8 @@ if (DEV) {
     setLoad: (loadRel) => {
       game.dl.loadRel = loadRel;
     },
+    // 모델이 읽혔는지(null 이면 로드 실패)
+    loaded: () => Object.fromEntries(Object.entries(game.model).map(([k, v]) => [k, !!v])),
     shot: () => canvas.toDataURL('image/png'),
   };
 }

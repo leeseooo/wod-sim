@@ -28,6 +28,8 @@ page.on('response', (r) => {
 page.on('console', (m) => {
   if (m.text().includes('Failed to load resource')) return; // 주소는 위 response 가 알려 준다
   if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
+  // 모델 로드 실패는 경고로 나오지만 장면이 비는 큰 문제라 오류로 센다
+  if (m.type() === 'warning' && m.text().includes('[wod-sim]')) errors.push(`warn: ${m.text()}`);
 });
 
 await page.goto(url);
