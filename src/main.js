@@ -1,0 +1,106 @@
+import { createClock, splitDt, tickClock } from './core/clock.js';
+import { createDeadlift, stepDeadlift } from './core/deadlift.js';
+import { createScene, loadModel } from './render/scene.js';
+
+// 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
+const DEV = import.meta.env.DEV;
+
+const canvas = document.getElementById('stage');
+const timerEl = document.getElementById('timer');
+const repsEl = document.getElementById('reps');
+
+const view = createScene(canvas);
+const TIME_CAP = 720;
+const TARGET_REPS = 10;
+
+const game = {
+  clock: createClock(TIME_CAP),
+  dl: createDeadlift({ loadRel: 0.5 }),
+  input: { pull: false, fatigue: 0 },
+  manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
+  model: { athlete: null, barbell: null },
+};
+
+// 코어 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
+function advance(sec) {
+  for (const dt of splitDt(sec)) {
+    tickClock(game.clock, dt);
+    if (game.clock.done) break;
+    stepDeadlift(game.dl, game.input, dt);
+  }
+}
+
+function fmt(t) {
+  const left = Math.max(0, TIME_CAP - t);
+  const m = Math.floor(left / 60);
+  const s = Math.floor(left % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function draw() {
+  timerEl.textContent = fmt(game.clock.t);
+  repsEl.textContent = `DEADLIFT ${game.dl.reps} / ${TARGET_REPS}`;
+  view.renderer.render(view.scene, view.camera);
+}
+
+let last = performance.now();
+function frame(now) {
+  if (!game.manual) {
+    advance((now - last) / 1000);
+    draw();
+  }
+  last = now;
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    game.input.pull = true;
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') game.input.pull = false;
+});
+
+async function boot() {
+  const [athlete, barbell] = await Promise.all([
+    loadModel(new URL('../public/models/athlete.glb', import.meta.url).href),
+    loadModel(new URL('../public/models/barbell.glb', import.meta.url).href),
+  ]);
+  game.model.athlete = athlete;
+  game.model.barbell = barbell;
+  if (athlete) view.scene.add(athlete.scene);
+  if (barbell) view.scene.add(barbell.scene);
+  draw();
+}
+
+if (DEV) {
+  // 훅: 에이전트와 시험이 같은 길로 조종한다.
+  window.__wodSim = {
+    state: () => ({
+      t: game.clock.t,
+      phase: game.dl.phase,
+      progress: game.dl.progress,
+      reps: game.dl.reps,
+      noReps: game.dl.noReps,
+    }),
+    advance: (sec) => {
+      advance(sec);
+      draw();
+    },
+    setManual: (v) => {
+      game.manual = !!v;
+    },
+    press: (down) => {
+      game.input.pull = !!down;
+    },
+    setLoad: (loadRel) => {
+      game.dl.loadRel = loadRel;
+    },
+    shot: () => canvas.toDataURL('image/png'),
+  };
+}
+
+boot();
+requestAnimationFrame(frame);

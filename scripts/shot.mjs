@@ -1,0 +1,47 @@
+// 개발 서버에 떠 있는 wod-sim 을 Chrome 으로 열어 훅으로 조종하고 스크린샷을 찍는다.
+// 사용: node wod-sim/scripts/shot.mjs <url> <out.png> [명령...]
+//   명령: advance:<초>  press:<0|1>  load:<0..1>  wait:<ms>
+// 예: node wod-sim/scripts/shot.mjs http://127.0.0.1:5191/wod-sim/index.html /tmp/a.png press:1 advance:0.6
+import process from 'node:process';
+import { chromium } from 'playwright-core';
+
+const [url, out, ...cmds] = process.argv.slice(2);
+if (!url || !out) {
+  console.error('사용: node wod-sim/scripts/shot.mjs <url> <out.png> [명령...]');
+  process.exit(2);
+}
+
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  headless: true,
+  args: ['--use-gl=angle'],
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
+});
+
+await page.goto(url);
+await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
+await page.waitForTimeout(1500); // GLB 로드 대기
+await page.evaluate(() => window.__wodSim.setManual(true));
+
+for (const c of cmds) {
+  const [name, arg] = c.split(':');
+  if (name === 'advance') await page.evaluate((s) => window.__wodSim.advance(s), Number(arg));
+  else if (name === 'press') await page.evaluate((v) => window.__wodSim.press(v), arg === '1');
+  else if (name === 'load') await page.evaluate((v) => window.__wodSim.setLoad(v), Number(arg));
+  else if (name === 'wait') await page.waitForTimeout(Number(arg));
+  else console.warn(`모르는 명령: ${c}`);
+}
+
+console.log(JSON.stringify(await page.evaluate(() => window.__wodSim.state())));
+await page.screenshot({ path: out });
+await browser.close();
+if (errors.length) {
+  console.error(errors.join('\n'));
+  process.exit(1);
+}
