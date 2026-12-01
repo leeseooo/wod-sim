@@ -59,6 +59,8 @@ function draw() {
   // 운동 장비는 쓰는 운동에서만 보인다
   const bar = game.model.barbell?.scene;
   if (bar) bar.visible = game.ex === 'deadlift';
+  const rower = game.model.rowing?.scene;
+  if (rower) rower.visible = game.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
   if (game.rig) {
     if (game.ex === 'burpee') applyBurpee(game.rig, game.burpee, { time: t });
     else if (game.ex === 'rowing')
@@ -153,8 +155,26 @@ if (DEV) {
           .getWorldPosition(new Vector3())
           .toArray()
           .map((v) => +v.toFixed(3));
-      for (const n of ['hand_l', 'hand_r', 'upperarm_l', 'foot_l', 'foot_r', 'pelvis', 'Head'])
+      for (const n of [
+        'hand_l',
+        'hand_r',
+        'upperarm_l',
+        'lowerarm_l',
+        'thigh_l',
+        'calf_l',
+        'foot_l',
+        'foot_r',
+        'pelvis',
+        'spine_03',
+        'Head',
+      ])
         out[n] = w(rig.bones[n]);
+      // 로잉 머신 노드(있을 때만)
+      const rower = game.model.rowing?.scene;
+      for (const n of ['Seat', 'Handle', 'Chain', 'Footplate_L', 'Footplate_R']) {
+        const g = rower?.getObjectByName(n);
+        if (g) out[n] = w(g);
+      }
       for (const n of ['Grip_L', 'Grip_R']) {
         const g = bar?.getObjectByName(n);
         if (g) out[n] = w(g);
