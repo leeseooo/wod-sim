@@ -6,6 +6,7 @@
 처리:
   - 몸(SuperHero_Male)과 눈(Eyes)만 가져온다. 눈썹(머리카락 재질을 쓴다)과 가져오기가 만든 기본 큐브 등은 지운다.
   - 리그(뼈 65개, 이름과 계층 그대로)를 유지한다. 아마추어 오브젝트는 Armature, 메시는 Body, Eyes.
+  - 팔(upperarm, lowerarm)을 뼈 길이 방향으로만 ARM_LENGTH_SCALE 배 늘린다. 손과 손가락은 그대로다.
   - 몸 텍스처(basecolor, normal, roughness)를 1024x1024 로 줄이고, 눈은 basecolor 만 쓴다.
   - 원본 roughness 텍스처는 B 채널이 255 라 그대로 쓰면 피부가 금속이 된다. 금속성은 0 으로 못 박는다.
   - 쓰지 않는 UV 층과 꼭짓점 색은 지운다.
@@ -17,6 +18,8 @@ import bpy
 
 TEX_SIZE = 1024
 EYE_TEX_SIZE = 256
+# 팔 길이 배율. 어깨(upperarm 머리)에서 손목(hand 머리)까지 원본 0.4945 m 를 약 0.56 m 로 늘린다.
+ARM_LENGTH_SCALE = 1.133
 WEBP_QUALITY = 85
 
 
@@ -73,6 +76,54 @@ def clean_material(mat, new_name, size, drop_normal):
             shrink(n.image, size)
 
 
+def lengthen_arms(arm, meshes, factor):
+    """upperarm 과 lowerarm 을 뼈 길이 방향(로컬 Y)으로만 factor 배 늘린다.
+
+    포즈 모드에서 늘리고, 늘어난 모양을 메시에 굽고(Armature 모디파이어 적용), 포즈를 휴식 포즈로 적용한다.
+    손(hand)과 손가락은 크기를 그대로 두려고 lowerarm 과 hand 의 스케일 상속을 끈다.
+    뼈 이름, 계층, 회전은 바뀌지 않는다.
+    """
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode="POSE")
+    for side in ("l", "r"):
+        for nm in (f"upperarm_{side}", f"lowerarm_{side}"):
+            arm.pose.bones[nm].scale = (1.0, factor, 1.0)
+        for nm in (f"lowerarm_{side}", f"hand_{side}"):
+            arm.data.bones[nm].inherit_scale = "NONE"
+    bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # 늘어난 자세를 메시에 굽는다
+    for o in meshes:
+        bpy.ops.object.select_all(action="DESELECT")
+        bpy.context.view_layer.objects.active = o
+        o.select_set(True)
+        for mod in [m for m in o.modifiers if m.type == "ARMATURE"]:
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    # 포즈를 휴식 포즈로 만든다
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.ops.pose.select_all(action="SELECT")
+    bpy.ops.pose.armature_apply(selected=False)
+    for pb in arm.pose.bones:
+        pb.scale = (1.0, 1.0, 1.0)
+    for side in ("l", "r"):
+        for nm in (f"lowerarm_{side}", f"hand_{side}"):
+            arm.data.bones[nm].inherit_scale = "FULL"
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # 메시를 다시 아마추어에 묶는다
+    for o in meshes:
+        mod = o.modifiers.new(name="Armature", type="ARMATURE")
+        mod.object = arm
+        o.parent = arm
+
+
 def main():
     src, dst = parse_args()
     clear_scene()
@@ -92,6 +143,8 @@ def main():
     body.data.name = "Body"
     eyes.name = "Eyes"
     eyes.data.name = "Eyes"
+
+    lengthen_arms(arm, [body, eyes], ARM_LENGTH_SCALE)
 
     for o in (body, eyes):
         me = o.data
