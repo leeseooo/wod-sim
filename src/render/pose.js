@@ -63,20 +63,20 @@ export function createRig(athleteScene) {
   return { bones, fingers, rest, anklePos, footQuat };
 }
 
-function resetPose(rig) {
+export function resetPose(rig) {
   for (const [b, r] of rig.rest) {
     b.quaternion.copy(r.q);
     b.position.copy(r.p);
   }
 }
 
-function rotX(bone, rig, rad) {
+export function rotX(bone, rig, rad) {
   const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), rad);
   bone.quaternion.copy(rig.rest.get(bone).q).multiply(q);
 }
 
 // 발목 뼈를 휴식 때의 월드 방향으로 되돌려 발바닥이 바닥에 평평하게 둔다.
-function levelFoot(rig, side) {
+export function levelFoot(rig, side) {
   const foot = rig.bones[`foot_${side}`];
   foot.parent.updateWorldMatrix(true, false);
   const parentQ = foot.parent.getWorldQuaternion(new Quaternion());

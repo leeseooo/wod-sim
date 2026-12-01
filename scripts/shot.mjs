@@ -38,8 +38,12 @@ await page.waitForTimeout(1500); // GLB 로드 대기
 await page.evaluate(() => window.__wodSim.setManual(true));
 
 for (const c of cmds) {
-  const [name, arg] = c.split(':');
-  if (name === 'advance') await page.evaluate((s) => window.__wodSim.advance(s), Number(arg));
+  const [name, ...rest] = c.split(':');
+  const arg = rest.join(':'); // patch 의 JSON 에 콜론이 있어서 첫 콜론에서만 나눈다
+  if (name === 'ex') await page.evaluate((v) => window.__wodSim.setExercise(v), arg);
+  else if (name === 'patch')
+    await page.evaluate((v) => window.__wodSim.patchState(v), JSON.parse(arg));
+  else if (name === 'advance') await page.evaluate((s) => window.__wodSim.advance(s), Number(arg));
   else if (name === 'press') await page.evaluate((v) => window.__wodSim.press(v), arg === '1');
   else if (name === 'load') await page.evaluate((v) => window.__wodSim.setLoad(v), Number(arg));
   else if (name === 'progress')

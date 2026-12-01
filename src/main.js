@@ -1,7 +1,11 @@
 import { Vector3 } from 'three';
 import { createClock, splitDt, tickClock } from './core/clock.js';
 import { createDeadlift, stepDeadlift } from './core/deadlift.js';
+import { createBurpee, stepBurpee } from './core/burpee.js';
+import { createRowing, stepRowing } from './core/rowing.js';
 import { createRig, applyDeadlift } from './render/pose.js';
+import { applyBurpee } from './render/pose-burpee.js';
+import { applyRowing } from './render/pose-rowing.js';
 import { createScene, loadModel } from './render/scene.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
@@ -17,7 +21,10 @@ const TARGET_REPS = 10;
 
 const game = {
   clock: createClock(TIME_CAP),
+  ex: 'deadlift', // 지금 하는 운동: deadlift | burpee | rowing (스파이크 동안은 훅으로만 바꾼다)
   dl: createDeadlift({ loadRel: 0.5 }),
+  burpee: createBurpee(),
+  row: createRowing({ targetM: 200 }),
   input: { pull: false, fatigue: 0 },
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   model: { athlete: null, barbell: null, rowing: null, platform: null },
@@ -29,7 +36,9 @@ function advance(sec) {
   for (const dt of splitDt(sec)) {
     tickClock(game.clock, dt);
     if (game.clock.done) break;
-    stepDeadlift(game.dl, game.input, dt);
+    if (game.ex === 'burpee') stepBurpee(game.burpee, { press: game.input.pull, fatigue: 0 }, dt);
+    else if (game.ex === 'rowing') stepRowing(game.row, { pull: game.input.pull, fatigue: 0 }, dt);
+    else stepDeadlift(game.dl, game.input, dt);
   }
 }
 
@@ -42,9 +51,20 @@ function fmt(t) {
 
 function draw() {
   timerEl.textContent = fmt(game.clock.t);
-  repsEl.textContent = `DEADLIFT ${game.dl.reps} / ${TARGET_REPS}`;
-  if (game.rig)
-    applyDeadlift(game.rig, game.model.barbell?.scene ?? null, game.dl, { time: game.clock.t });
+  const t = game.clock.t;
+  if (game.ex === 'burpee') repsEl.textContent = `BURPEE ${game.burpee.reps} / ${TARGET_REPS}`;
+  else if (game.ex === 'rowing')
+    repsEl.textContent = `ROW ${Math.floor(game.row.distance)} / 200 m`;
+  else repsEl.textContent = `DEADLIFT ${game.dl.reps} / ${TARGET_REPS}`;
+  // 운동 장비는 쓰는 운동에서만 보인다
+  const bar = game.model.barbell?.scene;
+  if (bar) bar.visible = game.ex === 'deadlift';
+  if (game.rig) {
+    if (game.ex === 'burpee') applyBurpee(game.rig, game.burpee, { time: t });
+    else if (game.ex === 'rowing')
+      applyRowing(game.rig, game.model.rowing?.scene ?? null, game.row, { time: t });
+    else applyDeadlift(game.rig, bar ?? null, game.dl, { time: t });
+  }
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -151,6 +171,16 @@ if (DEV) {
     setCamera: (x, y, z, tx, ty, tz) => {
       view.camera.position.set(x, y, z);
       view.camera.lookAt(tx, ty, tz);
+      draw();
+    },
+    // 운동 전환과 상태 직접 지정(포즈 확인용). 코어 규칙은 거치지 않는다.
+    setExercise: (name) => {
+      game.ex = name;
+      draw();
+    },
+    patchState: (patch) => {
+      const s = game.ex === 'burpee' ? game.burpee : game.ex === 'rowing' ? game.row : game.dl;
+      Object.assign(s, patch);
       draw();
     },
     setLoad: (loadRel) => {
