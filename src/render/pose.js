@@ -4,6 +4,9 @@ import { solveTwoBone } from './ik.js';
 
 const RAD = Math.PI / 180;
 const LEAN_SPLIT = { pelvis: 0.3, spine_01: 0.25, spine_02: 0.25, spine_03: 0.2 };
+// 바 가운데에서 손잡이까지 거리(m), 손목은 쥔 바보다 이만큼 위에 온다
+const GRIP_X = 0.27;
+const WRIST_LIFT = 0.06;
 const FINGER = /(index|middle|ring|pinky)/i;
 
 // 캐릭터 GLB 에서 뼈를 찾고, 휴식(T포즈) 값을 복사해 둔다. 포즈는 항상 휴식에서 다시 만든다.
@@ -109,17 +112,10 @@ export function applyDeadlift(rig, bar, state, keys = DEADLIFT_KEYS) {
   if (bar) bar.position.copy(barPos);
 
   // 팔: 손목을 바의 손잡이 자리로 뻗는다. 팔꿈치는 뒤로 향한다.
-  const grip = bar?.getObjectByName?.('Grip_L') ? null : 0.27;
+  // 캐릭터의 왼쪽은 월드 +X 다(바 GLB 의 Grip_L 은 -X 라서 이름이 아니라 좌우 위치로 잡는다).
   for (const side of ['l', 'r']) {
     const sx = side === 'l' ? 1 : -1;
-    let target;
-    const gripNode = bar?.getObjectByName?.(`Grip_${side.toUpperCase()}`);
-    if (gripNode) {
-      bar.updateMatrixWorld(true);
-      target = gripNode.getWorldPosition(new Vector3());
-    } else {
-      target = new Vector3(barPos.x + sx * (grip ?? 0.27), barPos.y, barPos.z);
-    }
+    const target = new Vector3(barPos.x + sx * GRIP_X, barPos.y + WRIST_LIFT, barPos.z);
     solveTwoBone(
       b[`upperarm_${side}`],
       b[`lowerarm_${side}`],

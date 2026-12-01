@@ -44,6 +44,8 @@ for (const c of cmds) {
 }
 
 console.log(JSON.stringify(await page.evaluate(() => window.__wodSim.state())));
+if (process.env.PROBE)
+  console.log(JSON.stringify(await page.evaluate(() => window.__wodSim.probe())));
 await page.screenshot({ path: out });
 await browser.close();
 if (errors.length) {

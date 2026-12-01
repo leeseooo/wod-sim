@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { createClock, splitDt, tickClock } from './core/clock.js';
 import { createDeadlift, stepDeadlift } from './core/deadlift.js';
 import { createRig, applyDeadlift } from './render/pose.js';
@@ -105,6 +106,25 @@ if (DEV) {
     setProgress: (p) => {
       game.dl.progress = p;
       draw();
+    },
+    // 접촉 점검용: 손, 발, 손잡이의 월드 좌표(m)
+    probe: () => {
+      const out = {};
+      const rig = game.rig;
+      const bar = game.model.barbell?.scene;
+      if (!rig) return out;
+      const w = (o) =>
+        o
+          .getWorldPosition(new Vector3())
+          .toArray()
+          .map((v) => +v.toFixed(3));
+      for (const n of ['hand_l', 'hand_r', 'upperarm_l', 'foot_l', 'foot_r', 'pelvis', 'Head'])
+        out[n] = w(rig.bones[n]);
+      for (const n of ['Grip_L', 'Grip_R']) {
+        const g = bar?.getObjectByName(n);
+        if (g) out[n] = w(g);
+      }
+      return out;
     },
     setCamera: (x, y, z, tx, ty, tz) => {
       view.camera.position.set(x, y, z);
