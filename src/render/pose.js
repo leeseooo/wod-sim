@@ -8,9 +8,10 @@ const LEAN_SPLIT = { pelvis: 0.3, spine_01: 0.25, spine_02: 0.25, spine_03: 0.2 
 const GRIP_X = 0.27;
 const WRIST_LIFT = 0.06;
 // 무게감: strain(0~1)에 곱해서 자세를 바꾼다
-const HIP_SHOOT = 0.05; // m, 엉덩이가 먼저 솟는 높이
-const LEAN_EXTRA = 8; // 도, 상체가 더 눕는 각도
-const ROUND_DEG = { spine_02: 6, spine_03: 12 }; // 도, 등 윗부분 말림
+const HIP_SHOOT = 0.08; // m, 엉덩이가 먼저 솟는 높이
+const LEAN_EXTRA = 12; // 도, 상체가 더 눕는 각도
+const ROUND_DEG = { spine_02: 8, spine_03: 16 }; // 도, 등 윗부분 말림
+const NECK_DROP = 12; // 도, 고개가 떨어지는 각도
 const TREMBLE_HZ = 17;
 const TREMBLE_M = 0.004; // m
 const TREMBLE_DEG = 1.5; // 도
@@ -85,7 +86,7 @@ function levelFoot(rig, side) {
 
 // 힘든 정도: 무게(0~1)에 버티는 구간(바닥에서 떼어 무릎을 지날 때까지)을 곱한 값
 export function strainOf(progress, loadRel) {
-  const x = Math.min(1, Math.max(0, (progress - 0.03) / 0.75));
+  const x = Math.min(1, Math.max(0, (progress - 0.03) / 0.9));
   return Math.pow(loadRel, 1.4) * Math.sin(Math.PI * x);
 }
 
@@ -114,7 +115,7 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   // 등 윗부분이 말리고 고개가 떨어진다
   rotX(b.spine_02, rig, lean * LEAN_SPLIT.spine_02 + ROUND_DEG.spine_02 * RAD * strain);
   rotX(b.spine_03, rig, lean * LEAN_SPLIT.spine_03 + ROUND_DEG.spine_03 * RAD * strain);
-  rotX(b.neck_01, rig, -lean * 0.5 + 8 * RAD * strain + TREMBLE_DEG * RAD * shake);
+  rotX(b.neck_01, rig, -lean * 0.5 + NECK_DROP * RAD * strain + TREMBLE_DEG * RAD * shake);
   b.pelvis.updateMatrixWorld(true);
 
   // 다리: 발은 제자리에 두고 무릎이 앞과 바깥으로 꺾인다

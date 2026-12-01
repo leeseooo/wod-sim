@@ -24,8 +24,8 @@ export function createScene(canvas) {
   scene.fog = new Fog(0x0c0c0e, 8, 22);
 
   const camera = new PerspectiveCamera(38, 1, 0.1, 60);
-  camera.position.set(2.6, 1.2, 3.4);
-  camera.lookAt(0, 0.8, 0);
+  camera.position.set(1.9, 1.1, 2.5);
+  camera.lookAt(0, 0.65, 0.05);
 
   scene.add(new HemisphereLight(0xcfd8ff, 0x1a1410, 0.55));
   scene.add(new AmbientLight(0xffffff, 0.12));
