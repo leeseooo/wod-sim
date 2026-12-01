@@ -33,6 +33,9 @@ export function createScene(canvas) {
   key.position.set(3, 5, 2.5);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
+  // 피부에 물결무늬(자기 그림자)가 생기지 않게 편향을 준다
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.03;
   key.shadow.camera.left = -3;
   key.shadow.camera.right = 3;
   key.shadow.camera.top = 3;

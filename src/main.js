@@ -43,7 +43,8 @@ function fmt(t) {
 function draw() {
   timerEl.textContent = fmt(game.clock.t);
   repsEl.textContent = `DEADLIFT ${game.dl.reps} / ${TARGET_REPS}`;
-  if (game.rig) applyDeadlift(game.rig, game.model.barbell?.scene ?? null, game.dl);
+  if (game.rig)
+    applyDeadlift(game.rig, game.model.barbell?.scene ?? null, game.dl, { time: game.clock.t });
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -125,6 +126,13 @@ if (DEV) {
         if (g) out[n] = w(g);
       }
       return out;
+    },
+    // 재질 시험용: 캐릭터 노멀맵 세기를 바꾼다(0 이면 끈다)
+    setNormalScale: (v) => {
+      game.model.athlete?.scene.traverse((o) => {
+        if (o.isMesh && o.material?.normalMap) o.material.normalScale.set(v, v);
+      });
+      draw();
     },
     setCamera: (x, y, z, tx, ty, tz) => {
       view.camera.position.set(x, y, z);

@@ -4,8 +4,8 @@
 // barY 는 바 중심의 높이, barZ 는 발목에서 앞으로 나간 거리다.
 // 값은 화면을 보며 조정한다. 각도와 접촉은 pose.test.js 가 지킨다.
 export const DEADLIFT_KEYS = [
-  { p: 0, hipDrop: 0.4, hipBack: 0.36, lean: 112, barY: 0.225, barZ: 0.1, kneeOut: 0.3 },
-  { p: 0.45, hipDrop: 0.3, hipBack: 0.3, lean: 85, barY: 0.5, barZ: 0.12, kneeOut: 0.25 },
+  { p: 0, hipDrop: 0.37, hipBack: 0.36, lean: 90, barY: 0.225, barZ: 0.1, kneeOut: 0.3 },
+  { p: 0.45, hipDrop: 0.3, hipBack: 0.3, lean: 74, barY: 0.5, barZ: 0.12, kneeOut: 0.25 },
   { p: 1, hipDrop: 0, hipBack: -0.02, lean: -3, barY: 0.88, barZ: 0.14, kneeOut: 0.1 },
 ];
 

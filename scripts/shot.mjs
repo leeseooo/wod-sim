@@ -21,7 +21,12 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('response', (r) => {
+  if (r.status() >= 400 && !r.url().endsWith('/favicon.ico'))
+    errors.push(`http ${r.status()}: ${r.url()}`);
+});
 page.on('console', (m) => {
+  if (m.text().includes('Failed to load resource')) return; // 주소는 위 response 가 알려 준다
   if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
 });
 
@@ -39,6 +44,8 @@ for (const c of cmds) {
     await page.evaluate((v) => window.__wodSim.setProgress(v), Number(arg));
   else if (name === 'cam')
     await page.evaluate((v) => window.__wodSim.setCamera(...v), arg.split(',').map(Number));
+  else if (name === 'normal')
+    await page.evaluate((v) => window.__wodSim.setNormalScale(v), Number(arg));
   else if (name === 'wait') await page.waitForTimeout(Number(arg));
   else console.warn(`모르는 명령: ${c}`);
 }

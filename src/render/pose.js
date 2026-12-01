@@ -7,6 +7,13 @@ const LEAN_SPLIT = { pelvis: 0.3, spine_01: 0.25, spine_02: 0.25, spine_03: 0.2 
 // 바 가운데에서 손잡이까지 거리(m), 손목은 쥔 바보다 이만큼 위에 온다
 const GRIP_X = 0.27;
 const WRIST_LIFT = 0.06;
+// 무게감: strain(0~1)에 곱해서 자세를 바꾼다
+const HIP_SHOOT = 0.05; // m, 엉덩이가 먼저 솟는 높이
+const LEAN_EXTRA = 8; // 도, 상체가 더 눕는 각도
+const ROUND_DEG = { spine_02: 6, spine_03: 12 }; // 도, 등 윗부분 말림
+const TREMBLE_HZ = 17;
+const TREMBLE_M = 0.004; // m
+const TREMBLE_DEG = 1.5; // 도
 const FINGER = /(index|middle|ring|pinky)/i;
 
 // 캐릭터 GLB 에서 뼈를 찾고, 휴식(T포즈) 값을 복사해 둔다. 포즈는 항상 휴식에서 다시 만든다.
@@ -76,21 +83,38 @@ function levelFoot(rig, side) {
   foot.updateMatrixWorld(true);
 }
 
+// 힘든 정도: 무게(0~1)에 버티는 구간(바닥에서 떼어 무릎을 지날 때까지)을 곱한 값
+export function strainOf(progress, loadRel) {
+  const x = Math.min(1, Math.max(0, (progress - 0.03) / 0.75));
+  return Math.pow(loadRel, 1.4) * Math.sin(Math.PI * x);
+}
+
 // 데드리프트 상태(progress)를 캐릭터 뼈와 바에 적용한다. 바 위치도 여기서 정한다.
 // bar 는 barbell.glb 의 최상위 노드이고, 없으면 손만 같은 자리로 뻗는다.
-export function applyDeadlift(rig, bar, state, keys = DEADLIFT_KEYS) {
-  const k = sampleKeys(keys, state.progress);
+// opts.time(초)은 떨림에만 쓴다. 같은 상태와 시간이면 같은 자세가 나온다.
+export function applyDeadlift(rig, bar, state, opts = {}) {
+  const k = sampleKeys(opts.keys ?? DEADLIFT_KEYS, state.progress);
   const b = rig.bones;
+  const strain = strainOf(state.progress, state.loadRel ?? 0);
+  const shake = Math.sin((opts.time ?? 0) * TREMBLE_HZ * Math.PI * 2) * strain;
   resetPose(rig);
 
   // 골반: 로컬 Z 가 월드 위, 로컬 Y 가 월드 뒤
   const pr = rig.rest.get(b.pelvis).p;
-  b.pelvis.position.set(pr.x, pr.y + k.hipBack, pr.z - k.hipDrop);
+  // 무거우면 엉덩이가 먼저 솟고(hipDrop 이 줄고 상체가 더 눕는다), 버티는 구간에서 떨린다
+  b.pelvis.position.set(
+    pr.x,
+    pr.y + k.hipBack,
+    pr.z - k.hipDrop + HIP_SHOOT * strain + TREMBLE_M * shake,
+  );
 
   // 상체 숙이기를 척추 네 마디에 나눠 준다
-  const lean = k.lean * RAD;
+  const lean = (k.lean + LEAN_EXTRA * strain) * RAD;
   for (const [name, share] of Object.entries(LEAN_SPLIT)) rotX(b[name], rig, lean * share);
-  rotX(b.neck_01, rig, -lean * 0.5);
+  // 등 윗부분이 말리고 고개가 떨어진다
+  rotX(b.spine_02, rig, lean * LEAN_SPLIT.spine_02 + ROUND_DEG.spine_02 * RAD * strain);
+  rotX(b.spine_03, rig, lean * LEAN_SPLIT.spine_03 + ROUND_DEG.spine_03 * RAD * strain);
+  rotX(b.neck_01, rig, -lean * 0.5 + 8 * RAD * strain + TREMBLE_DEG * RAD * shake);
   b.pelvis.updateMatrixWorld(true);
 
   // 다리: 발은 제자리에 두고 무릎이 앞과 바깥으로 꺾인다
