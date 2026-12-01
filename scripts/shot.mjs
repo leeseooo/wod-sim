@@ -1,6 +1,7 @@
 // 개발 서버에 떠 있는 wod-sim 을 Chrome 으로 열어 훅으로 조종하고 스크린샷을 찍는다.
 // 사용: node wod-sim/scripts/shot.mjs <url> <out.png> [명령...]
 //   명령: advance:<초>  press:<0|1>  load:<0..1>  wait:<ms>
+//         progress:<0..1>(코어를 거치지 않고 포즈만)  cam:<x,y,z,목표x,목표y,목표z>
 // 예: node wod-sim/scripts/shot.mjs http://127.0.0.1:5191/wod-sim/index.html /tmp/a.png press:1 advance:0.6
 import process from 'node:process';
 import { chromium } from 'playwright-core';
@@ -34,6 +35,10 @@ for (const c of cmds) {
   if (name === 'advance') await page.evaluate((s) => window.__wodSim.advance(s), Number(arg));
   else if (name === 'press') await page.evaluate((v) => window.__wodSim.press(v), arg === '1');
   else if (name === 'load') await page.evaluate((v) => window.__wodSim.setLoad(v), Number(arg));
+  else if (name === 'progress')
+    await page.evaluate((v) => window.__wodSim.setProgress(v), Number(arg));
+  else if (name === 'cam')
+    await page.evaluate((v) => window.__wodSim.setCamera(...v), arg.split(',').map(Number));
   else if (name === 'wait') await page.waitForTimeout(Number(arg));
   else console.warn(`모르는 명령: ${c}`);
 }

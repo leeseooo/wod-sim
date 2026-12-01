@@ -1,5 +1,6 @@
 import { createClock, splitDt, tickClock } from './core/clock.js';
 import { createDeadlift, stepDeadlift } from './core/deadlift.js';
+import { createRig, applyDeadlift } from './render/pose.js';
 import { createScene, loadModel } from './render/scene.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
@@ -19,6 +20,7 @@ const game = {
   input: { pull: false, fatigue: 0 },
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   model: { athlete: null, barbell: null },
+  rig: null,
 };
 
 // 코어 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
@@ -40,6 +42,7 @@ function fmt(t) {
 function draw() {
   timerEl.textContent = fmt(game.clock.t);
   repsEl.textContent = `DEADLIFT ${game.dl.reps} / ${TARGET_REPS}`;
+  if (game.rig) applyDeadlift(game.rig, game.model.barbell?.scene ?? null, game.dl);
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -70,7 +73,10 @@ async function boot() {
   ]);
   game.model.athlete = athlete;
   game.model.barbell = barbell;
-  if (athlete) view.scene.add(athlete.scene);
+  if (athlete) {
+    view.scene.add(athlete.scene);
+    game.rig = createRig(athlete.scene);
+  }
   if (barbell) view.scene.add(barbell.scene);
   draw();
 }
@@ -94,6 +100,16 @@ if (DEV) {
     },
     press: (down) => {
       game.input.pull = !!down;
+    },
+    // 포즈 확인용: 코어를 거치지 않고 progress 를 바로 지정한다
+    setProgress: (p) => {
+      game.dl.progress = p;
+      draw();
+    },
+    setCamera: (x, y, z, tx, ty, tz) => {
+      view.camera.position.set(x, y, z);
+      view.camera.lookAt(tx, ty, tz);
+      draw();
     },
     setLoad: (loadRel) => {
       game.dl.loadRel = loadRel;
