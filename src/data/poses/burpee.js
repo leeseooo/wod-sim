@@ -245,6 +245,11 @@ export const BURPEE_KEYS = {
     { p: 0, ...CHEST },
     { p: 1, ...PLANK },
   ],
+  // noRep 뒤 점프 없이 일어서는 단계. squat 을 거꾸로 쓴다(p=1 은 쪼그림, p=0 은 서 있기).
+  rise: [
+    { p: 0, ...STAND },
+    { p: 1, ...SQUAT },
+  ],
   tuck: [
     { p: 0, ...PLANK },
     { p: 0.2, ...between(PLANK, TUCK_HOP, 0.4, { toe: 80 }) },

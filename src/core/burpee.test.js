@@ -75,6 +75,9 @@ describe('burpee', () => {
     expect(s.reps).toBe(0);
     expect(s.noReps).toBe(1);
     expect(phases).not.toContain('jump');
+    // 쪼그린 자세에서 바로 서지 않고 일어서는 단계를 거친다
+    expect(phases.indexOf('rise')).toBeGreaterThan(-1);
+    expect(phases.indexOf('rise')).toBeLessThan(phases.lastIndexOf('stand'));
     expect(s.chestDepth).toBeGreaterThan(0.4);
     expect(s.chestDepth).toBeLessThan(1);
   });

@@ -34,12 +34,13 @@ export const TUNE = {
     push: 450, // TUNE
     tuck: 300, // TUNE
     tuckWait: 200, // TUNE: 발을 당기고 점프를 기다리는 동안
+    rise: 150, // TUNE: noRep 뒤 점프 없이 일어서는 동안
     jump: 600, // TUNE
     land: 300, // TUNE
   },
 };
 
-export const PHASES = ['stand', 'squat', 'plank', 'chest', 'push', 'tuck', 'jump'];
+export const PHASES = ['stand', 'squat', 'plank', 'chest', 'push', 'tuck', 'jump', 'rise'];
 
 export function createBurpee() {
   return {
@@ -131,8 +132,9 @@ export function stepBurpee(s, input, dt) {
     if (s.progress < 1) {
       s.progress = Math.min(1, s.progress + grow(TUNE.tuckSec, 'tuck'));
     } else if (s.failed) {
-      // noRep 이 난 반복은 점프 없이 선다
-      enter(s, 'stand', events);
+      // noRep 이 난 반복은 점프 없이, 쪼그린 자세에서 천천히 일어선다
+      enter(s, 'rise', events);
+      s.progress = 1;
     } else {
       powerKey = 'tuckWait';
       if (press && (edge || s.armed)) {
@@ -140,6 +142,9 @@ export function stepBurpee(s, input, dt) {
         enter(s, 'jump', events);
       }
     }
+  } else if (s.phase === 'rise') {
+    s.progress -= grow(TUNE.squatSec, 'rise');
+    if (s.progress <= 0) enter(s, 'stand', events);
   } else if (s.phase === 'jump') {
     if (!s.landing) {
       if (press) {

@@ -145,6 +145,10 @@ describe('버피 포즈 표 이어짐', () => {
     expectSame(end('chest'), start('push'));
     expectSame(end('push'), start('tuck'));
     expectSame(end('tuck'), start('jump'));
+    // noRep 뒤 점프 없이 일어서는 길: 쪼그림(tuck 끝)에서 시작해 서 있기로 끝난다
+    const rise = (p) => burpeePoseAt(at('rise', p));
+    expectSame(rise(1), end('tuck'));
+    expectSame(rise(0), start('squat'));
   });
 
   it('착지는 꼭대기에서 시작해 서 있기로 끝난다', () => {
