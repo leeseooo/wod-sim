@@ -4,6 +4,8 @@ import { solveTwoBone } from './ik.js';
 import { resetPose, rotX } from './pose.js';
 
 const RAD = Math.PI / 180;
+// 손바닥을 바닥에 댈 때 손을 굴리는 각도(도, 왼손 기준). 엄지는 손바닥 면보다 아래에 붙어 있어, 엄지 쪽을 들어 올려야 바닥을 안 뚫는다.
+const HAND_ROLL = -22;
 const SPINE_SPLIT = { spine_01: 0.3, spine_02: 0.35, spine_03: 0.35 };
 const X_AXIS = new Vector3(1, 0, 0);
 const Y_AXIS = new Vector3(0, 1, 0);
@@ -72,7 +74,9 @@ export function applyBurpee(rig, state, opts = {}) {
     // 발은 휴식 방향에서 발끝을 toe 만큼 내린다. 발볼 뼈는 같은 각도로 되접어 발가락이 바닥에 눕는다.
     const q = new Quaternion().setFromAxisAngle(X_AXIS, toe).multiply(rig.footQuat[s]);
     setWorldQuat(b[`foot_${s}`], q);
-    if (b[`ball_${s}`]) rotX(b[`ball_${s}`], rig, toe);
+    // 바닥에 닿은 발만 발가락을 눕힌다. 공중에서는 발가락을 발과 한 줄로 둔다(바닥에서 0.12m 위면 0).
+    const grounded = 1 - Math.min(1, Math.max(0, (k.ballY - 0.02) / 0.1));
+    if (b[`ball_${s}`]) rotX(b[`ball_${s}`], rig, toe * grounded);
   }
 
   // 팔: 손목을 정한 자리로 뻗는다
@@ -88,7 +92,8 @@ export function applyBurpee(rig, state, opts = {}) {
     // 손바닥을 바닥에 평평하게: 휴식 때 손가락은 좌우(±X)다. 앞(+Z)으로 돌린다.
     if (k.handFlat > 0) {
       const flat = new Quaternion()
-        .setFromAxisAngle(Y_AXIS, -sx * 90 * RAD)
+        .setFromAxisAngle(Z_AXIS, sx * HAND_ROLL * RAD)
+        .multiply(new Quaternion().setFromAxisAngle(Y_AXIS, -sx * 90 * RAD))
         .multiply(info.side[s].handQuat);
       const hand = b[`hand_${s}`];
       setWorldQuat(hand, hand.getWorldQuaternion(new Quaternion()).slerp(flat, k.handFlat));

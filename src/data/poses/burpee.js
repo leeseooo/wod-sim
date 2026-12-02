@@ -58,6 +58,7 @@ export const SQUAT = {
   neck: -40,
   handX: 0.22,
   handZ: 0.3,
+  toe: 15,
   elbowOut: 0.6,
   elbowUp: 0.2,
   elbowBack: 0.5,
@@ -77,10 +78,10 @@ export const PLANK = {
   elbowOut: 0.4,
   elbowUp: 0,
   elbowBack: 1,
-  ballZ: -0.98,
+  ballZ: -1.0,
   toe: 60,
   kneeOut: 0.1,
-  kneeUp: 1,
+  kneeUp: -1,
   kneeFwd: 0,
 };
 
@@ -109,9 +110,9 @@ export const APEX = {
   handY: 2.2,
   handZ: 0.0,
   handClap: 1,
-  elbowOut: 1,
-  elbowUp: 0,
-  elbowBack: 0,
+  elbowOut: 0.5,
+  elbowUp: -0.5,
+  elbowBack: 0.2,
   curl: 0,
   ballY: 0.3,
   toe: 35,
@@ -124,29 +125,29 @@ export const APEX = {
 // 뒤로 뻗는 중간: 발이 바닥에서 떠서 뒤로 날아가고 엉덩이가 솟는다
 const PLANK_HOP = {
   ...PLANK,
-  hipY: 0.62,
+  hipY: 0.55,
   hipZ: -0.2,
-  pitch: 72,
+  pitch: 84,
   spine: 6,
-  ballY: 0.22,
-  ballZ: -0.45,
-  toe: 35,
-  kneeUp: 1,
-  kneeFwd: 0.3,
+  ballY: 0.2,
+  ballZ: -0.55,
+  toe: 75,
+  kneeUp: -1,
+  kneeFwd: 1,
 };
 
-// 발을 당기는 중간: 발이 떠서 손 쪽으로 오고 엉덩이가 솟는다
+// 발을 당기는 중간: 발이 떠서 손 쪽으로 오고 엉덩이가 조금 솟는다(손은 바닥에 붙은 채)
 const TUCK_HOP = {
   ...PLANK_HOP,
-  hipY: 0.6,
+  hipY: 0.55,
   hipZ: -0.2,
-  pitch: 76,
-  ballY: 0.2,
-  ballZ: -0.1,
-  toe: 20,
+  pitch: 84,
+  ballY: 0.08,
+  ballZ: -0.2,
+  toe: 40,
   kneeOut: 0.5,
-  kneeUp: 0.6,
-  kneeFwd: 0.8,
+  kneeUp: 0.2,
+  kneeFwd: 1,
 };
 
 // 점프 시작: 손을 떼고 몸을 세우며 발바닥은 평평하게 바닥을 민다
@@ -179,8 +180,9 @@ const RISE = {
   handY: 1.9,
   handZ: 0.18,
   handClap: 0.6,
-  elbowOut: 0.6,
-  elbowUp: -0.5,
+  elbowOut: 0.2,
+  elbowUp: -1,
+  elbowBack: 0.3,
   curl: 5,
   ballY: 0.12,
   toe: 45,
@@ -214,6 +216,13 @@ const FALL = {
   toe: 40,
 };
 
+// 두 자세 사이 t 지점의 값에서 일부만 바꾼 중간 키. 발끝을 일찍 펴 발목이 꺾이지 않게 할 때 쓴다.
+const between = (a, b, t, over) => {
+  const out = {};
+  for (const k of Object.keys(a)) out[k] = a[k] + (b[k] - a[k]) * t;
+  return { ...out, ...over };
+};
+
 // 단계마다 키프레임. 단계 끝 값이 다음 단계 첫 값과 같아야 포즈가 튀지 않는다.
 export const BURPEE_KEYS = {
   stand: [{ p: 0, ...STAND }],
@@ -223,6 +232,7 @@ export const BURPEE_KEYS = {
   ],
   plank: [
     { p: 0, ...SQUAT },
+    { p: 0.25, ...between(SQUAT, PLANK_HOP, 0.5, { toe: 58, ballZ: -0.3 }) },
     { p: 0.5, ...PLANK_HOP },
     { p: 1, ...PLANK },
   ],
@@ -237,6 +247,7 @@ export const BURPEE_KEYS = {
   ],
   tuck: [
     { p: 0, ...PLANK },
+    { p: 0.2, ...between(PLANK, TUCK_HOP, 0.4, { toe: 80 }) },
     { p: 0.5, ...TUCK_HOP },
     { p: 1, ...SQUAT },
   ],
