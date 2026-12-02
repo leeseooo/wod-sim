@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PEOPLE } from '../../data/people.js';
 import { bodyDims } from './dims.js';
 import { BASE_POSES, PoseBuf } from './poses.js';
-import {
-  BOX_POSES,
-  bentPose,
-  registerBoxPoses,
-  restPose,
-  sitTypePose,
-  squatPose,
-  swingPose,
-} from './poses-box.js';
+import { BOX_POSES, registerBoxPoses, restPose, sitTypePose, squatPose } from './poses-box.js';
 
 const ctxOf = (spec, over = {}) => ({
   t: 3.1,
@@ -45,12 +37,12 @@ describe('박스 동작 등록', () => {
     registerBoxPoses();
     registerBoxPoses();
     for (const [name, fn] of Object.entries(BOX_POSES)) expect(BASE_POSES[name]).toBe(fn);
-    expect(Object.keys(BOX_POSES).sort()).toEqual(['bent', 'rest', 'sitType', 'squat', 'swing']);
+    expect(Object.keys(BOX_POSES).sort()).toEqual(['rest', 'sitType', 'squat']);
   });
 });
 
 describe('박스 동작 값', () => {
-  const fns = { squatPose, restPose, swingPose, bentPose, sitTypePose };
+  const fns = { squatPose, restPose, sitTypePose };
 
   for (const spec of PEOPLE) {
     it(`${spec.id}: 모든 동작이 한 바퀴 내내 유한한 값을 낸다`, () => {
@@ -79,24 +71,6 @@ describe('박스 동작 값', () => {
     const top = run(squatPose, spec, { u: 0.62 });
     expect(top.rot.get('shoulderR')[0]).toBeLessThan(chest.rot.get('shoulderR')[0] - 1.5);
     expect(top.rot.get('shoulderL')[0]).toBeLessThan(-2.4);
-  });
-
-  it('케틀벨 스윙: 바닥에서 엉덩이를 접고 맨 위에서 팔이 앞으로 수평이다', () => {
-    const spec = PEOPLE[4];
-    const bottom = run(swingPose, spec, { u: 0 });
-    const top = run(swingPose, spec, { u: 0.5 });
-    expect(bottom.rot.get('spine')[0]).toBeGreaterThan(top.rot.get('spine')[0] + 0.3);
-    // 세상 기준 팔 각도 = -(어깨 x) - 상체 숙임. 맨 위는 수평(약 90도), 바닥은 뒤쪽이다.
-    const worldArm = (b) =>
-      -b.rot.get('shoulderL')[0] - (b.rot.get('spine')[0] + b.rot.get('chest')[0]);
-    expect(worldArm(top)).toBeGreaterThan(1.3);
-    expect(worldArm(bottom)).toBeLessThan(0.1);
-  });
-
-  it('허리 숙이기: 상체가 크게 숙고 팔이 아래로 향한다', () => {
-    const buf = run(bentPose, PEOPLE[4]);
-    expect(buf.rot.get('spine')[0] + buf.rot.get('chest')[0]).toBeGreaterThan(0.6);
-    expect(buf.rot.get('shoulderL')[0]).toBeLessThan(-0.9);
   });
 
   it('앉아 타자: 골반이 의자 높이까지 내려가고 허벅지가 앞을 향한다', () => {

@@ -9,6 +9,7 @@
 //   speed  걷는 속도 m/s. 걸음 위상이 이 속도에 맞춰 돌아 발이 미끄러지지 않는다
 //   wag    0~1 꼬리 흔들기. 안 주면 서 있을 때 0.25, 앉으면 0.5, 걸으면 0.4
 //   pant   0~1 입 벌리고 헐떡이기
+//   lookYaw, lookPitch  고개를 몸 방향 기준 좌우로 돌린 각과 위로 든 각(rad). 목과 머리가 나눠 받는다
 // 뼈 이름(dog.rig): root body neck head jaw earL earR tail0 tail1 tail2
 //   legFL elbowFL pawFL legFR elbowFR pawFR legBL hockBL pawBL legBR hockBR pawBR
 // 좌표: +Y 위, +Z 앞, +X 가 개의 왼쪽. spec.size 는 어깨 높이(m)다.
@@ -435,11 +436,19 @@ export function buildDog(THREE, spec, opt = {}) {
       0,
     );
     // 목과 머리: 몸이 들린 만큼 숙여 수평을 맞춘다
-    set('neck', 0.06 * w * Math.sin(ph * 2) - SIT * sit * 0.55 + 0.02 * breathe, 0, 0);
+    const ly = pose.lookYaw ?? 0;
+    const lp = pose.lookPitch ?? 0;
+    set(
+      'neck',
+      0.06 * w * Math.sin(ph * 2) - SIT * sit * 0.55 + 0.02 * breathe - lp * 0.4,
+      ly * 0.4,
+      0,
+    );
     set(
       'head',
-      -SIT * sit * 0.3 + 0.03 * Math.sin(st.t * 0.9 + phase0) - 0.1 * w,
-      0.1 * Math.sin(st.t * 0.6 + phase0) * (1 - w),
+      -SIT * sit * 0.3 + 0.03 * Math.sin(st.t * 0.9 + phase0) - 0.1 * w - lp * 0.6,
+      0.1 * Math.sin(st.t * 0.6 + phase0) * (1 - w) * (1 - Math.min(1, Math.abs(ly) * 3)) +
+        ly * 0.6,
       0.03 * Math.sin(st.t * 0.5),
     );
     set('jaw', 0.05 + st.pant * (0.35 + 0.15 * Math.sin(st.t * 14)), 0, 0);

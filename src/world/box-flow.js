@@ -4,6 +4,7 @@
 //   const s = createBoxSession();                       // NPC 머릿속과 말 걸기 상태
 //   interact = takeBoxTalk(s, w, interact);             // E 가 눌린 프레임: 문이 없고 말 걸 사람이 있으면 말을 걸고 E 를 먹는다(false)
 //   events = routeBoxEvents(w, events);                 // 동네 체육관 문의 enterGym 을 박스로 가는 travel 로 바꾼다
+//   finishWorkout(s);                                   // 운동 장면에서 박스로 돌아왔다: 대사가 운동 후 묶음이 된다(박스를 떠나면 다시 운동 전)
 //   stepBox(s, w, dt);                                  // 걸음 조각마다: NPC 를 움직이고 걷는 사람을 NPC 밖으로 민다, 말 걸기 갱신
 //
 // 우선순위: 문과 운동 시작(E)이 먼저다. 문 반경 안이면 E 는 문으로 가고, 이미 열린 대화도 닫힌다.
@@ -11,6 +12,7 @@
 
 import { collidersOf, getPlace } from './map.js';
 import { resolveCircle, WALKER_R } from './movement.js';
+import { finishWorkout as toAfter, createBoxPhase, leaveBox, phaseOf } from './box-phase.js';
 import { createBrains, separateFromNpcs, stepBrains } from './npc-brain.js';
 import { closeTalk, createTalk, pressTalk, updateTalk } from './npc-talk.js';
 import { placeAt } from './world.js';
@@ -18,7 +20,12 @@ import { placeAt } from './world.js';
 export const BOX_ID = 'box';
 
 export function createBoxSession() {
-  return { brains: createBrains(), talk: createTalk(), tmp: { x: 0, z: 0 } };
+  return {
+    brains: createBrains(),
+    talk: createTalk(),
+    phase: createBoxPhase(),
+    tmp: { x: 0, z: 0 },
+  };
 }
 
 export function inBox(w) {
@@ -43,6 +50,12 @@ export function arriveInBox(w) {
   return placeAt(w, BOX_ID, 'platform');
 }
 
+// 운동 장면에서 박스로 돌아왔다. 대사가 운동 후 묶음이 된다.
+export function finishWorkout(s) {
+  toAfter(s.phase);
+  s.talk.phase = phaseOf(s.phase);
+}
+
 // E 가 눌렸을 때 말 걸기가 먼저 받을지 정한다. 받았으면 false(문이나 운동으로 넘기지 않는다), 아니면 받은 값 그대로.
 export function takeBoxTalk(s, w, interact) {
   if (!interact || !inBox(w) || w.near) return interact;
@@ -52,6 +65,8 @@ export function takeBoxTalk(s, w, interact) {
 // 박스 안에서 걸음 조각 하나. 박스가 아니면 아무것도 하지 않는다(대화 상태만 닫는다).
 export function stepBox(s, w, dt) {
   if (!inBox(w)) {
+    leaveBox(s.phase);
+    s.talk.phase = phaseOf(s.phase);
     if (s.talk.open || s.talk.near) {
       closeTalk(s.talk);
       s.talk.near = null;

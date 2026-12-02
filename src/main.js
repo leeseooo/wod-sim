@@ -16,6 +16,7 @@ import {
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
+import { createPlayer } from './render/player/index.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
 import { worldHudModel } from './hud/world-model.js';
 import {
@@ -40,12 +41,14 @@ import { createWorld, guideOf, stepWorld, teleportWorld } from './world/world.js
 import {
   arriveInBox,
   createBoxSession,
+  finishWorkout,
   inBox,
   routeBoxEvents,
   stepBox,
   takeBoxTalk,
 } from './world/box-flow.js';
 import { getPlace } from './world/map.js';
+import { SKIP_CODE, applySkip, createWalkSkip, noteTravel, skipPlan } from './world/walk-skip.js';
 import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
@@ -58,9 +61,30 @@ import { createTalkHud } from './hud/talk.js';
 import { createHud } from './hud/hud.js';
 import { barRestHeightM } from './core/plates-link.js';
 import { createBarbellPlates } from './render/barbell-plates.js';
-import { createBarbell } from './core/plates.js';
+import { createBarbell, totalLb } from './core/plates.js';
 import { loadBarbell, saveBarbell } from './hud/plates-model.js';
 import { createPlatesPanel } from './hud/plates-panel.js';
+import { createMusic } from './music/music.js';
+import { loadProfile, saveProfile, updateProfile } from './core/profile.js';
+import {
+  appendLift,
+  goalOptions,
+  liftEntryOf,
+  loadLiftHistory,
+  saveLiftHistory,
+} from './core/wod-weights.js';
+import {
+  addYen,
+  equip,
+  levelProgress,
+  loadWallet,
+  purchase,
+  rewardLine,
+  saveWallet,
+  settleRun,
+  summarizeWod,
+  unequip,
+} from './core/economy.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
@@ -103,8 +127,13 @@ const game = {
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
   keys: [], // 조작 C: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
-  model: { athlete: null, barbell: null, rowing: null, platform: null, box: null },
+  model: { player: null, barbell: null, rowing: null, platform: null, box: null },
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
+  wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
+  settled: false, // 끝난 판의 보상을 이미 지갑에 넣었는가(판이 끝날 때 한 번만)
+  lastReward: null, // 가장 최근 판에서 받은 보상(원, 경험치, 레벨 오름)
+  profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
+  lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
   rig: null,
@@ -113,6 +142,7 @@ const game = {
   winput: createWorldInput(), // 월드 입력(걷는 방향키 집합과 E). 박스의 방향키 큐와 따로 둔다
   worldTime: 0, // 월드에서 지난 실제 시간(숨쉬기, 문 표시 움직임)
   box: createBoxSession(), // 박스 안 NPC 머릿속과 말 걸기 상태
+  skip: createWalkSkip(), // 걷기 건너뛰기: 동네로 어느 문에서 나왔는지 기억한다
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
 
@@ -121,6 +151,21 @@ function setBarbell(next) {
   game.barbell = next;
   saveBarbell(safeStorage(), next);
   draw();
+}
+
+// 프로필을 고친다(개발 훅과 나중의 화면이 같은 길로). 저장하고 새 프로필을 돌려준다.
+function setProfile(patch) {
+  game.profile = updateProfile(game.profile, patch);
+  saveProfile(safeStorage(), game.profile);
+  return game.profile;
+}
+
+// 끝난 와드에서 바벨 운동 기록을 남긴다(연습과 자유 연습은 제외). 추천 무게가 다음에 읽는다.
+function recordLifts() {
+  const entry = liftEntryOf('deadlift', totalLb(game.barbell), wod.round);
+  if (!entry) return;
+  game.lifts = appendLift(game.lifts, entry);
+  saveLiftHistory(safeStorage(), game.lifts);
 }
 
 // 패널이 가린 만큼 3D 장면을 밀어 빈자리 가운데에 오게 한다(카메라 구도는 그대로, 화면 안에서만 민다).
@@ -141,8 +186,12 @@ function applySceneShift({ x, y }) {
 const platesUi = createPlatesPanel({
   get: () => game.barbell,
   set: setBarbell,
+  goals: () => goalOptions({ sex: game.profile.sex, st: wod.st, history: game.lifts }),
   active: () => game.scene === SCENE_GYM && wod.phase === 'ready' && !wod.practice && !wod.free,
 });
+
+// 이동 중 음악(월드 장면에서만 보이고, 운동 장면에 들어가면 멈춘다). 못 만들어도 게임은 그대로 돈다.
+const music = await createMusic({ storage: safeStorage() }).catch(() => null);
 
 function rawInput() {
   return game.pull && !game.swallow;
@@ -160,7 +209,34 @@ function emit(events) {
 
 // stepWod 한 번. 쌓인 방향키는 첫 조각에만 넘긴다(지금 실제 시각에 눌린 것이라 한 번만 센다).
 function stepOnce(raw, dt) {
+  const before = wod.phase;
   emit(stepWod(wod, raw, dt, game.keys.splice(0)));
+  if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
+  settleRunIfDone();
+}
+
+// 지갑을 바꾸고 저장한다(보상, 개발 훅, 나중의 상점 화면이 같은 길로)
+function setWallet(next) {
+  game.wallet = next;
+  saveWallet(safeStorage(), next);
+}
+
+// 판이 끝난 순간 한 번만 결과를 지갑에 반영하고 결과 화면 한 줄에 보여 준다. 판이 다시 시작되면 표시를 비운다.
+function settleRunIfDone() {
+  const line = document.getElementById('res-reward');
+  if (wod.phase !== 'done') {
+    game.settled = false;
+    if (line && line.textContent) line.textContent = '';
+    return;
+  }
+  if (game.settled) return;
+  game.settled = true;
+  const summary = summarizeWod(wod);
+  if (!summary) return;
+  const { wallet, reward } = settleRun(game.wallet, summary);
+  setWallet(wallet);
+  game.lastReward = reward;
+  if (line) line.textContent = rewardLine(reward);
 }
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
@@ -212,7 +288,11 @@ function projectTag(id) {
 function drawWorld(dt = 0) {
   if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
   worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
-  worldHud.update(worldHudModel(game.world, game.scene), game.world, getPlace(game.world.place));
+  worldHud.update(
+    worldHudModel(game.world, game.scene, skipPlan(game.skip, game.world)),
+    game.world,
+    getPlace(game.world.place),
+  );
   const here = inBox(game.world);
   boxNpcs.update(dt, game.box.brains, here);
   talkHud.update(game.box.talk, here, projectTag);
@@ -237,6 +317,7 @@ function hideGymProps() {
 function applyScene(next) {
   game.scene = next;
   document.body.dataset.scene = next;
+  music?.setScene(next);
   if (next === SCENE_WORLD) {
     applySceneShift({ x: 0, y: 0 });
     view.mode = 'world';
@@ -283,6 +364,7 @@ function enterGymScene(instant) {
 
 // 월드 사건(문 열기)을 화면에 옮긴다
 function handleWorldEvents(events, instant = false) {
+  noteTravel(game.skip, events);
   const next = sceneAfterEvents(game.scene, events);
   if (next.changed) {
     enterGymScene(instant);
@@ -304,10 +386,26 @@ function leaveGym(instant = false) {
   game.pull = false;
   game.swallow = false;
   arriveInBox(game.world); // 운동 장면에서 나오면 박스 안 운동 자리 앞에 선다
+  finishWorkout(game.box); // 박스로 돌아왔다: 박스를 떠날 때까지 NPC 대사는 운동 후 묶음이다
   releaseAll(game.winput);
   changeView(() => applyScene(SCENE_WORLD), instant);
   return true;
 }
+
+// 걷기 건너뛰기(동네에서만): 집에서 왔으면 박스 앞, 박스에서 왔으면 집 앞으로 바로 선다. 건너뛰었으면 true.
+function skipWalk(instant = false) {
+  if (game.busy || game.scene !== SCENE_WORLD || !skipPlan(game.skip, game.world)) return false;
+  releaseAll(game.winput);
+  changeView(() => {
+    applySkip(game.skip, game.world);
+    worldView.show(game.world.place);
+    stepBox(game.box, game.world, 1 / 60);
+    draw(0);
+  }, instant);
+  return true;
+}
+
+worldHud.onSkip(() => skipWalk());
 
 // 월드 한 프레임(걷기와 문 열기). dt 는 실제 경과 시간
 function stepWorldFrame(dt) {
@@ -375,6 +473,8 @@ function onWorldKey(e) {
     pressKey(game.winput, e.code, e.repeat);
   } else if (e.code === 'KeyN') {
     if (!e.repeat) worldHud.toggleMap();
+  } else if (e.code === SKIP_CODE) {
+    if (!e.repeat) skipWalk();
   } else if (WORLD_BLOCKED_KEYS.has(e.code)) {
     if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
   }
@@ -462,23 +562,22 @@ async function boot() {
 
 async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
-  const [athlete, barbell, rowing, platform, box] = await Promise.all([
-    loadModel(url('athlete')),
+  // 선수는 GLB 대신 코드로 만든다(render/player). athlete.glb 는 public/models 에 그대로 두었다.
+  const [barbell, rowing, platform, box] = await Promise.all([
     loadModel(url('barbell')),
     loadModel(url('rowing')),
     loadModel(url('platform')),
     loadModel(url('box')),
   ]);
-  game.model.athlete = athlete;
+  const player = createPlayer();
+  game.model.player = player;
   game.model.barbell = barbell;
   game.model.rowing = rowing;
   game.model.platform = platform;
   game.model.box = box;
-  if (athlete) {
-    view.scene.add(athlete.scene);
-    game.rig = createRig(athlete.scene);
-    worldView.setAthlete(athlete.scene, game.rig);
-  }
+  view.scene.add(player.scene);
+  game.rig = createRig(player.scene);
+  worldView.setAthlete(player.scene, game.rig);
   if (barbell) {
     view.scene.add(barbell.scene);
     // GLB 에 구워진 원판 대신 패널에서 정한 원판을 실제 모양으로 끼운다
@@ -622,7 +721,7 @@ if (DEV) {
     },
     // 재질 시험용: 캐릭터 노멀맵 세기를 바꾼다(0 이면 끈다)
     setNormalScale: (v) => {
-      game.model.athlete?.scene.traverse((o) => {
+      game.model.player?.scene.traverse((o) => {
         if (o.isMesh && o.material?.normalMap) o.material.normalScale.set(v, v);
       });
       draw();
@@ -644,6 +743,16 @@ if (DEV) {
     // 바벨 원판(보여주기용): 지금 구성을 읽고 바꾼다
     barbell: () => ({ barId: game.barbell.barId, plates: [...game.barbell.plates] }),
     setBarbell: (barId, plates) => setBarbell(createBarbell({ barId, plates })),
+    // 프로필(개발용): 읽고(profile) 고친다(setProfile({ name, sex })). 무게 목표의 남녀 기준이 따라 바뀐다.
+    profile: () => ({ ...game.profile }),
+    setProfile: (patch) => {
+      setProfile(patch);
+      draw();
+      return { ...game.profile };
+    },
+    // 무게 목표 선택지와 지난 기록(개발용)
+    goals: () => goalOptions({ sex: game.profile.sex, st: wod.st, history: game.lifts }),
+    lifts: () => game.lifts.map((h) => ({ ...h })),
     setLoad: (loadRel) => {
       wod.loadRel = loadRel;
       wod.dl.loadRel = loadRel;
@@ -742,6 +851,9 @@ if (DEV) {
     },
     // 박스에서 나가기(단추, Esc 와 같은 규칙): 나갔으면 true
     leaveGym: () => leaveGym(true),
+    // 걷기 건너뛰기(T 키와 같은 규칙): 건너뛰었으면 true
+    skipWalk: () => skipWalk(true),
+    skipOrigin: () => game.skip.origin,
     // 박스 안 NPC 자리와 동작(개발 전용). sec 초 흘려 보내고 싶으면 npcAdvance 를 먼저 부른다.
     npcs: () =>
       game.box.brains.list.map((n) => ({
@@ -759,6 +871,28 @@ if (DEV) {
       draw(0);
       return worldSummary();
     },
+  });
+  // 새 훅(지갑): 원, 경험치, 옷 상태를 보고 바꾼다. 바꾸면 저장한다.
+  const walletSnapshot = () => ({
+    ...game.wallet,
+    owned: [...game.wallet.owned],
+    equipped: { ...game.wallet.equipped },
+    progress: levelProgress(game.wallet.xp),
+  });
+  const walletResult = (r) => {
+    if (r.ok) setWallet(r.wallet);
+    return { ok: r.ok, reason: r.reason ?? null, need: r.need ?? null, wallet: walletSnapshot() };
+  };
+  Object.assign(hooks, {
+    wallet: walletSnapshot,
+    lastReward: () => game.lastReward,
+    walletAddYen: (amount) => {
+      setWallet(addYen(game.wallet, amount));
+      return walletSnapshot();
+    },
+    walletBuy: (id) => walletResult(purchase(game.wallet, id)),
+    walletEquip: (id) => walletResult(equip(game.wallet, id)),
+    walletUnequip: (slot) => walletResult(unequip(game.wallet, slot)),
   });
   window.__wodSim = hooks;
 }

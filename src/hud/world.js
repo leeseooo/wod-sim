@@ -16,6 +16,9 @@ export function createWorldHud() {
     door: $('w-door'),
     doorKey: $('w-door-key'),
     doorText: $('w-door-text'),
+    skip: $('w-skip'),
+    skipKey: $('w-skip-key'),
+    skipText: $('w-skip-text'),
     fade: $('fade'),
     top: $('w-top'),
     line: $('w-line'),
@@ -103,6 +106,15 @@ export function createWorldHud() {
     }
   };
 
+  // 걷기 건너뛰기 단추(동네에서만 보인다). 눌림은 onSkip 으로 알린다. 포커스가 남으면 스페이스와 방향키가 단추에 먹힌다.
+  const onSkip = (fn) => {
+    if (!el.skip) return;
+    el.skip.addEventListener('click', () => {
+      el.skip.blur();
+      fn();
+    });
+  };
+
   return {
     // m: worldHudModel 의 값. w, place 는 이정표(m.nav)가 있을 때만 쓴다.
     update(m, w = null, place = null) {
@@ -124,8 +136,16 @@ export function createWorldHud() {
         }
         doorText = m.door.text;
       } else doorText = '';
+      if (el.skip) {
+        el.skip.hidden = !m.skip;
+        if (m.skip) {
+          setText(el.skipKey, m.skip.key);
+          setText(el.skipText, m.skip.text);
+        }
+      }
       if (el.top) updateNav(m.nav && w && place ? m.nav : null, w, place);
     },
+    onSkip,
     // 지도 크게, 작게(N 키). 지도가 없으면 false
     toggleMap,
     // 검게 덮는다(true) 또는 걷는다(false). 켜는 쪽과 끄는 쪽 모두 같은 길이의 전환이다.

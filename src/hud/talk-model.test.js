@@ -9,10 +9,10 @@ describe('말 걸기 화면 값', () => {
 
   it('가까운 사람이 있으면 E 말 걸기 안내와 이름표 대상이 나온다', () => {
     const t = createTalk();
-    t.near = 'taemin';
+    t.near = 'seungwoo';
     const m = talkHudModel(t);
     expect(m.prompt).toEqual(TALK_PROMPT);
-    expect(m.tagId).toBe('taemin');
+    expect(m.tagId).toBe('seungwoo');
     expect(m.dialog).toBeNull();
   });
 

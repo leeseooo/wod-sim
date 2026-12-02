@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { NPC_LINES } from '../data/npc-lines.js';
 import { collidesAt, WALKER_R } from './movement.js';
 import {
   BOX_ID,
   arriveInBox,
   createBoxSession,
+  finishWorkout,
   routeBoxEvents,
   stepBox,
   takeBoxTalk,
@@ -105,6 +107,28 @@ describe('박스 흐름: 말 걸기와 문의 우선순위', () => {
     stepBox(s, w, 1 / 60);
     expect(s.talk.open).toBeNull();
     expect(s.talk.near).toBeNull();
+  });
+});
+
+describe('박스 흐름: 운동 전후 대사', () => {
+  it('운동 장면에서 돌아오면 운동 후 대사가 되고 박스를 떠나면 다시 운동 전이다', () => {
+    const s = createBoxSession();
+    const n = s.brains.byId.sanghyun;
+    const w = createWorld({ place: BOX_ID, spawn: 'entry' });
+    w.x = n.x + 0.9;
+    w.z = n.z;
+    w.near = null;
+    expect(s.talk.phase).toBe('before');
+    stepBox(s, w, 1 / 60);
+    finishWorkout(s);
+    expect(s.talk.phase).toBe('after');
+    stepBox(s, w, 1 / 60);
+    expect(s.talk.phase).toBe('after'); // 박스 안에 있는 동안은 그대로다
+    expect(takeBoxTalk(s, w, true)).toBe(false);
+    expect(s.talk.text).toBe(NPC_LINES.sanghyun.after[0]);
+    w.place = 'town';
+    stepBox(s, w, 1 / 60);
+    expect(s.talk.phase).toBe('before');
   });
 });
 

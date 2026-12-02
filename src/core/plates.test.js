@@ -11,6 +11,7 @@ import {
   parseBarbell,
   planForTarget,
   recommendedOrder,
+  sortPlates,
   removePlate,
   serializeBarbell,
   setBar,
@@ -25,6 +26,8 @@ import {
 } from './plates.js';
 
 const build = (plates, barId) => createBarbell({ barId, plates });
+// 정렬을 거치지 않은 상태(밖에서 온 목록을 경고 점검에 쓸 때)
+const raw = (plates, barId = 'bar45') => ({ barId, plates });
 
 // 시험용 기준 풀이: 개수 최소를 완전탐색에 가깝게(재귀 + 메모) 구한다. 슬리브는 보지 않는다.
 function minCountOracle(perSideLb) {
@@ -159,18 +162,15 @@ describe('불변 편집', () => {
     expect(() => s.plates.push('p5')).toThrow();
   });
 
-  it('position 으로 가운데에 끼운다', () => {
-    const r = addPlate(build(['p45', 'p10']), 'p25', 1);
-    expect(r.state.plates).toEqual(['p45', 'p25', 'p10']);
-    expect(addPlate(build(['p45']), 'p5', 0).state.plates).toEqual(['p5', 'p45']);
+  it('끼운 자리는 무게가 정한다: 무거운 것이 안쪽, 가벼운 것이 바깥', () => {
+    expect(addPlate(build(['p45', 'p10']), 'p25').state.plates).toEqual(['p45', 'p25', 'p10']);
+    expect(addPlate(build(['p45']), 'p5').state.plates).toEqual(['p45', 'p5']);
+    expect(addPlate(build(['p5']), 'p45').state.plates).toEqual(['p45', 'p5']);
   });
 
-  it('없는 원판, 잘못된 자리는 거절한다', () => {
+  it('없는 원판은 거절한다', () => {
     const s = build(['p45']);
     expect(addPlate(s, 'p99')).toMatchObject({ ok: false, reason: 'unknown-plate', state: s });
-    expect(addPlate(s, 'p5', 5)).toMatchObject({ ok: false, reason: 'bad-position' });
-    expect(addPlate(s, 'p5', -1).ok).toBe(false);
-    expect(addPlate(s, 'p5', 0.5).ok).toBe(false);
   });
 
   it('removePlate 는 기본으로 가장 바깥을 뺀다', () => {
@@ -243,6 +243,45 @@ describe('슬리브 한도', () => {
   });
 });
 
+describe('자동 정렬', () => {
+  it('sortPlates 는 무거운 것부터 놓고 입력을 바꾸지 않는다', () => {
+    const src = ['p5', 'p45', 'p2_5', 'p10', 'p25', 'p35', 'p15'];
+    expect(sortPlates(src)).toEqual(['p45', 'p35', 'p25', 'p15', 'p10', 'p5', 'p2_5']);
+    expect(src[0]).toBe('p5');
+  });
+
+  it('같은 원판끼리는 그대로 두고 알 수 없는 id 는 맨 뒤다', () => {
+    expect(sortPlates(['p10', 'p25', 'p10', 'p25'])).toEqual(['p25', 'p25', 'p10', 'p10']);
+  });
+
+  it('createBarbell 은 순서가 뒤섞여 와도 정렬한다', () => {
+    expect(build(['p5', 'p45', 'p10']).plates).toEqual(['p45', 'p10', 'p5']);
+  });
+
+  it('빼고 다시 끼워도 같은 순서다', () => {
+    const s0 = build(['p45', 'p25', 'p10']);
+    const removed = removePlate(s0, 1);
+    expect(removed.state.plates).toEqual(['p45', 'p10']);
+    expect(addPlate(removed.state, removed.removed).state.plates).toEqual(s0.plates);
+    // 안쪽을 빼고 바깥에서 다시 끼워도 안쪽으로 돌아간다
+    const r2 = removePlate(s0, 0);
+    expect(addPlate(r2.state, r2.removed).state.plates).toEqual(['p45', 'p25', 'p10']);
+  });
+
+  it('저장해 둔 값이 뒤섞여 있어도 불러올 때 정렬한다', () => {
+    const r = parseBarbell(JSON.stringify({ v: 1, bar: 'bar45', plates: ['p5', 'p45', 'p25'] }));
+    expect(r.state.plates).toEqual(['p45', 'p25', 'p5']);
+    expect(validateStack(r.state).ok).toBe(true);
+  });
+
+  it('자동 구성 결과도 정렬되어 있다', () => {
+    for (const lb of [95, 135, 185, 225, 315]) {
+      const { state } = planForTarget(lb);
+      expect(state.plates).toEqual(sortPlates(state.plates));
+    }
+  });
+});
+
 describe('순서 경고', () => {
   it('큰 것이 안쪽이면 경고가 없다', () => {
     expect(validateStack(build(['p45', 'p25', 'p10', 'p5']))).toEqual({ ok: true, warnings: [] });
@@ -251,7 +290,7 @@ describe('순서 경고', () => {
   });
 
   it('큰 것이 바깥이면 경고하되 막지 않는다', () => {
-    const s = build(['p10', 'p45']);
+    const s = raw(['p10', 'p45']);
     const v = validateStack(s);
     expect(v.ok).toBe(false);
     expect(v.warnings).toEqual([{ code: 'big-outside', index: 1, inner: 'p10', outer: 'p45' }]);
@@ -261,18 +300,18 @@ describe('순서 경고', () => {
   });
 
   it('이웃한 쌍마다 하나씩 경고한다', () => {
-    const v = validateStack(build(['p5', 'p10', 'p25']));
+    const v = validateStack(raw(['p5', 'p10', 'p25']));
     expect(v.warnings.map((w) => w.index)).toEqual([1, 2]);
   });
 
   it('작은 원판 사이에 큰 것이 끼면 그 자리를 짚는다', () => {
-    const v = validateStack(build(['p45', 'p5', 'p25', 'p10']));
+    const v = validateStack(raw(['p45', 'p5', 'p25', 'p10']));
     expect(v.warnings).toHaveLength(1);
     expect(v.warnings[0]).toMatchObject({ index: 2, inner: 'p5', outer: 'p25' });
   });
 
   it('경고 글을 만든다', () => {
-    const [w] = validateStack(build(['p10', 'p45'])).warnings;
+    const [w] = validateStack(raw(['p10', 'p45'])).warnings;
     expect(describeWarning(w)).toContain('45');
     expect(describeWarning(w)).toContain('바깥');
     expect(describeWarning({ code: 'x' })).toBe('');
@@ -449,7 +488,7 @@ describe('직렬화', () => {
   it('객체로도 왕복한다', () => {
     const s = build(['p10', 'p45']);
     expect(parseBarbell(toSaveData(s)).state).toEqual(s);
-    expect(toSaveData(s)).toEqual({ v: 1, bar: 'bar45', plates: ['p10', 'p45'] });
+    expect(toSaveData(s)).toEqual({ v: 1, bar: 'bar45', plates: ['p45', 'p10'] });
   });
 
   it('모든 봉과 원판을 왕복해도 같은 무게', () => {

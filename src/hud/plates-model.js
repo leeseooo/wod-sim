@@ -117,6 +117,7 @@ export const PLATES_UI_TEXT = Object.freeze({
   fold: '접기',
   open: '펼치기',
   target: '목표',
+  goal: '무게',
   bar: '봉',
   clear: '비우기',
 });
@@ -231,8 +232,24 @@ export function applyAction(panel, action, { locked = false } = {}) {
 // 지금 상태에서 눌렀을 때 끼워지는지
 export const canAdd = (barbell, plateId) => addPlate(barbell, plateId).ok;
 
-// 패널이 그릴 값. locked 이면 모든 단추가 꺼진다.
-export function panelView(panel, { locked = false } = {}) {
+// 무게 목표 선택지(core/wod-weights.js 의 goalOptions)를 패널 값으로. 지금 총 무게와 같은 선택지에 불이 켜진다.
+function goalView(goals, current, locked) {
+  return goals.map((g) => ({
+    ex: g.ex,
+    label: g.label,
+    options: g.options.map((o) => ({
+      kind: o.kind,
+      lb: o.lb,
+      text: `${o.label} ${o.lb}`,
+      aria: `${g.label} ${o.label} ${o.lb} lb 로 자동 구성`,
+      active: o.lb === current,
+      disabled: locked || o.lb === null,
+    })),
+  }));
+}
+
+// 패널이 그릴 값. locked 이면 모든 단추가 꺼진다. goals 는 무게 목표 선택지(없으면 줄을 안 그린다).
+export function panelView(panel, { locked = false, goals = [] } = {}) {
   const b = panel.barbell;
   const bar = barById(b.barId);
   const remaining = sleeveRemainingMm(b);
@@ -290,6 +307,7 @@ export function panelView(panel, { locked = false } = {}) {
       key: String(i + 4),
       active: totalLb(b) === lb,
     })),
+    goals: goalView(goals, totalLb(b), locked),
     warning: warningText(b),
     note,
     canClear: !locked && b.plates.length > 0,

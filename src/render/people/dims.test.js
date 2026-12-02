@@ -31,10 +31,9 @@ describe('치수 계산', () => {
   it('체형 값이 치수에 반영된다', () => {
     const seungwoo = summary(spec('seungwoo'));
     const jeonga = summary(spec('jeonga'));
-    const taemin = summary(spec('taemin'));
     expect(seungwoo.shoulderSpan).toBeGreaterThan(jeonga.shoulderSpan);
     expect(seungwoo.thighR).toBeGreaterThan(jeonga.thighR);
-    expect(taemin.bellyDepth).toBeGreaterThan(seungwoo.bellyDepth);
+    expect(seungwoo.bellyDepth).toBeGreaterThan(jeonga.bellyDepth);
   });
 
   it('같은 값에서는 늘 같은 치수가 나온다', () => {
@@ -66,7 +65,7 @@ describe('치수 계산', () => {
   });
 
   it('몸통 단면은 높이에 따라 이어진다', () => {
-    const d = bodyDims(spec('taemin'));
+    const d = bodyDims(spec('seungwoo'));
     const keys = torsoKeys(d);
     let prev = torsoAt(keys, keys[0].y);
     for (let i = 1; i <= 40; i++) {

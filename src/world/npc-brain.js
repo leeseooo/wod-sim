@@ -3,14 +3,15 @@
 //
 // const b = createBrains();
 // stepBrains(b, dt, { talkId: null | 'chaewon', px, pz });   // px, pz: 걷는 사람 자리(말 거는 쪽을 쳐다볼 때 쓴다)
-// b.list[i] = { id, x, z, yaw, anim, speed, u, talk, wag, pant, r }  -> 그리는 쪽이 읽는다
-//   anim  'idle' | 'walk' | 'squat' | 'rest' | 'swing' | 'bent' | 'sitType'(사람), 'idle' | 'walk' | 'sit'(강아지)
-//   u     반복 동작의 진행 0~1(squat, swing)
+// b.list[i] = { id, x, z, yaw, anim, speed, u, talk, wag, pant, lookYaw, lookPitch, r }  -> 그리는 쪽이 읽는다
+//   anim  'idle' | 'walk' | 'squat' | 'rest' | 'sitType'(사람), 'idle' | 'walk'(강아지)
+//   u     반복 동작의 진행 0~1(squat)
 //   talk  0~1 말하는 정도, wag/pant 는 강아지 꼬리와 헐떡임
+//   lookYaw, lookPitch  강아지 고개: 몸 방향 기준 좌우 돌림과 위로 드는 각(rad). 매 프레임 채원 쪽을 가리킨다
 //
 // 대화 중이면 그 사람(과 짝)의 시계를 멈추고 걷는 사람 쪽을 본다. 대화가 끝나도 resumeSec 동안 그대로 서 있다가 하던 일로 돌아온다.
 
-import { CASHEW, CHAEWON, DOG_R, DUO, NPC_R, SANGHYUN, TAEMIN, TALK } from '../data/box-npcs.js';
+import { CASHEW, CHAEWON, DOG_R, DUO, NPC_R, SANGHYUN, TALK } from '../data/box-npcs.js';
 import { normalizeAngle, turnToward } from './movement.js';
 
 const TURN = 5; // rad/s, 서 있다가 몸을 돌리는 빠르기
@@ -28,8 +29,15 @@ const entry = (id, r, x, z, yaw, anim) => ({
   talk: 0,
   wag: 0,
   pant: 0,
+  lookYaw: 0,
+  lookPitch: 0,
   moving: false,
 });
+
+// 캐슈가 서는 자리(채원 자리에서 spotOff 만큼 옆, 채원이 움직이면 같이 간다)
+export function cashewSpot(owner = CHAEWON.seat) {
+  return { x: owner.x + CASHEW.spotOff.x, z: owner.z + CASHEW.spotOff.z };
+}
 
 export function createBrains() {
   const list = [];
@@ -46,20 +54,22 @@ export function createBrains() {
     const at = id === first ? s.work : s.rest;
     add(entry(id, NPC_R, at.x, at.z, at.yaw, id === first ? 'squat' : 'rest'));
   }
-  add(entry(TAEMIN.id, NPC_R, TAEMIN.spot.x, TAEMIN.spot.z, TAEMIN.spot.yaw, 'swing'));
   const stop0 = SANGHYUN.stops[0];
   add(entry(SANGHYUN.id, NPC_R, stop0.x, stop0.z, 0, 'idle'));
   add(entry(CHAEWON.id, NPC_R, CHAEWON.seat.x, CHAEWON.seat.z, CHAEWON.seat.yaw, 'sitType'));
-  const s0 = CASHEW.slots[0];
-  add(entry(CASHEW.id, DOG_R, s0.x, s0.z, s0.yaw, 'sit'));
+  const dog = add(entry(CASHEW.id, DOG_R, 0, 0, 0, 'idle'));
+  const home = cashewSpot();
+  dog.x = home.x;
+  dog.z = home.z;
+  dog.yaw = Math.atan2(CHAEWON.seat.x - home.x, CHAEWON.seat.z - home.z);
+  dog.lookPitch = CASHEW.lookPitch;
 
   return {
     list,
     byId,
     duo: { worker: first, mode: 'work', t: 0 },
-    taemin: { mode: 'swing', t: 0 },
     coach: { mode: 'pause', t: 0, stop: 0, dir: 1 },
-    dog: { mode: 'sit', t: 0, slot: 0 },
+    dog: { mode: 'stand' },
     holdId: null,
     holdT: 0,
     time: 0,
@@ -107,7 +117,7 @@ function calm(n) {
 
 function hold(n) {
   calm(n);
-  n.anim = n.id === CASHEW.id ? 'sit' : n.id === CHAEWON.id ? 'sitType' : 'idle';
+  n.anim = n.id === CHAEWON.id ? 'sitType' : 'idle';
 }
 
 // ---- 사람마다 ----
@@ -151,30 +161,6 @@ function stepDuo(b, dt) {
     D.worker = D.worker === DUO.ids[0] ? DUO.ids[1] : DUO.ids[0];
     D.mode = 'work';
     D.t = 0;
-  }
-}
-
-// 태민: 케틀벨 스윙 -> 허리 숙여 숨 돌리기를 되풀이
-function stepTaemin(b, dt) {
-  const T = b.taemin;
-  const n = b.byId[TAEMIN.id];
-  T.t += dt;
-  calm(n);
-  faceYaw(n, TAEMIN.spot.yaw, dt);
-  if (T.mode === 'swing') {
-    n.anim = 'swing';
-    n.u = (T.t / TAEMIN.repSec) % 1;
-    if (T.t >= TAEMIN.swingSec) {
-      T.mode = 'rest';
-      T.t = 0;
-    }
-  } else {
-    n.anim = 'bent';
-    n.u = 0;
-    if (T.t >= TAEMIN.restSec) {
-      T.mode = 'swing';
-      T.t = 0;
-    }
   }
 }
 
@@ -222,58 +208,32 @@ function stepOwner(b, dt, talking) {
   faceYaw(n, CHAEWON.seat.yaw, dt);
 }
 
-// 캐슈: 채원 곁(슬롯)에 앉았다 서고, 가끔 다른 슬롯으로 옮긴다. 채원에게서 leash 보다 멀어지면 바로 따라붙는다.
+// 캐슈: 채원 곁 자리에 서서 몸과 고개를 늘 채원 쪽으로 둔다(앉지 않는다). 자리에서 leash 보다 멀어지면 걸어서 돌아온다.
+// 고개는 매 프레임 채원 방향으로 돌린다: 몸 방향 기준 각을 lookMax 안으로 잘라 부드럽게 따라가고, 위로 lookPitch 만큼 든다.
 function stepDog(b, dt, talking) {
   const G = b.dog;
   const n = b.byId[CASHEW.id];
   const o = b.byId[CASHEW.owner];
-  const sl = CASHEW.slots[G.slot];
-  // 슬롯은 채원 자리 기준 오프셋이라 채원이 움직이면 같이 간다
-  const gx = o.x + (sl.x - CHAEWON.seat.x);
-  const gz = o.z + (sl.z - CHAEWON.seat.z);
+  const home = cashewSpot(o);
   n.pant = 0;
   n.talk = 0;
-  if (dist(n.x, n.z, gx, gz) > CASHEW.leash) G.mode = 'go';
-  if (talking) {
-    // 말 걸면 반갑다고 꼬리를 흔들고 헐떡인다
+  n.wag = talking ? 1 : 0.5;
+  if (talking) n.pant = 0.7;
+  if (dist(n.x, n.z, home.x, home.z) > CASHEW.leash) G.mode = 'go';
+  if (G.mode === 'go' && !talking) {
+    n.wag = 0.6;
+    if (walkTo(n, home.x, home.z, CASHEW.walkSpeed, dt)) G.mode = 'stand';
+  } else {
     n.speed = 0;
-    n.anim = G.mode === 'sit' ? 'sit' : 'idle';
-    n.wag = 1;
-    n.pant = 0.7;
-    return;
+    n.anim = 'idle';
+    faceTarget(n, o.x, o.z, dt);
   }
-  G.t += dt;
-  switch (G.mode) {
-    case 'sit':
-      n.anim = 'sit';
-      n.speed = 0;
-      n.wag = 0.5;
-      faceYaw(n, sl.yaw, dt);
-      if (G.t >= CASHEW.sitSec) {
-        G.mode = 'stand';
-        G.t = 0;
-      }
-      break;
-    case 'stand':
-      n.anim = 'idle';
-      n.speed = 0;
-      n.wag = 0.8;
-      faceYaw(n, sl.yaw, dt);
-      if (G.t >= CASHEW.standSec) {
-        G.slot = (G.slot + 1) % CASHEW.slots.length;
-        G.mode = 'go';
-        G.t = 0;
-      }
-      break;
-    default: {
-      n.wag = 0.6;
-      if (walkTo(n, gx, gz, CASHEW.walkSpeed, dt)) {
-        G.mode = 'sit';
-        G.t = 0;
-        n.speed = 0;
-      }
-    }
-  }
+  // 고개: 채원이 있는 방향 - 몸 방향
+  const want = Math.atan2(o.x - n.x, o.z - n.z);
+  const rel = Math.max(-CASHEW.lookMax, Math.min(CASHEW.lookMax, normalizeAngle(want - n.yaw)));
+  const k = Math.min(1, dt * 10);
+  n.lookYaw += (rel - n.lookYaw) * k;
+  n.lookPitch += (CASHEW.lookPitch - n.lookPitch) * k;
 }
 
 // ---- 한 프레임 ----
@@ -309,16 +269,6 @@ export function stepBrains(b, dt, ctx = {}) {
     stepDuo(b, dt);
   }
 
-  if (active === TAEMIN.id) {
-    const n = b.byId[TAEMIN.id];
-    hold(n);
-    n.u = 0;
-    n.talk = talking ? 1 : 0;
-    faceTarget(n, px, pz, dt);
-  } else {
-    stepTaemin(b, dt);
-  }
-
   if (active === SANGHYUN.id) {
     const n = b.byId[SANGHYUN.id];
     hold(n);
@@ -343,7 +293,7 @@ export function separateFromNpcs(b, px, pz, pr, out) {
   let z = pz;
   for (let pass = 0; pass < 2; pass += 1) {
     for (const n of b.list) {
-      if (n.id === CHAEWON.id || n.id === CASHEW.id) continue; // 접수대 뒤라 닿을 일이 없다
+      if (n.id === CHAEWON.id) continue; // 접수대 뒤라 닿을 일이 없다
       const dx = x - n.x;
       const dz = z - n.z;
       const dd = Math.hypot(dx, dz);

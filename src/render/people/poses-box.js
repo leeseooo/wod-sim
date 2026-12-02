@@ -1,4 +1,4 @@
-// 박스 NPC 동작. 스쿼트(월볼 같은 반복), 숨 고르기, 케틀벨 스윙, 허리 숙여 숨 돌리기, 앉아서 타자 치기.
+// 박스 NPC 동작. 스쿼트(월볼 같은 반복), 숨 고르기, 앉아서 타자 치기.
 // THREE 를 쓰지 않는 순수 함수라서 poses.test.js 처럼 가짜 뼈대로 시험할 수 있다.
 // 반복 동작은 ctx.u(0~1, 한 번 반복의 진행)로 움직인다. person.update 의 pose.u 로 들어온다.
 // 회전 규칙은 poses.js 머리말과 같다. 팔 앞쪽 = x 음수, 상체 숙임 = x 양수, 왼쪽 팔 바깥 = z 양수.
@@ -69,44 +69,6 @@ export function restPose(buf, c) {
   buf.p('chest', 0, breath * 0.006 * d.H, 0);
 }
 
-// ---- 케틀벨 스윙 ----
-// u: 0 은 바닥(엉덩이를 뒤로 접고 팔이 다리 사이), 0.5 는 맨 위(서서 팔이 앞으로 수평).
-export function swingPose(buf, c) {
-  const { d } = c;
-  const u = wrap01(c.u ?? 0);
-  const s = 0.5 + 0.5 * Math.cos(u * TAU); // 1 = 바닥, 0 = 맨 위
-  idleLayer(buf, { ...c, skipLegs: true });
-  squatLegs(buf, d, s, 0.2, 0.22);
-  const lean = 0.95 * s;
-  buf.r('spine', lean * 0.55, 0, 0);
-  buf.r('chest', lean * 0.45, 0, 0);
-  buf.r('head', -lean * 0.4, 0, 0);
-  // 세상 기준 팔 각도: 맨 위 90도(앞 수평), 바닥에서 뒤로 -15도
-  const phi = 1.57 - s * 1.83;
-  for (const side of ['L', 'R']) {
-    buf.r(`shoulder${side}`, -(phi + lean), 0, side === 'L' ? -0.12 : 0.12);
-    buf.r(`elbow${side}`, 0.12, 0, 0);
-  }
-  buf.p('pelvis', 0, 0, 0.03 * d.H * (1 - s));
-}
-
-// ---- 허리를 숙이고 무릎에 손을 얹어 숨 돌리기 ----
-export function bentPose(buf, c) {
-  const { t, d } = c;
-  idleLayer(buf, { ...c, skipLegs: true });
-  const breath = Math.sin(t * 1.1 * TAU * 0.5 + (c.seed ?? 0));
-  squatLegs(buf, d, 1, 0.08, 0.1);
-  const lean = 0.95 + breath * 0.04;
-  buf.r('spine', lean * 0.55, 0, 0);
-  buf.r('chest', lean * 0.4, 0, 0);
-  buf.r('neck', 0.1, 0, 0);
-  buf.r('head', -0.5, 0, 0);
-  for (const side of ['L', 'R']) {
-    buf.r(`shoulder${side}`, -(lean + 0.15), 0, side === 'L' ? -0.08 : 0.08);
-    buf.r(`elbow${side}`, 0.1, 0, 0);
-  }
-}
-
 // ---- 앉아서 노트북 타자 치기 ----
 // 골반이 의자 앉는 면 높이에 오도록 내려 가고, 허벅지는 앞으로, 정강이는 아래로 둔다.
 export function sitTypePose(buf, c) {
@@ -140,8 +102,6 @@ export function sitTypePose(buf, c) {
 export const BOX_POSES = {
   squat: squatPose,
   rest: restPose,
-  swing: swingPose,
-  bent: bentPose,
   sitType: sitTypePose,
 };
 

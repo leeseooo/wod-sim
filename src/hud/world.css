@@ -40,6 +40,45 @@ body[data-scene='gym'] #world-hud {
 .w-hint.dim {
   opacity: 0.35;
 }
+/* 걷기 건너뛰기(동네에서만): 오른쪽 아래. 문 안내(.w-door, .w-talk)와 같은 말투의 작은 단추 */
+.w-skip {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 9px;
+  border: 2px solid #b8e8c4;
+  border-radius: 14px;
+  background: rgba(24, 28, 36, 0.86);
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-shadow: inherit;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.w-skip[hidden] {
+  display: none;
+}
+.w-skip:hover {
+  background: rgba(40, 48, 60, 0.92);
+}
+.w-skip kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #b8e8c4;
+  color: #222;
+  font: inherit;
+  font-size: 17px;
+  text-shadow: none;
+}
 .w-door {
   position: absolute;
   left: 50%;
@@ -233,6 +272,11 @@ body[data-scene='gym'] #world-hud {
   }
   .w-hint {
     font-size: 13px;
+  }
+  .w-skip {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 42px);
+    padding: 6px 12px 6px 7px;
+    font-size: 14px;
   }
 }
 @media (max-height: 520px) {

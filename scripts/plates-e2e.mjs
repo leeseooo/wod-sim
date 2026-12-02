@@ -87,12 +87,12 @@ try {
   assert.equal((await bar(page)).barId, 'bar35');
   await page.keyboard.press('KeyB');
 
-  step = '순서 경고(막지 않는다)';
+  step = '끼우는 순서와 상관없이 무거운 것이 안쪽';
   await page.keyboard.press('Delete');
   await page.click('.pl-plate[data-plate="p10"]');
   await page.click('.pl-plate[data-plate="p45"]');
-  assert.deepEqual((await bar(page)).plates, ['p10', 'p45']);
-  assert.match(await page.locator('.pl-note').textContent(), /큰 원판은 안쪽/);
+  assert.deepEqual((await bar(page)).plates, ['p45', 'p10']);
+  assert.doesNotMatch(await page.locator('.pl-note').textContent(), /큰 원판은 안쪽/);
 
   step = '슬리브가 차면 단추가 꺼진다';
   for (let i = 0; i < 60; i += 1)

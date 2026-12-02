@@ -1,6 +1,6 @@
 // 박스 안 NPC 장면 스크린샷(개발 서버가 떠 있어야 한다). 박스 안쪽만 찍는다.
 // 사용: node wod-sim/scripts/npc-shots.mjs <출력 폴더> [url]
-//   찍는 것: 입구 전경, 승우와 정아(일하는 쪽과 쉬는 쪽), 태민, 상현, 접수대(채원과 캐슈), 말 걸기 안내와 대화창
+//   찍는 것: 입구 전경, 승우와 정아(일하는 쪽과 쉬는 쪽), 상현, 접수대(채원과 캐슈), 말 걸기 안내와 대화창(운동 전과 후), 걷기 건너뛰기 단추(단추만 잘라 찍는다)
 import fs from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
@@ -51,13 +51,6 @@ await shot('03-duo-swap');
 await hook('npcAdvance', 6);
 await shot('04-duo-after');
 
-// 태민
-await hook('teleport', -0.9, 3.5);
-await hook('walk', {}, 1.5);
-await shot('05-taemin');
-await hook('npcAdvance', 14);
-await shot('06-taemin-rest');
-
 // 접수대
 await hook('teleport', 1.9, -1.6);
 await hook('walk', {}, 1.5);
@@ -81,6 +74,41 @@ await hook('teleport', -0.8, 2.2);
 await hook('walk', {}, 1.5);
 await hook('npcAdvance', 0.1);
 await shot('11-coach');
+
+// 운동 후: 운동 장면에 들어갔다 나오면 박스 안 NPC 대사가 운동 후 묶음이 된다
+await hook('goto', 'box', 'entry');
+await hook('goto', 'gym');
+await hook('leaveGym');
+await hook('teleport', 1.35, -2.0);
+await hook('walk', {}, 1.5);
+await hook('npcAdvance', 0.05);
+console.log('after1', JSON.stringify((await hook('interact')).talk));
+await shot('12-talk-chaewon-after');
+await hook('goto', 'box', 'entry');
+await hook('npcAdvance', 0.05); // 멀어지면 대화가 닫힌다
+await hook('teleport', 0.1, -2.1);
+await hook('walk', {}, 1.5);
+await hook('npcAdvance', 0.05);
+console.log('dog', JSON.stringify((await hook('interact')).talk));
+await shot('13-talk-cashew-after');
+
+// 걷기 건너뛰기: 동네는 실제 지도라 화면 전체를 찍지 않고 단추만 잘라 찍는다
+await hook('goto', 'town', 'home-door');
+console.log('origin0', await hook('skipOrigin'));
+await page.waitForTimeout(300);
+const btn = page.locator('#w-skip');
+console.log('skip visible', await btn.isVisible(), (await btn.textContent()).trim());
+console.log('hint', await page.locator('#w-hint').textContent());
+const box = await btn.boundingBox();
+if (box) {
+  await page.screenshot({
+    path: `${outDir}/14-skip-button.png`,
+    clip: { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 },
+  });
+}
+await page.keyboard.press('KeyT');
+await page.waitForTimeout(700);
+console.log('after T', JSON.stringify(await hook('npcAdvance', 0)), await hook('skipOrigin'));
 
 console.log(JSON.stringify(await hook('npcs')));
 if (errors.length) console.log(errors.join('\n'));

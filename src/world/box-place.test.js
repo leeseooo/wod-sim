@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CASHEW, CHAEWON, DUO, NPC_R, SANGHYUN, TAEMIN, TALK } from '../data/box-npcs.js';
+import { CHAEWON, DOG_R, DUO, NPC_R, SANGHYUN, TALK } from '../data/box-npcs.js';
 import { ALL_NPCS } from '../data/people.js';
 import { BOX_BOUNDS, COUNTER, LANES, LANE_HALF, PLATFORM, PLATFORM_CLEAR } from './box-place.js';
+import { cashewSpot } from './npc-brain.js';
 import { collidersOf, PLACES } from './map.js';
 import { collidesAt, WALKER_R } from './movement.js';
 import { findPath } from './pathfind.js';
@@ -79,7 +80,6 @@ describe('박스: NPC 자리가 길과 운동 자리를 막지 않는다', () =>
     spots.push([`${id} 일하는 자리`, DUO.stations[id].work]);
     spots.push([`${id} 쉬는 자리`, DUO.stations[id].rest]);
   }
-  spots.push(['태민', TAEMIN.spot]);
   SANGHYUN.stops.forEach((s, i) => spots.push([`상현 멈춤 ${i}`, s]));
 
   for (const [name, p] of spots) {
@@ -130,7 +130,6 @@ describe('박스: NPC 자리가 길과 운동 자리를 막지 않는다', () =>
         ).not.toBeNull();
       }
     }
-    expect(findPath('box', sp('entry'), TAEMIN.spot, { goalRadius: 0.8 })).not.toBeNull();
   });
 });
 
@@ -147,13 +146,23 @@ describe('박스: 채원과 캐슈', () => {
     expect(r).toBeNull();
   });
 
-  it('캐슈 자리는 접수대 뒤 틈 안이고 채원에게서 가깝다', () => {
-    for (const s of CASHEW.slots) {
-      expect(s.x).toBeGreaterThan(COUNTER.strip.minX);
-      expect(s.x).toBeLessThan(COUNTER.strip.maxX);
-      expect(s.z).toBeGreaterThan(COUNTER.strip.minZ);
-      expect(s.z).toBeLessThan(COUNTER.strip.maxZ);
-      expect(Math.hypot(s.x - CHAEWON.seat.x, s.z - CHAEWON.seat.z)).toBeLessThan(CASHEW.leash);
+  it('캐슈 자리는 접수대 앞쪽 눈에 띄는 곳이고 막히지 않고 채원에게서 가깝다', () => {
+    const s = cashewSpot();
+    // 높은 카메라(남쪽)에서 접수대에 가려지지 않는다: 접수대 왼쪽 옆이거나 앞쪽
+    const left = COUNTER.x - COUNTER.w / 2;
+    const front = COUNTER.z + COUNTER.d / 2;
+    expect(s.x < left || s.z > front).toBe(true);
+    expect(Math.hypot(s.x - CHAEWON.seat.x, s.z - CHAEWON.seat.z)).toBeLessThan(2);
+    expect(collidesAt(s.x, s.z, DOG_R, colliders, BOX_BOUNDS)).toBe(false);
+    expect(laneDist(s)).toBeGreaterThanOrEqual(LANE_HALF + DOG_R);
+    expect(platformDist(s)).toBeGreaterThanOrEqual(PLATFORM_CLEAR);
+    expect(findPath('box', sp('entry'), s, { goalRadius: 0.6 })).not.toBeNull();
+  });
+
+  it('캐슈 자리는 상현이 서는 자리와 겹치지 않는다', () => {
+    const s = cashewSpot();
+    for (const st of SANGHYUN.stops) {
+      expect(Math.hypot(s.x - st.x, s.z - st.z)).toBeGreaterThan(NPC_R + DOG_R);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CASHEW, CHAEWON, DUO, SANGHYUN, TAEMIN, TALK } from '../data/box-npcs.js';
+import { CASHEW, CHAEWON, DUO, SANGHYUN, TALK } from '../data/box-npcs.js';
 import { ALL_NPCS } from '../data/people.js';
-import { createBrains, separateFromNpcs, stepBrains } from './npc-brain.js';
+import { cashewSpot, createBrains, separateFromNpcs, stepBrains } from './npc-brain.js';
 
 const DT = 1 / 60;
 const NO_TALK = { talkId: null, px: 0, pz: 0 };
@@ -12,7 +12,7 @@ function run(b, sec, ctx = NO_TALK) {
 const dist = (a, p) => Math.hypot(a.x - p.x, a.z - p.z);
 
 describe('npc-brain: 만들기', () => {
-  it('여섯 NPC 가 모두 있고 처음 자리에 선다', () => {
+  it('다섯 NPC 가 모두 있고 처음 자리에 선다', () => {
     const b = createBrains();
     expect(b.list.map((n) => n.id).sort()).toEqual(ALL_NPCS.map((n) => n.id).sort());
     const w = b.byId[DUO.firstWorker];
@@ -75,24 +75,8 @@ describe('npc-brain: 승우와 정아', () => {
   });
 });
 
-describe('npc-brain: 태민', () => {
-  it('케틀벨 스윙 뒤에 허리를 숙여 쉬고 다시 스윙한다', () => {
-    const b = createBrains();
-    const n = b.byId[TAEMIN.id];
-    run(b, 3);
-    expect(n.anim).toBe('swing');
-    run(b, TAEMIN.swingSec);
-    expect(n.anim).toBe('bent');
-    run(b, TAEMIN.restSec);
-    expect(n.anim).toBe('swing');
-    expect(dist(n, TAEMIN.spot)).toBeLessThan(1e-9);
-  });
-
-  it('스윙은 정확히 바닥(u=0)에서 끝나 쉬는 자세로 매끄럽게 이어진다', () => {
-    expect(TAEMIN.swingSec / TAEMIN.repSec).toBeCloseTo(
-      Math.round(TAEMIN.swingSec / TAEMIN.repSec),
-      6,
-    );
+describe('npc-brain: 시간 맞춤', () => {
+  it('스쿼트 시간은 repSec 의 정수배라 바닥(u=0)에서 끝난다', () => {
     expect(DUO.workSec / DUO.repSec).toBeCloseTo(Math.round(DUO.workSec / DUO.repSec), 6);
   });
 });
@@ -140,31 +124,45 @@ describe('npc-brain: 채원과 캐슈', () => {
     expect(n.z).toBe(CHAEWON.seat.z);
   });
 
-  it('캐슈는 앉았다 섰다 하며 채원 곁을 벗어나지 않는다', () => {
+  it('캐슈는 앉지 않고 서서 자리를 지키며 채원 곁을 벗어나지 않는다', () => {
     const b = createBrains();
     const dog = b.byId[CASHEW.id];
-    const anims = new Set();
+    const spot = cashewSpot();
+    expect(dist(dog, spot)).toBeLessThan(1e-9);
     let far = 0;
-    for (let i = 0; i < 120 * 60; i += 1) {
+    for (let i = 0; i < 60 * 60; i += 1) {
       stepBrains(b, DT, NO_TALK);
-      anims.add(dog.anim);
-      far = Math.max(far, dist(dog, b.byId[CHAEWON.id]));
+      expect(dog.anim === 'idle' || dog.anim === 'walk').toBe(true);
+      far = Math.max(far, dist(dog, spot));
     }
-    expect(anims.has('sit')).toBe(true);
-    expect(anims.has('idle')).toBe(true);
-    expect(anims.has('walk')).toBe(true);
     expect(far).toBeLessThan(CASHEW.leash);
+    expect(dog.anim).toBe('idle');
   });
 
-  it('캐슈를 멀리 떼어 놓으면 채원 곁으로 돌아온다(다른 사람이 아니라 채원을)', () => {
+  it('캐슈를 멀리 떼어 놓으면 자리로 돌아온다', () => {
+    const b = createBrains();
+    const dog = b.byId[CASHEW.id];
+    const spot = cashewSpot();
+    dog.x += 1.8;
+    dog.z += 1.2;
+    expect(dist(dog, spot)).toBeGreaterThan(CASHEW.leash);
+    run(b, 6);
+    expect(dist(dog, spot)).toBeLessThan(CASHEW.leash);
+  });
+
+  it('캐슈는 매 프레임 고개를 채원 쪽으로 들어 돌린다', () => {
     const b = createBrains();
     const dog = b.byId[CASHEW.id];
     const owner = b.byId[CHAEWON.id];
-    dog.x += 1.8;
-    dog.z += 1.2;
-    expect(dist(dog, owner)).toBeGreaterThan(CASHEW.leash);
-    run(b, 6);
-    expect(dist(dog, owner)).toBeLessThan(CASHEW.leash);
+    run(b, 1);
+    expect(dog.lookPitch).toBeCloseTo(CASHEW.lookPitch, 2);
+    const bearing = () => Math.atan2(owner.x - dog.x, owner.z - dog.z);
+    // 몸이 어디를 보든 몸 방향 + 고개 돌림 = 채원 방향(범위 안일 때)
+    dog.yaw = bearing() + 0.6;
+    stepBrains(b, 1, NO_TALK); // dt 가 커서 한 번에 따라간다
+    const rel = Math.atan2(Math.sin(bearing() - dog.yaw), Math.cos(bearing() - dog.yaw));
+    expect(Math.abs(dog.lookYaw - rel)).toBeLessThan(0.05);
+    expect(Math.abs(dog.lookYaw)).toBeLessThanOrEqual(CASHEW.lookMax + 1e-9);
   });
 });
 
@@ -174,20 +172,11 @@ describe('npc-brain: 말 걸기', () => {
   it('말을 거는 NPC 는 하던 일을 멈추고 말하는 자세가 된다', () => {
     const b = createBrains();
     run(b, 3);
-    run(b, 1, talkTo('taemin', 0, 0));
-    const n = b.byId.taemin;
+    run(b, 1, talkTo('sanghyun', 0, 0));
+    const n = b.byId.sanghyun;
     expect(n.anim).toBe('idle');
     expect(n.talk).toBe(1);
     expect(n.speed).toBe(0);
-  });
-
-  it('말을 거는 동안 시계가 멈춰 하던 일의 시간이 흐르지 않는다', () => {
-    const b = createBrains();
-    run(b, 2);
-    const t0 = b.taemin.t;
-    run(b, 10, talkTo('taemin'));
-    expect(b.taemin.t).toBeCloseTo(t0, 6);
-    expect(b.taemin.mode).toBe('swing');
   });
 
   it('승우에게 말을 걸면 정아도 같이 멈춘다', () => {
@@ -208,21 +197,21 @@ describe('npc-brain: 말 걸기', () => {
   it('걷는 사람 쪽으로 몸을 돌린다', () => {
     const b = createBrains();
     run(b, 1);
-    const n = b.byId.taemin;
+    const n = b.byId.sanghyun;
     const px = n.x + 3;
-    run(b, 2, talkTo('taemin', px, n.z));
+    run(b, 2, talkTo('sanghyun', px, n.z));
     expect(n.yaw).toBeCloseTo(Math.PI / 2, 2);
   });
 
   it('끝난 뒤 resumeSec 동안 서 있다가 하던 일로 돌아온다', () => {
     const b = createBrains();
     run(b, 2);
-    run(b, 1, talkTo('taemin'));
+    run(b, 1, talkTo(DUO.firstWorker));
     run(b, TALK.resumeSec * 0.5);
-    expect(b.byId.taemin.anim).toBe('idle');
-    expect(b.byId.taemin.talk).toBe(0);
+    expect(b.byId[DUO.firstWorker].anim).toBe('idle');
+    expect(b.byId[DUO.firstWorker].talk).toBe(0);
     run(b, TALK.resumeSec);
-    expect(b.byId.taemin.anim).toBe('swing');
+    expect(b.byId[DUO.firstWorker].anim).toBe('squat');
   });
 
   it('상현은 걷다가 말을 걸면 서고 끝난 뒤 이어서 걷는다', () => {
@@ -250,7 +239,7 @@ describe('npc-brain: 말 걸기', () => {
 describe('npc-brain: 걷는 사람과 겹치지 않기', () => {
   it('겹치면 걷는 사람만 NPC 밖으로 밀려난다', () => {
     const b = createBrains();
-    const n = b.byId.taemin;
+    const n = b.byId.seungwoo;
     const out = { x: 0, z: 0 };
     separateFromNpcs(b, n.x + 0.1, n.z, 0.3, out);
     expect(Math.hypot(out.x - n.x, out.z - n.z)).toBeGreaterThanOrEqual(n.r + 0.3 - 1e-9);
@@ -261,7 +250,7 @@ describe('npc-brain: 걷는 사람과 겹치지 않기', () => {
 
   it('정확히 같은 자리여도 NaN 이 되지 않는다', () => {
     const b = createBrains();
-    const n = b.byId.taemin;
+    const n = b.byId.seungwoo;
     const out = { x: 0, z: 0 };
     separateFromNpcs(b, n.x, n.z, 0.3, out);
     expect(Number.isFinite(out.x + out.z)).toBe(true);

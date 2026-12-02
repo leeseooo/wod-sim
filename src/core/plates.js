@@ -1,6 +1,7 @@
 // 바벨 원판 계산. DOM, three.js, 시계, Math.random 을 모른다. 모든 함수가 순수하다.
 //
 // 상태: { barId, plates }. plates 는 한쪽 슬리브의 원판 id 목록이고 안쪽(봉 가운데 쪽)부터 바깥 순서다.
+// 순서는 항상 무거운 것이 안쪽, 가벼운 것이 바깥이다(sortPlates). 만들 때, 끼울 때, 저장값을 읽을 때 모두 같은 순서로 맞춘다.
 // 양쪽은 같은 원판을 끼운 대칭이라고 본다. 상태는 바꾸지 않고 새 상태를 돌려준다.
 // 바꾸는 함수는 { ok, state, reason } 를 돌려준다. 안 되면 ok=false 이고 state 는 그대로다.
 //
@@ -22,16 +23,21 @@ const EPS = 1e-9;
 
 // ---------- 상태 ----------
 
+// 무거운 원판이 앞(안쪽)으로 오게 정렬한 새 목록. 무게가 같으면 들어온 순서를 지킨다. 입력은 바꾸지 않는다.
+export function sortPlates(plates) {
+  return [...plates].sort((a, b) => (plateById(b)?.lb ?? 0) - (plateById(a)?.lb ?? 0));
+}
+
 export function createBarbell({ barId = DEFAULT_BAR_ID, plates = [] } = {}) {
   return Object.freeze({
     barId: barById(barId) ? barId : DEFAULT_BAR_ID,
-    plates: Object.freeze(plates.filter((id) => plateById(id))),
+    plates: Object.freeze(sortPlates(plates.filter((id) => plateById(id)))),
   });
 }
 
 const withPlates = (state, plates) => ({
   ...state,
-  plates: Object.freeze(plates),
+  plates: Object.freeze(sortPlates(plates)),
 });
 const fail = (state, reason) => ({ ok: false, state, reason });
 const ok = (state, extra) => ({ ok: true, state, ...extra });
@@ -83,15 +89,11 @@ export function weightOf(state) {
 
 // ---------- 바꾸기(불변) ----------
 
-// position 을 주면 그 자리에 끼운다(0 이 가장 안쪽). 안 주면 가장 바깥에 끼운다.
-export function addPlate(state, plateId, position = state.plates.length) {
+// 원판을 끼운다. 자리는 무게가 정한다(무거운 것이 안쪽). 같은 무게끼리는 먼저 끼운 것이 안쪽이다.
+export function addPlate(state, plateId) {
   const plate = plateById(plateId);
   if (!plate) return fail(state, 'unknown-plate');
-  if (!Number.isInteger(position) || position < 0 || position > state.plates.length) {
-    return fail(state, 'bad-position');
-  }
-  const next = [...state.plates];
-  next.splice(position, 0, plateId);
+  const next = [...state.plates, plateId];
   if (!fitsSleeve(state.barId, next)) return fail(state, 'sleeve-full');
   return ok(withPlates(state, next));
 }
@@ -120,10 +122,9 @@ export function setBar(state, barId) {
 
 // ---------- 순서 검증(막지 않고 경고만) ----------
 
+// 상태는 늘 정렬되어 있어 경고가 나올 일이 없다. 정렬 전 목록(밖에서 온 값)을 점검하는 데 쓴다.
 // 안쪽부터 큰 것이 오는 순서가 권장이다. 같은 무게끼리는 순서를 따지지 않는다.
-export function recommendedOrder(plates) {
-  return [...plates].sort((a, b) => plateById(b).lb - plateById(a).lb);
-}
+export const recommendedOrder = sortPlates;
 
 // 바로 이웃한 두 원판에서 바깥 것이 안쪽 것보다 무거우면 경고 하나.
 // 이웃만 보므로 큰 것 하나가 작은 것들 바깥에 있어도 경고는 한 번이다.
@@ -180,7 +181,7 @@ function solveMin(maxSteps, costOf) {
 function rebuild(pick, steps) {
   const ids = [];
   for (let s = steps; s > 0; s -= UNITS[pick[s]].steps) ids.push(UNITS[pick[s]].id);
-  return recommendedOrder(ids);
+  return sortPlates(ids);
 }
 
 // 슬리브에 이론상 낼 수 있는 한쪽 최대 칸 수(무게 대비 두께가 가장 좋은 원판으로 채운 값). 터무니없는 목표가 큰 표를 만들지 않게 막는다.

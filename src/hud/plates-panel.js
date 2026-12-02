@@ -2,7 +2,7 @@
 // 인라인 스크립트 없이 이 파일 하나로 돈다. 규칙은 모델에 있고 여기에는 없다.
 //
 // 쓰는 쪽(main.js)이 넘기는 것:
-//   get(): 지금 바벨 상태, set(next): 바벨 상태를 바꾸고 저장하고 3D 에 반영하는 일,
+//   goals(): 무게 목표 선택지(core/wod-weights.js 의 goalOptions 꼴), get(): 지금 바벨 상태, set(next): 바벨 상태를 바꾸고 저장하고 3D 에 반영하는 일,
 //   active(): 지금 패널을 보이고 바꿀 수 있는 때인가(박스 장면의 와드 시작 대기)
 
 import {
@@ -35,7 +35,14 @@ function button(className, text, data) {
   return b;
 }
 
-export function createPlatesPanel({ get, set, active, hud = $('hud'), root = $('plates') }) {
+export function createPlatesPanel({
+  get,
+  set,
+  active,
+  goals = () => [],
+  hud = $('hud'),
+  root = $('plates'),
+}) {
   const hudWeight = $('ex-weight');
   const resWeight = $('res-weight');
   let sel = 0;
@@ -44,6 +51,7 @@ export function createPlatesPanel({ get, set, active, hud = $('hud'), root = $('
   let folded = false;
   let lastKey = null;
   let lastStackKey = null;
+  let lastGoalKey = null;
   let shift = { x: 0, y: 0 };
 
   // ---- 뼈대(한 번만 만든다) ----
@@ -93,6 +101,9 @@ export function createPlatesPanel({ get, set, active, hud = $('hud'), root = $('
     targetButtons.push(b);
   }
 
+  // 무게 목표 줄: 운동마다 Rx'd, Scaled, 추천 셋. 값이 바뀔 때만 다시 만든다.
+  const goalBox = el('div', 'pl-goals');
+
   const barRow = el('div', 'pl-row');
   barRow.append(el('span', 'pl-rowlabel', PLATES_UI_TEXT.bar));
   const barButtons = new Map();
@@ -113,7 +124,7 @@ export function createPlatesPanel({ get, set, active, hud = $('hud'), root = $('
   }
 
   const body = el('div', 'pl-body');
-  body.append(totalRow, stackWrap, noteLine, plateRow, targetRow, barRow, keys);
+  body.append(totalRow, stackWrap, noteLine, plateRow, goalBox, targetRow, barRow, keys);
   root.replaceChildren(head, body);
 
   // ---- 그리기 ----
@@ -139,9 +150,35 @@ export function createPlatesPanel({ get, set, active, hud = $('hud'), root = $('
     sleeve.replaceChildren(rod, ...nodes);
   }
 
+  function renderGoals(v) {
+    const key = v.goals
+      .map(
+        (g) =>
+          `${g.ex}:${g.options.map((o) => `${o.kind}${o.lb}${o.active ? '*' : ''}${o.disabled ? 'x' : ''}`).join(',')}`,
+      )
+      .join('|');
+    if (key === lastGoalKey) return;
+    lastGoalKey = key;
+    const rows = v.goals.map((g) => {
+      const row = el('div', 'pl-row pl-goal');
+      row.dataset.ex = g.ex;
+      row.append(el('span', 'pl-rowlabel', PLATES_UI_TEXT.goal));
+      for (const o of g.options) {
+        const b = button('pl-chip pl-goalchip', o.text, { goal: o.kind, target: String(o.lb) });
+        b.dataset.on = String(o.active);
+        b.disabled = o.disabled;
+        b.setAttribute('aria-label', o.aria);
+        row.append(b);
+      }
+      return row;
+    });
+    goalBox.replaceChildren(...rows);
+  }
+
   function render(barbell, isActive) {
     const panel = createPanelState(barbell, sel);
-    const v = panelView(panel, { locked: !isActive });
+    const v = panelView(panel, { locked: !isActive, goals: goals() });
+    renderGoals(v);
     setText(total, v.totalText);
     setText(side, v.sideText);
     setText(count, v.countText);
@@ -178,7 +215,8 @@ export function createPlatesPanel({ get, set, active, hud = $('hud'), root = $('
   function update() {
     const isActive = !!active();
     const barbell = get();
-    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}`;
+    const goalKey = JSON.stringify(goals());
+    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}`;
     if (key === lastKey) return;
     lastKey = key;
     root.hidden = !isActive;

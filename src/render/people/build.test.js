@@ -56,17 +56,17 @@ describe('사람 빌더', () => {
     });
   }
 
-  it('다섯 명의 몸 크기와 모양이 서로 다르다', () => {
+  it('네 명의 몸 크기와 모양이 서로 다르다', () => {
     const built = PEOPLE.map((s) => buildPerson(THREE, s));
     const sizes = built.map((b) => {
       const box = bounds(b);
       return { h: box.max.y, w: box.max.x - box.min.x, tris: b.triangles };
     });
-    expect(new Set(sizes.map((s) => Math.round(s.h * 20))).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(sizes.map((s) => Math.round(s.h * 20))).size).toBeGreaterThanOrEqual(3);
     expect(Math.min(...sizes.map((s) => s.h))).toBe(sizes[1].h);
     const jeonga = sizes[1];
-    const taemin = sizes[4];
-    expect(taemin.w).toBeGreaterThan(jeonga.w * 1.3);
+    const seungwoo = sizes[0];
+    expect(seungwoo.w).toBeGreaterThan(jeonga.w * 1.3);
   });
 
   it('update 가 동작에 따라 뼈를 움직인다', () => {

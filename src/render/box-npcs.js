@@ -1,9 +1,9 @@
-// 박스 안 NPC 를 장면에 올린다. 사람 다섯과 강아지 하나를 한 번 만들어 두고, 박스에 있을 때만 보이고 움직인다.
+// 박스 안 NPC 를 장면에 올린다. 사람 넷과 강아지 하나를 한 번 만들어 두고, 박스에 있을 때만 보이고 움직인다.
 // 움직임의 판단은 world/npc-brain.js 가 하고, 이 파일은 그 값(자리, 방향, 동작)을 그대로 몸에 옮긴다.
-// 월볼(승우, 정아)과 케틀벨(태민)은 두 손목의 가운데를 따라다니는 작은 물체다(자세에 따라 손이 어디 있든 손에 붙는다).
+// 월볼(승우, 정아)은 두 손목의 가운데를 따라다니는 작은 물체다(자세에 따라 손이 어디 있든 손에 붙는다).
 
 import * as THREE from 'three';
-import { Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3 } from 'three';
+import { Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 import { TAG_H } from '../data/box-npcs.js';
 import { DOG, PEOPLE } from '../data/people.js';
 import { buildDog } from './people/dog.js';
@@ -11,7 +11,6 @@ import { buildPerson } from './people/person.js';
 import { registerBoxPoses } from './people/poses-box.js';
 
 const BALL_R = 0.12;
-const BELL_R = 0.1;
 
 function makeBall() {
   const m = new Mesh(
@@ -21,21 +20,6 @@ function makeBall() {
   m.castShadow = true;
   m.visible = false;
   return m;
-}
-
-function makeBell() {
-  const g = new Group();
-  const mat = new MeshStandardMaterial({ color: '#2a2d33', roughness: 0.5, metalness: 0.4 });
-  const body = new Mesh(new SphereGeometry(BELL_R, 14, 10), mat);
-  body.position.y = -0.09;
-  const handle = new Mesh(new TorusGeometry(0.055, 0.014, 6, 12, Math.PI), mat);
-  handle.position.y = 0.0;
-  g.add(body, handle);
-  g.traverse((o) => {
-    o.castShadow = true;
-  });
-  g.visible = false;
-  return g;
 }
 
 export function createBoxNpcs(scene) {
@@ -51,8 +35,7 @@ export function createBoxNpcs(scene) {
   for (const b of Object.values(items)) root.add(b.group);
 
   const ball = { seungwoo: makeBall(), jeonga: makeBall() };
-  const bell = makeBell();
-  for (const o of [...Object.values(ball), bell]) root.add(o);
+  for (const o of Object.values(ball)) root.add(o);
 
   const a = new Vector3();
   const b2 = new Vector3();
@@ -76,7 +59,14 @@ export function createBoxNpcs(scene) {
       p.group.position.set(n.x, 0, n.z);
       p.group.rotation.y = n.yaw;
       if (p.kind === 'dog') {
-        p.update(dt, { anim: n.anim, speed: n.speed, wag: n.wag, pant: n.pant });
+        p.update(dt, {
+          anim: n.anim,
+          speed: n.speed,
+          wag: n.wag,
+          pant: n.pant,
+          lookYaw: n.lookYaw,
+          lookPitch: n.lookPitch,
+        });
       } else {
         p.update(dt, { anim: n.anim, speed: n.speed, u: n.u, talk: n.talk });
       }
@@ -86,10 +76,6 @@ export function createBoxNpcs(scene) {
       if (bl) {
         bl.visible = squat;
         if (squat) bl.position.copy(handsMid(p, mid));
-      }
-      if (n.id === 'taemin') {
-        bell.visible = n.anim === 'swing';
-        if (bell.visible) bell.position.copy(handsMid(p, mid)).y -= 0.02;
       }
     }
   }

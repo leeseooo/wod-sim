@@ -9,6 +9,7 @@
 // t.name, t.text, t.seq   대화창에 보일 이름, 줄, 줄이 바뀔 때마다 늘어나는 번호
 //
 // 같은 사람에게 E 를 계속 누르면 다음 줄이 나오고 끝나면 처음으로 돈다. 대화를 닫아도 어디까지 봤는지 기억한다.
+// t.phase('before' | 'after')는 운동 전후 대사 묶음이다(box-flow 가 정한다). 묶음마다 따로 센다.
 // 대화 중인 사람에게서 radius + hysteresis 보다 멀어지거나 문 가까이 가면 대화가 닫힌다.
 
 import { TALK } from '../data/box-npcs.js';
@@ -16,7 +17,7 @@ import { lineAt } from '../data/npc-lines.js';
 import { getNpc } from '../data/people.js';
 
 export function createTalk() {
-  return { near: null, open: null, name: '', text: '', seq: 0, next: {} };
+  return { near: null, open: null, name: '', text: '', seq: 0, next: {}, phase: 'before' };
 }
 
 function rangeOf(id) {
@@ -57,11 +58,12 @@ export function updateTalk(t, brains, px, pz, doorNear = false) {
 export function pressTalk(t) {
   const id = t.open ?? t.near;
   if (!id) return false;
-  const k = t.next[id] ?? 0;
-  t.next[id] = k + 1;
+  const key = `${id}:${t.phase}`;
+  const k = t.next[key] ?? 0;
+  t.next[key] = k + 1;
   t.open = id;
   t.name = getNpc(id)?.name ?? id;
-  t.text = lineAt(id, k);
+  t.text = lineAt(id, k, t.phase);
   t.seq += 1;
   t.near = null;
   return true;

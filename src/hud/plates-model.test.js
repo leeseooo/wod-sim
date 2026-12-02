@@ -20,7 +20,8 @@ import {
   weightText,
   weightTextFull,
 } from './plates-model.js';
-import { createBarbell, totalLb } from '../core/plates.js';
+import { createBarbell, sortPlates, totalLb } from '../core/plates.js';
+import { goalOptions } from '../core/wod-weights.js';
 
 const memoryStorage = (init = {}) => {
   const m = new Map(Object.entries(init));
@@ -245,10 +246,18 @@ describe('화면 값', () => {
 
 describe('순서 경고', () => {
   it('큰 원판이 바깥이면 한 줄 경고가 나오고 막지는 않는다', () => {
-    const p = panelOf('bar45', ['p10', 'p45']);
+    // 상태는 늘 정렬되어 있으니, 정렬 전 값을 그대로 넣어 경고 글만 점검한다
+    const p = createPanelState({ barId: 'bar45', plates: ['p10', 'p45'] });
     expect(warningText(p.barbell)).toContain('큰 원판은 안쪽');
     expect(panelView(p).plates.some((x) => x.warn)).toBe(true);
     expect(canAdd(p.barbell, 'p5')).toBe(true);
+  });
+
+  it('끼우는 순서와 상관없이 정렬되어 경고가 나오지 않는다', () => {
+    const p = panelOf('bar45', ['p10', 'p45']);
+    expect(p.barbell.plates).toEqual(['p45', 'p10']);
+    expect(panelView(p).plates.map((x) => x.id)).toEqual(['p45', 'p10']);
+    expect(panelView(p).warning).toBe('');
   });
 
   it('보통 순서면 경고가 없다', () => {
@@ -307,5 +316,51 @@ describe('3D 장면 밀기', () => {
   it('낮은 가로 폰은 오른쪽으로, PC 는 밀지 않는다', () => {
     expect(sceneShift({ active: true, shortLandscape: true })).toEqual({ x: 85, y: 0 });
     expect(sceneShift({ active: true })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('무게 목표 세 선택지', () => {
+  const goals = goalOptions({ sex: 'male' });
+
+  it('panelView 가 운동마다 Rx, Scaled, 추천 글과 불 켜짐을 만든다', () => {
+    const v = panelView(createPanelState(), { goals });
+    expect(v.goals).toHaveLength(1);
+    expect(v.goals[0].ex).toBe('deadlift');
+    expect(v.goals[0].options.map((o) => o.text)).toEqual(["Rx'd 225", 'Scaled 155', '추천 190']);
+    // 처음은 135 lb 라 어느 것에도 불이 안 켜진다
+    expect(v.goals[0].options.some((o) => o.active)).toBe(false);
+  });
+
+  it('선택지를 누르면 그 무게로 원판이 채워지고 정렬되어 있다', () => {
+    for (const o of goals[0].options) {
+      const r = applyAction(createPanelState(), { type: 'target', lb: o.lb });
+      expect(totalLb(r.barbell)).toBe(o.lb);
+      expect(r.barbell.plates).toEqual(sortPlates(r.barbell.plates));
+      const v = panelView(createPanelState(r.barbell), { goals });
+      expect(v.goals[0].options.find((x) => x.kind === o.kind).active).toBe(true);
+    }
+  });
+
+  it('225 는 한쪽 45 + 45 가 아니라 90 lb 를 가장 적은 장수로(45 두 장)', () => {
+    const r = applyAction(createPanelState(), { type: 'target', lb: 225 });
+    expect(r.barbell.plates).toEqual(['p45', 'p45']);
+  });
+
+  it('와드 중에는 선택지가 잠긴다', () => {
+    const v = panelView(createPanelState(), { goals, locked: true });
+    expect(v.goals[0].options.every((o) => o.disabled)).toBe(true);
+    const r = applyAction(createPanelState(), { type: 'target', lb: 225 }, { locked: true });
+    expect(r.changed).toBe(false);
+  });
+
+  it('goals 를 안 주면 줄이 없다', () => {
+    expect(panelView(createPanelState()).goals).toEqual([]);
+  });
+
+  it('손으로 원판을 바꾸면 선택지의 불이 꺼진다', () => {
+    const r = applyAction(createPanelState(), { type: 'target', lb: 225 });
+    const r2 = applyAction(createPanelState(r.barbell), { type: 'removeOuter' });
+    const v = panelView(createPanelState(r2.barbell), { goals });
+    expect(v.goals[0].options.some((o) => o.active)).toBe(false);
   });
 });
