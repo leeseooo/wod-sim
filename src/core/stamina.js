@@ -12,7 +12,8 @@ export const PARTS = ['lower', 'back', 'grip', 'shoulder'];
 export const TUNE = {
   wMax: 12000, // TUNE: 전신 저장량 최대(J). 크면 오래 버틴다
   cp: 180, // TUNE: 한계 출력 CP(W). 이 아래로 쓰면 W 가 찬다
-  unlockFrac: 0.1, // TUNE: 바닥난 뒤 W 가 이 비율까지 차야 다시 힘을 쓴다(떨림 방지)
+  unlockFrac: 0.5, // TUNE: 바닥난 뒤 W 가 이 비율까지 차야 다시 힘을 쓴다. 높을수록 바닥난 시간이 길다
+  depletedFrac: 0.6, // TUNE: 바닥난 동안 낼 수 있는 출력은 CP 의 이 비율. 낮을수록 바닥난 뒤가 아프다
   loadK: 1.5, // TUNE: rel^k 의 k. 무거울수록 피로가 가파르게 쌓인다
   // 운동별로 반복(스트로크) 한 번에 부위마다 쌓이는 기본 피로. rel 1 일 때 값이다
   load: {
@@ -37,9 +38,12 @@ export function createStamina() {
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
-// 이번 걸음에 실제로 낼 수 있는 출력을 돌려준다. 바닥나면 CP 로 잘린다.
+// 바닥난 동안의 출력 상한(W)
+export const depletedCap = () => TUNE.cp * TUNE.depletedFrac;
+
+// 이번 걸음에 실제로 낼 수 있는 출력을 돌려준다. 바닥나면 CP 의 depletedFrac 배로 잘린다.
 export function spend(st, power, dt) {
-  const cap = st.depleted ? TUNE.cp : Infinity;
+  const cap = st.depleted ? depletedCap() : Infinity;
   const p = Math.min(Math.max(0, power), cap);
   if (p > TUNE.cp) {
     st.W -= (p - TUNE.cp) * dt;
@@ -90,7 +94,7 @@ export function fatigueLevel(st) {
 //   windowMul: 판정 창 폭 배율(작을수록 좁다)
 //   minTimeMul: 단계 최소 시간 배율(클수록 느리다)
 //   speedMul: 속도 배율(애니메이션과 움직임)
-//   powerCap: 낼 수 있는 출력 상한(W). 바닥나면 CP, 아니면 Infinity
+//   powerCap: 낼 수 있는 출력 상한(W). 바닥나면 CP 의 depletedFrac 배, 아니면 Infinity
 export function limitsAt(level, strain = 0, depleted = false, parts = null) {
   const lv = clamp01(level);
   const sn = clamp01(strain);
@@ -110,7 +114,7 @@ export function limitsAt(level, strain = 0, depleted = false, parts = null) {
     ),
     minTimeMul: 1 + TUNE.minTimeGain.fatigue * lv + TUNE.minTimeGain.strain * sn,
     speedMul: 1 - TUNE.speedLoss.fatigue * lv - TUNE.speedLoss.strain * sn,
-    powerCap: depleted ? TUNE.cp : Infinity,
+    powerCap: depleted ? depletedCap() : Infinity,
   };
 }
 

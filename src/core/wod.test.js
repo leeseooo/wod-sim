@@ -145,14 +145,15 @@ describe('wod: 체력 연결', () => {
     expect(Math.max(...Object.values(w.st.fatigue))).toBeGreaterThan(0);
   });
 
-  it('W 가 바닥나면 코어의 출력이 CP 로 막힌다(limits.powerCap 이 코어까지 간다)', () => {
+  it('W 가 바닥나면 코어의 출력이 바닥 상한으로 막힌다(limits.powerCap 이 코어까지 간다)', () => {
     const w = createWod();
     startWod(w);
     w.st.W = 0;
     w.st.depleted = true;
     for (let i = 0; i < 90; i += 1) stepWod(w, true, DT);
-    expect(w.lim.powerCap).toBe(STAMINA.cp);
-    expect(w.dl.power).toBeLessThanOrEqual(STAMINA.cp);
+    const cap = STAMINA.cp * STAMINA.depletedFrac;
+    expect(w.lim.powerCap).toBe(cap);
+    expect(w.dl.power).toBeLessThanOrEqual(cap);
   });
 
   it('쉬는 걸음(출력이 restPower 이하)에는 W 가 찬다', () => {

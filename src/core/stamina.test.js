@@ -30,7 +30,7 @@ describe('stamina: 전신 저장량 W', () => {
     expect(st.W).toBeLessThanOrEqual(TUNE.wMax);
   });
 
-  it('W 가 바닥나면 출력이 CP 로 떨어진다', () => {
+  it('W 가 바닥나면 출력이 CP 의 depletedFrac 배로 떨어진다', () => {
     const st = createStamina();
     let delivered = 0;
     for (let i = 0; i < 60 * 600 && !st.depleted; i += 1) {
@@ -39,12 +39,24 @@ describe('stamina: 전신 저장량 W', () => {
     expect(st.depleted).toBe(true);
     expect(st.W).toBe(0);
     expect(delivered).toBeGreaterThan(TUNE.cp);
-    // 그 뒤로는 600 을 요구해도 CP 만 나온다
-    expect(spend(st, 600, DT)).toBe(TUNE.cp);
-    expect(limits(st).powerCap).toBe(TUNE.cp);
-    // CP 로 계속 버텨도 W 는 차지 않는다
-    spendFor(st, 600, 5);
-    expect(st.W).toBe(0);
+    // 그 뒤로는 600 을 요구해도 바닥 상한만 나온다. CP 보다 낮다
+    const cap = TUNE.cp * TUNE.depletedFrac;
+    expect(cap).toBeLessThan(TUNE.cp);
+    expect(spend(st, 600, DT)).toBe(cap);
+    expect(limits(st).powerCap).toBe(cap);
+  });
+
+  it('바닥난 채로 버티면 W 는 쉬는 것보다 느리게 찬다', () => {
+    const slow = createStamina();
+    slow.W = 0;
+    slow.depleted = true;
+    const rest = createStamina();
+    rest.W = 0;
+    rest.depleted = true;
+    spendFor(slow, 600, 5);
+    for (let i = 0; i < 60 * 5; i += 1) restStep(rest, DT);
+    expect(slow.W).toBeGreaterThan(0);
+    expect(slow.W).toBeLessThan(rest.W);
   });
 
   it('쉬면 W 가 다시 차고, 어느 정도 차야 다시 힘을 쓴다', () => {
@@ -53,7 +65,7 @@ describe('stamina: 전신 저장량 W', () => {
     st.depleted = true;
     restStep(st, DT);
     expect(st.depleted).toBe(true);
-    for (let i = 0; i < 60 * 30; i += 1) restStep(st, DT);
+    for (let i = 0; i < 60 * 60; i += 1) restStep(st, DT);
     expect(st.depleted).toBe(false);
     expect(st.W).toBeGreaterThan(TUNE.unlockFrac * TUNE.wMax);
     expect(limits(st).powerCap).toBe(Infinity);

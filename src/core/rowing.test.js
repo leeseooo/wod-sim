@@ -184,7 +184,7 @@ describe('rowing', () => {
     expect(strokeSec(limits(st))).toBeGreaterThan(strokeSec(limits(createStamina())));
   });
 
-  it('W 가 바닥나면 출력이 CP 로 떨어져 속도가 안 난다', () => {
+  it('W 가 바닥나면 출력이 바닥 상한(CP 보다 낮다)으로 떨어져 속도가 안 난다', () => {
     const st = createStamina();
     const s = createRowing({ targetM: 100000 });
     const bot = makeBot();
@@ -195,8 +195,8 @@ describe('rowing', () => {
       if (st.depleted) depletedLimits = limits(st);
     }
     expect(depletedLimits).not.toBeNull();
-    expect(depletedLimits.powerCap).toBe(TUNE_STAMINA.cp);
-    // 바닥난 상태로 40초 저으면 평균 출력이 CP 근처로 눌린다
+    expect(depletedLimits.powerCap).toBe(TUNE_STAMINA.cp * TUNE_STAMINA.depletedFrac);
+    // 바닥난 상태로 40초 저으면 평균 출력이 CP 근처 아래로 눌린다
     const probe = createRowing({ targetM: 100000 });
     const pb = makeBot();
     let sum = 0;
