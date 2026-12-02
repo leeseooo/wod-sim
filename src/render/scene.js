@@ -22,16 +22,23 @@ export const FRAME = {
   height: 2.5, // 화면에 꼭 들어와야 하는 높이(m): 키 1.9 + 점프와 HUD 여유
   width: 2.6, // 화면에 꼭 들어와야 하는 폭(m): 바벨 끝과 끝
 };
+// 가로로 아주 넓은 화면(폰 가로 등)은 높이가 빠듯해 가까운 아래쪽(로잉 머신 휠)이 잘린다.
+// 그런 화면은 보는 점을 내려 장면을 위로 올린다. 머리 위쪽은 여유가 남는다.
+export function wideDrop(aspect) {
+  return Math.min(0.15, Math.max(0, (aspect - 1.9) * 0.35));
+}
 export function frameCamera(camera) {
   const half = Math.tan((camera.fov * Math.PI) / 360);
   const dist = Math.max(FRAME.height / 2 / half, FRAME.width / 2 / (half * camera.aspect));
   const len = Math.hypot(...FRAME.dir);
+  const [tx, ty, tz] = FRAME.target;
+  const y = ty - wideDrop(camera.aspect);
   camera.position.set(
-    FRAME.target[0] + (FRAME.dir[0] / len) * dist,
-    FRAME.target[1] + (FRAME.dir[1] / len) * dist,
-    FRAME.target[2] + (FRAME.dir[2] / len) * dist,
+    tx + (FRAME.dir[0] / len) * dist,
+    y + (FRAME.dir[1] / len) * dist,
+    tz + (FRAME.dir[2] / len) * dist,
   );
-  camera.lookAt(...FRAME.target);
+  camera.lookAt(tx, y, tz);
 }
 
 // 장면 뼈대: 어두운 바닥, 키 라이트와 림 라이트, 카메라.

@@ -7,6 +7,9 @@ import {
   ELBOW_BACK_KEYS,
   ELBOW_OUT_KEYS,
   ELBOW_UP_KEYS,
+  FIST_HALF_WIDTH,
+  HANDLE_HALF_WIDTH,
+  HANDLE_SCALE_X,
   HIP,
   KNEE_OUT_KEYS,
   LEAN_KEYS,
@@ -268,5 +271,22 @@ describe('로잉 팔 모양', () => {
     const a = rowingTargets({ ...st, phase: 'drive', pos: 0.3 });
     const b = rowingTargets({ ...st, phase: 'recovery', pos: 0.3 });
     expect(b.handle.z).toBeCloseTo(a.handle.z, 9);
+  });
+});
+
+describe('로잉 손잡이 쥐기', () => {
+  it('손 간격은 40 ~ 50cm 이고 어깨 너비 안팎이다', () => {
+    const gap = ARM.gripX * 2;
+    expect(gap).toBeGreaterThanOrEqual(0.4);
+    expect(gap).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(gap - ROWING.shoulderX * 2)).toBeLessThan(0.05);
+  });
+
+  it('늘린 손잡이 안에 두 주먹이 다 들어간다(주먹이 손잡이 끝 밖으로 나가지 않는다)', () => {
+    expect(HANDLE_SCALE_X).toBeGreaterThanOrEqual(1);
+    expect(HANDLE_SCALE_X).toBeLessThan(1.6);
+    expect(HANDLE_HALF_WIDTH * HANDLE_SCALE_X).toBeGreaterThanOrEqual(
+      ARM.gripX + FIST_HALF_WIDTH - 1e-9,
+    );
   });
 });

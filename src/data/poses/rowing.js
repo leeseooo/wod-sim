@@ -25,7 +25,13 @@ export const ROWING = {
 
 // 팔 치수(m). 위팔과 아래팔은 athlete.glb 에서 잰 길이, fist 는 손목에서 주먹 가운데까지,
 // palm 은 주먹 가운데가 손목보다 아래로 떨어진 높이, gripX 는 손잡이 가운데에서 한 손까지 거리
-export const ARM = { upper: 0.284, lower: 0.276, fist: 0.075, palm: 0.035, gripX: 0.22 };
+export const ARM = { upper: 0.284, lower: 0.276, fist: 0.075, palm: 0.035, gripX: 0.2 };
+
+// 손잡이 메시의 실제 폭은 0.343 m(rowing.glb, 반폭 0.171)라 손 간격 0.4 m 를 쥐기에는 좁다.
+// 주먹이 손잡이 끝 밖으로 나가 허공을 쥐므로 손잡이 노드를 좌우로만 늘린다(주먹 반폭 약 0.045 가 들어가게)
+export const HANDLE_HALF_WIDTH = 0.171;
+export const FIST_HALF_WIDTH = 0.045;
+export const HANDLE_SCALE_X = (ARM.gripX + FIST_HALF_WIDTH) / HANDLE_HALF_WIDTH;
 
 // 엉덩이 관절에서 어깨 관절까지 몸통 숙임(도)별 오프셋(m). 실제 리그에서 probe 로 잰 값이다
 // (척추 마디마다 숙임을 나눠 받아 단순한 사인 계산과 다르다). [숙임, 위, 앞]

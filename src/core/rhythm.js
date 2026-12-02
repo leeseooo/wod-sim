@@ -24,7 +24,7 @@ export const TUNE = {
   lockMaxSec: 2, // TUNE: 잠김 시간의 상한
   perfectMul: 1.15, // TUNE: 좋은 구간에 맞췄을 때의 속도와 힘 배율
   qMin: 0.55, // TUNE: 막대 앞 끝(earlyLock)이나 뒤 끝(가득 참)에서 누를 때의 배율
-  weakBelow: 0.7, // TUNE: 배율이 이 아래면 약한 동작(일찍 놓아 noRep)
+  weakBelow: 0.6, // TUNE: 배율이 이 아래면 약한 동작(일찍 놓아 noRep)
   weakAt: 0.6, // TUNE: 약한 동작이 이 진행률에서 놓는다(버피, 로잉)
   readyPos: 0.35, // TUNE: 로잉에서 회복이 이만큼 남았으면 다음 스트로크 막대를 켠다
   actionTimeoutSec: 8, // 동작이 이 시간을 넘으면 놓는다(어긋남 방지)

@@ -12,6 +12,12 @@ const BOARD_LINES = [
   { text: '200 m  ROW', size: 70, color: '#111111', y: 560 },
 ];
 
+// 타이머는 GLB 에서 벽 오른쪽 위 모서리(x 0.7~2.1, y 1.9~2.95)에 달려 있어 HUD(오른쪽 위 운동 이름)에 가려지고 화면 밖으로 잘린다.
+// 조금 줄여서 화이트보드 바로 오른쪽 옆 빈 벽으로 옮긴다. 얼굴 가운데(PIVOT)가 AT 에 오고 벽 면은 그대로다(m).
+const TIMER_PIVOT = { x: 1.4, y: 2.7, z: -3.89 };
+const TIMER_AT = { x: 0.5, y: 1.7 };
+const TIMER_SCALE = 0.7;
+
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -68,6 +74,16 @@ export function attachBox(gltf, env, { lamps = true } = {}) {
     if (o.isMesh) o.castShadow = false;
   });
   env.add(root);
+
+  const timer = root.getObjectByName('Timer');
+  if (timer) {
+    timer.scale.setScalar(TIMER_SCALE);
+    timer.position.set(
+      TIMER_AT.x - TIMER_PIVOT.x * TIMER_SCALE,
+      TIMER_AT.y - TIMER_PIVOT.y * TIMER_SCALE,
+      TIMER_PIVOT.z * (1 - TIMER_SCALE),
+    );
+  }
 
   const board = root.getObjectByName('BoardFace');
   if (board) {

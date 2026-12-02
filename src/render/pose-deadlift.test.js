@@ -125,14 +125,41 @@ describe('데드리프트: 중립 등', () => {
     }
   });
 
-  it('시작에서는 상체가 크게 숙고, 정강이는 거의 수직이다', () => {
+  it('시작에서는 상체가 45~58도 숙고, 정강이는 거의 수직이다', () => {
     pose(0, 0);
-    expect(trunkLean(m) - rest.lean).toBeGreaterThan(40);
+    expect(trunkLean(m) - rest.lean).toBeGreaterThan(45);
+    expect(trunkLean(m) - rest.lean).toBeLessThan(58);
     const knee = m.at('calf_l');
     const ankle = m.at('foot_l');
     const shin = Math.atan2(knee.z - ankle.z, knee.y - ankle.y) * (180 / Math.PI);
     expect(Math.abs(shin)).toBeLessThan(15);
   });
+});
+
+// 무릎 굽힘(도): 넓적다리와 정강이가 이루는 각이 곧게 선 것에서 얼마나 접혔는가
+const kneeFlex = () => {
+  const hip = m.at('thigh_l');
+  const knee = m.at('calf_l');
+  const ankle = m.at('foot_l');
+  return 180 - hip.clone().sub(knee).angleTo(ankle.clone().sub(knee)) * (180 / Math.PI);
+};
+
+describe('데드리프트: 무릎 펴짐', () => {
+  for (const load of LOADS) {
+    it(`무릎은 올라가는 동안 다시 접히지 않고(0.3도 안) 급하게 꺾이지 않는다 (무게 ${load})`, () => {
+      let prev = Infinity;
+      let worst = 0;
+      for (let i = 0; i <= 200; i += 1) {
+        pose(i / 200, load);
+        const flex = kneeFlex();
+        expect(flex, `p=${i / 200}`).toBeLessThanOrEqual(prev + 0.3);
+        if (i > 0) worst = Math.max(worst, prev - flex);
+        prev = flex;
+      }
+      // 한 걸음(0.005)에 2도 넘게 펴지면 락아웃 직전에 급하게 접히는 모양이다
+      expect(worst).toBeLessThan(2);
+    });
+  }
 });
 
 describe('데드리프트: 바 경로', () => {
@@ -153,6 +180,21 @@ describe('데드리프트: 바 경로', () => {
       pose(p, 0.5);
       expect(bar.position.z, `p=${p}`).toBeGreaterThanOrEqual(prev - 0.005);
       prev = bar.position.z;
+    }
+  });
+
+  it('바는 거의 수직으로 올라온다: 진행 내내 뒤로 5mm 넘게 물러나지 않고 앞으로도 10cm 안이다', () => {
+    for (const load of LOADS) {
+      let peak = -Infinity;
+      let first = null;
+      for (let i = 0; i <= 200; i += 1) {
+        pose(i / 200, load);
+        const z = bar.position.z;
+        first ??= z;
+        peak = Math.max(peak, z);
+        expect(peak - z, `load=${load} p=${i / 200}`).toBeLessThanOrEqual(0.005);
+        expect(z - first, `load=${load} p=${i / 200}`).toBeLessThan(0.1);
+      }
     }
   });
 

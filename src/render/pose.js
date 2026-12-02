@@ -222,12 +222,10 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
 
   // 골반: 로컬 Z 가 월드 위, 로컬 Y 가 월드 뒤
   const pr = rig.rest.get(b.pelvis).p;
-  // 무거우면 엉덩이가 먼저 솟고, 버티는 구간에서 떨린다
-  b.pelvis.position.set(
-    pr.x,
-    pr.y + k.hipBack,
-    pr.z - k.hipDrop + HIP_SHOOT * strain + TREMBLE_M * shake,
-  );
+  // 무거우면 엉덩이가 먼저 솟고, 버티는 구간에서 떨린다. 다리가 거의 펴진 뒤에는 솟지 않는다(펴진 다리는 조금만 올려도 무릎이 크게 움직여 발이 끌려 오고 꿈틀댄다)
+  const room = Math.min(1, k.hipDrop / 0.2);
+  const shoot = HIP_SHOOT * strain * room * room * (3 - 2 * room);
+  b.pelvis.position.set(pr.x, pr.y + k.hipBack, pr.z - k.hipDrop + shoot + TREMBLE_M * shake);
 
   // 발은 어깨너비로 벌린다
   const ankle = {

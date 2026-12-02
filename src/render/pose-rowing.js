@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { ARM, ROWING, rowingTargets, stretchChord } from '../data/poses/rowing.js';
+import { ARM, HANDLE_SCALE_X, ROWING, rowingTargets, stretchChord } from '../data/poses/rowing.js';
 import { solveTwoBone } from './ik.js';
 import { resetPose, rotX } from './pose.js';
 
@@ -173,7 +173,10 @@ export function applyRowing(rig, machine, state, opts = {}) {
   if (seat) seat.position.z = t.seatS;
   const handleLocal = machine.worldToLocal(handle.clone());
   const handleNode = machine.getObjectByName('Handle');
-  if (handleNode) handleNode.position.copy(handleLocal);
+  if (handleNode) {
+    handleNode.position.copy(handleLocal);
+    handleNode.scale.set(HANDLE_SCALE_X, 1, 1);
+  }
   const chain = machine.getObjectByName('Chain');
   if (chain) {
     const d = handleLocal.clone().sub(CHAIN_ORIGIN);
