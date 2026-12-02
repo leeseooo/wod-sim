@@ -1,8 +1,6 @@
 // HUD 의 DOM 쪽: hudModel 이 준 값을 요소에 옮긴다. 인라인 스크립트 없이 이 파일 하나로 돈다.
 
 import { hudModel, noteText } from './model.js';
-import { mountA1 } from './a1.js';
-import { mountA2 } from './a2.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,7 +44,6 @@ export function createHud() {
   };
 
   let lastKey = null;
-  const assist = [mountA1(el.hud), mountA2(el.hud)]; // A 변형 전용 HUD(각자 DOM 을 만든다)
 
   function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
@@ -78,13 +75,8 @@ export function createHud() {
       void node.offsetWidth;
       node.classList.add('pop');
     },
-    // A 변형 계층이나 코어가 낸 사건 이름
-    assistEvent(name, w) {
-      for (const a of assist) a.event(name, w);
-    },
     update(w, totals = null) {
       const m = hudModel(w, totals);
-      for (const a of assist) a.update(w);
       const key = `${m.phase}:${m.practice}`;
       if (key !== lastKey) {
         lastKey = key;

@@ -27,9 +27,7 @@ const MAX_FRAME_SEC = 0.25; // 탭이 가려졌다 돌아와도 한 프레임에
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
-const MODE_NEXT = { A: 'A1', A1: 'A2', A2: 'B', B: 'C', C: 'A' };
-// A 변형(A-1, A-2)이 쓰는 보조 키. 새로 눌린 것은 game.keys 에, 누르고 있는 것은 game.held 에 있다.
-const ASSIST_KEYS = new Set([...ARROWS, 'KeyG', 'KeyH']);
+const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
 
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);
@@ -42,7 +40,6 @@ const game = {
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
-  held: new Set(), // 지금 누르고 있는 보조 키(ASSIST_KEYS)
   keys: [], // 조작 C: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
   model: { athlete: null, barbell: null, rowing: null, platform: null, box: null },
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
@@ -60,13 +57,12 @@ function emit(events) {
     else if (e === 'locked') hud.note('locked');
     else if (e === 'miss') hud.note('miss');
     else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C');
-    hud.assistEvent(e, wod); // A-1, A-2 전용 HUD 가 읽는다(코어 사건 이름과 계층이 낸 사건 이름 모두)
   }
 }
 
 // stepWod 한 번. 쌓인 방향키는 첫 조각에만 넘긴다(지금 실제 시각에 눌린 것이라 한 번만 센다).
 function stepOnce(raw, dt) {
-  emit(stepWod(wod, raw, dt, game.keys.splice(0), [...game.held]));
+  emit(stepWod(wod, raw, dt, game.keys.splice(0)));
 }
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
@@ -137,9 +133,8 @@ function queueKey(code) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (ASSIST_KEYS.has(e.code)) {
+  if (ARROWS.has(e.code)) {
     e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
-    game.held.add(e.code);
     if (!e.repeat) queueKey(e.code);
     return;
   }
@@ -168,7 +163,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
-  game.held.delete(e.code);
   if (e.code === 'Space') {
     game.pull = false;
     game.swallow = false;
@@ -179,7 +173,6 @@ window.addEventListener('blur', () => {
   game.pull = false;
   game.swallow = false;
   game.keys.length = 0;
-  game.held.clear();
 });
 
 async function boot() {
@@ -297,8 +290,6 @@ if (DEV) {
     practice,
     // 방향키 한 번(코드 예: 'ArrowUp'). 다음 advance 의 첫 조각에 들어간다
     pressKey: (code) => queueKey(code),
-    // 보조 키를 누르고 있는 상태로 만들거나 뗀다(스크린샷, 시험용)
-    holdKey: (code, down = true) => (down ? game.held.add(code) : game.held.delete(code)),
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
     botAdvance: async (kind, sec) => {
       const bots = await import('./sim/bots.js');

@@ -23,8 +23,6 @@ import {
 } from './stamina.js';
 import { createRhythm, stepRhythm } from './rhythm.js';
 import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
-import { createA1, stepA1 } from './a1.js';
-import { createA2, stepA2 } from './a2.js';
 
 export const TUNE = {
   timeCapSec: 720, // 12분
@@ -59,9 +57,6 @@ export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
     lim: null,
     rhythm: createRhythm(),
     cmd: createCommand(),
-    a1: createA1(), // 조작 A-1(페이스 다이얼) 상태
-    a2: createA2(), // 조작 A-2(버티기 이벤트) 상태
-    fatigueMul: 1, // A 변형이 이번 걸음에 정한 피로 배율(handleEvents 가 읽는다)
     cmdBank: { perfect: 0, good: 0, bad: 0, miss: 0, wrong: 0, early: 0, idle: 0 }, // 이미 끝난 구간의 C 판정 합(운동이 바뀔 때 쌓는다)
     ex: 'deadlift',
     dl: null,
@@ -161,16 +156,10 @@ export function resetWod(w) {
   Object.assign(w, fresh);
 }
 
-// 조작 후보. A 는 스페이스 누르기, A1 과 A2 는 그 변형(스페이스는 그대로, 계층이 할 일을 더한다), B 는 리듬 막대, C 는 방향키 커맨드
-export const MODES = ['A', 'A1', 'A2', 'B', 'C'];
-
 export function setWodMode(w, mode) {
-  if (!MODES.includes(mode)) throw new Error(`알 수 없는 조작: ${mode}`);
+  if (mode !== 'A' && mode !== 'B' && mode !== 'C') throw new Error(`알 수 없는 조작: ${mode}`);
   if (w.mode === mode) return;
   w.mode = mode;
-  w.a1 = createA1();
-  w.a2 = createA2();
-  w.fatigueMul = 1;
   w.rhythm = createRhythm();
   w.rhythm.prevRaw = true;
   renewCommand(w);
@@ -184,14 +173,6 @@ function usesCommand(w) {
 }
 function usesRhythm(w) {
   return w.mode === 'B' || (w.mode === 'C' && !usesCommand(w));
-}
-
-// A 변형 계층(A1, A2)을 한 걸음 돌린다. 변형이 아니면 null.
-const ASSIST = { A1: ['a1', stepA1], A2: ['a2', stepA2] };
-function assistStep(w, raw, keys, held, lim, dt) {
-  const a = ASSIST[w.mode];
-  if (!a) return null;
-  return a[1](w[a[0]], w.ex, currentCore(w), { raw: !!raw, keys, held }, lim, dt);
 }
 
 function stepCore(w, signal, lim, dt, cap = 1) {
@@ -221,18 +202,18 @@ function handleEvents(w, events) {
     if (e === 'rep') {
       w.reps[ex] += 1;
       addScore(w, 1);
-      addFatigue(w.st, key, rel * w.fatigueMul);
+      addFatigue(w.st, key, rel);
       logEvent(w, 'rep', { ex });
       // 이번 운동에서 센 횟수는 코어의 reps 다(운동마다 새 코어로 시작한다)
       if (currentCore(w).reps >= TUNE.target[ex]) finished = true;
     } else if (e === 'noRep') {
       w.noReps[ex] += 1;
       w.noRepCount += 1;
-      addFatigue(w.st, key, rel * w.fatigueMul); // 실패한 시도도 힘은 쓴다
+      addFatigue(w.st, key, rel); // 실패한 시도도 힘은 쓴다
       logEvent(w, 'noRep', { ex });
     } else if (e === 'stroke') {
       w.strokes += 1;
-      addFatigue(w.st, key, rel * w.fatigueMul);
+      addFatigue(w.st, key, rel);
       logEvent(w, 'stroke', { ex });
     } else if (e === 'done') {
       finished = true;
@@ -275,7 +256,7 @@ function trackStamina(w, dt) {
 
 // 자유 모드와 연습: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
 // 연습에서는 조작 후보 B 의 리듬 막대도 돈다.
-function stepFree(w, raw, dt, keys, held) {
+function stepFree(w, raw, dt, keys) {
   tickClock(w.clock, dt);
   if (w.clock.done) return [];
   const lim = { ...staminaLimits(createStamina()), level: 0 };
@@ -290,13 +271,7 @@ function stepFree(w, raw, dt, keys, held) {
     out.push(...r.events);
     events = stepCore(w, r.signal, r.limits, dt);
   } else {
-    const a = w.practice ? assistStep(w, raw, keys, held, lim, dt) : null;
-    if (a) {
-      out.push(...a.events);
-      events = [...stepCore(w, a.signal, a.limits, dt), ...a.extra];
-    } else {
-      events = stepCore(w, !!raw, lim, dt);
-    }
+    events = stepCore(w, !!raw, lim, dt);
   }
   out.push(...events);
   // 연습 중 로잉 200m 를 채우면 처음부터 다시 저어 볼 수 있게 한다
@@ -306,9 +281,9 @@ function stepFree(w, raw, dt, keys, held) {
 
 // 한 걸음. raw: 스페이스를 누르고 있는가. 돌려주는 값은 이번 걸음의 사건 목록(코어 사건, 리듬 사건 포함).
 // keys: 이번 걸음에 새로 눌린 방향키 코드(조작 C 가 쓴다. key repeat 는 바깥에서 거른다)
-export function stepWod(w, raw, dt, keys = [], held = []) {
+export function stepWod(w, raw, dt, keys = []) {
   if (w.phase === 'done') return [];
-  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt, keys, held) : [];
+  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt, keys) : [];
 
   tickClock(w.clock, dt);
   if (w.clock.done) {
@@ -353,19 +328,8 @@ export function stepWod(w, raw, dt, keys = [], held = []) {
     coreLim = r.limits;
     out.push(...r.events);
   }
-  let powerMul = 1;
-  w.fatigueMul = 1;
-  const a = assistStep(w, raw, keys, held, lim, dt);
-  if (a) {
-    signal = a.signal;
-    coreLim = a.limits;
-    powerMul = a.powerMul;
-    w.fatigueMul = a.fatigueMul;
-    out.push(...a.events);
-    extra.push(...a.extra);
-  }
   const events = [...stepCore(w, signal, coreLim, dt, cap), ...extra];
-  spendStamina(w, core.power * powerMul, dt);
+  spendStamina(w, core.power, dt);
   const finished = handleEvents(w, events);
   out.push(...events);
   if (finished) finishExercise(w);
