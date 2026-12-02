@@ -191,14 +191,7 @@ const ASSIST = { A1: ['a1', stepA1], A2: ['a2', stepA2] };
 function assistStep(w, raw, keys, held, lim, dt) {
   const a = ASSIST[w.mode];
   if (!a) return null;
-  return a[1](
-    w[a[0]],
-    w.ex,
-    currentCore(w),
-    { raw: !!raw, keys, held, st: w.st, practice: !!w.practice },
-    lim,
-    dt,
-  );
+  return a[1](w[a[0]], w.ex, currentCore(w), { raw: !!raw, keys, held }, lim, dt);
 }
 
 function stepCore(w, signal, lim, dt, cap = 1) {
