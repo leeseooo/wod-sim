@@ -9,11 +9,11 @@
 // 값은 화면을 보며 조정한다. 각도와 접촉은 pose.test.js 와 pose-deadlift.test.js 가 지킨다.
 // prettier-ignore
 export const DEADLIFT_KEYS = [
-  { p: 0, hipDrop: 0.3, hipBack: 0.44, lean: 60, barY: 0.225, barZ: -0.1, barGap: 0.004, kneeOut: 0.3 },
-  { p: 0.3, hipDrop: 0.27, hipBack: 0.42, lean: 54, barY: 0.38, barZ: 0, barGap: 0.004, kneeOut: 0.3 },
-  { p: 0.55, hipDrop: 0.2, hipBack: 0.36, lean: 42, barY: 0.56, barZ: 0.09, barGap: 0.004, kneeOut: 0.25 },
-  { p: 0.78, hipDrop: 0.08, hipBack: 0.16, lean: 20, barY: 0.72, barZ: 0.09, barGap: 0.006, kneeOut: 0.15 },
-  { p: 1, hipDrop: 0, hipBack: 0, lean: 0, barY: 0.86, barZ: 0.09, barGap: 0.008, kneeOut: 0.1 },
+  { p: 0, hipDrop: 0.3, hipBack: 0.44, lean: 60, barY: 0.225, barZ: -0.1, barGap: 0.02, kneeOut: 0 },
+  { p: 0.3, hipDrop: 0.27, hipBack: 0.42, lean: 54, barY: 0.38, barZ: 0, barGap: 0.02, kneeOut: 0 },
+  { p: 0.55, hipDrop: 0.2, hipBack: 0.36, lean: 42, barY: 0.56, barZ: 0.09, barGap: 0.012, kneeOut: 0 },
+  { p: 0.78, hipDrop: 0.08, hipBack: 0.16, lean: 20, barY: 0.72, barZ: 0.09, barGap: 0.006, kneeOut: 0.05 },
+  { p: 1, hipDrop: 0, hipBack: 0, lean: 0, barY: 0.86, barZ: 0.09, barGap: 0.008, kneeOut: 0.05 },
 ];
 
 // 몸 굵기(반지름, m). athlete.glb 피부 꼭짓점에서 뼈 축까지 잰 앞면 값이다: [관절에 가까운 쪽, 먼 쪽]
