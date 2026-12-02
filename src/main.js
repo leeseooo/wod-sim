@@ -32,6 +32,7 @@ const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
 const game = {
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
+  ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
   model: { athlete: null, barbell: null, rowing: null, platform: null, box: null },
@@ -120,6 +121,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     if (e.repeat) return;
+    if (!game.ready) return; // 불러오는 동안은 시작할 수 없다
     if (wod.phase === 'ready' && !wod.free && !wod.practice) {
       startWod(wod);
       game.swallow = true;
@@ -148,6 +150,17 @@ window.addEventListener('blur', () => {
 });
 
 async function boot() {
+  try {
+    await load();
+  } finally {
+    game.ready = true;
+    const cta = document.getElementById('start-cta');
+    if (cta) cta.textContent = '스페이스를 눌러 시작';
+  }
+  draw();
+}
+
+async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   const [athlete, barbell, rowing, platform, box] = await Promise.all([
     loadModel(url('athlete')),
@@ -180,7 +193,6 @@ async function boot() {
     view.floor.visible = false;
     game.boxFx = attachBox(box, view.env);
   }
-  draw();
 }
 
 if (DEV) {
