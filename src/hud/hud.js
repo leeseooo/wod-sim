@@ -20,6 +20,14 @@ export function createHud() {
     rhythmFill: $('rhythm-fill'),
     rhythmLock: $('rhythm-lock'),
     rhythmNote: $('rhythm-note'),
+    cmd: $('cmd'),
+    cmdChips: $('cmd-chips'),
+    cmdPre: $('cmd-pre'),
+    cmdGood: $('cmd-good'),
+    cmdPerfect: $('cmd-perfect'),
+    cmdCenter: $('cmd-center'),
+    cmdMarker: $('cmd-marker'),
+    cmdNote: $('cmd-note'),
     help: $('help'),
     start: $('start'),
     startMode: $('start-mode'),
@@ -31,6 +39,7 @@ export function createHud() {
     resBurpee: $('res-burpee'),
     resRow: $('res-row'),
     resMode: $('res-mode'),
+    resForm: $('res-form'),
     exButtons: [...document.querySelectorAll('#side button[data-ex]')],
   };
 
@@ -40,19 +49,34 @@ export function createHud() {
     if (node.textContent !== text) node.textContent = text;
   }
 
+  // 단계 칩을 단계 수만큼 만든다(키 글자와 상태 글자 두 칸)
+  function ensureChips(n) {
+    while (el.cmdChips.children.length < n) {
+      const chip = document.createElement('div');
+      chip.className = 'cmd-chip';
+      chip.append(document.createElement('b'), document.createElement('span'));
+      el.cmdChips.append(chip);
+    }
+    while (el.cmdChips.children.length > n) el.cmdChips.lastChild.remove();
+  }
+
+  const pct = (v) => `${(v * 100).toFixed(1)}%`;
+
   return {
     // 판정 글(PERFECT 등)을 잠깐 띄운다. CSS 애니메이션을 다시 켜려고 클래스를 뗐다 붙인다.
-    note(kind) {
-      const text = noteText(kind);
+    // scheme: 'C' 면 조작 C 의 글과 자리, 그 밖에는 B 리듬 막대
+    note(kind, scheme = 'B') {
+      const text = noteText(kind, scheme);
       if (!text) return;
-      el.rhythmNote.textContent = text;
-      el.rhythmNote.dataset.kind = kind;
-      el.rhythmNote.classList.remove('pop');
-      void el.rhythmNote.offsetWidth;
-      el.rhythmNote.classList.add('pop');
+      const node = scheme === 'C' ? el.cmdNote : el.rhythmNote;
+      node.textContent = text;
+      node.dataset.kind = kind;
+      node.classList.remove('pop');
+      void node.offsetWidth;
+      node.classList.add('pop');
     },
-    update(w) {
-      const m = hudModel(w);
+    update(w, totals = null) {
+      const m = hudModel(w, totals);
       const key = `${m.phase}:${m.practice}`;
       if (key !== lastKey) {
         lastKey = key;
@@ -85,7 +109,33 @@ export function createHud() {
         el.rhythmWin.hidden = r.state !== 'bar';
         el.rhythmLock.style.width = `${(r.lockRatio * 100).toFixed(1)}%`;
       }
+      el.cmd.hidden = !m.cmd;
+      if (m.cmd) {
+        const c = m.cmd;
+        ensureChips(c.chips.length);
+        c.chips.forEach((chip, i) => {
+          const node = el.cmdChips.children[i];
+          node.dataset.state = chip.state;
+          setText(node.firstChild, chip.label);
+          setText(node.lastChild, chip.text);
+        });
+        const d = el.cmd.dataset;
+        d.status = c.status;
+        d.ready = String(c.ready);
+        d.locked = String(c.locked);
+        const x = c.win;
+        el.cmdPre.style.width = pct(x.open);
+        el.cmdGood.style.left = pct(x.goodStart);
+        el.cmdGood.style.width = pct(x.goodEnd - x.goodStart);
+        el.cmdPerfect.style.left = pct(x.perfectStart);
+        el.cmdPerfect.style.width = pct(x.perfectEnd - x.perfectStart);
+        el.cmdCenter.style.left = pct(x.center);
+        el.cmdMarker.style.left = pct(c.marker);
+        el.cmdMarker.hidden = !c.markerVisible;
+      }
       if (m.phase === 'done') {
+        setText(el.resForm, m.result.form ?? '');
+        el.resForm.hidden = !m.result.form;
         const x = m.result;
         setText(el.resScore, `${x.points} 점`);
         setText(el.resRounds, x.text);

@@ -22,6 +22,7 @@ import {
   TUNE as STAMINA_TUNE,
 } from './stamina.js';
 import { createRhythm, stepRhythm } from './rhythm.js';
+import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
 
 export const TUNE = {
   timeCapSec: 720, // 12분
@@ -46,7 +47,7 @@ const STAMINA_KEY = { deadlift: 'deadlift', burpee: 'burpee', rowing: 'row' };
 
 export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
   const w = {
-    mode, // 'A' 누르고 있기 | 'B' 리듬 막대
+    mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다)
     phase: 'ready', // ready(시작 대기) | run | done
     free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
     practice: false, // 연습: 옆 패널에서 운동 하나를 골라 점수 없이 해 본다(조작 A, B 모두 쓴다)
@@ -55,6 +56,8 @@ export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
     st: createStamina(),
     lim: null,
     rhythm: createRhythm(),
+    cmd: createCommand(),
+    cmdBank: { perfect: 0, good: 0, bad: 0, miss: 0, wrong: 0, early: 0, idle: 0 }, // 이미 끝난 구간의 C 판정 합(운동이 바뀔 때 쌓는다)
     ex: 'deadlift',
     dl: null,
     burpee: null,
@@ -99,14 +102,29 @@ function enterExercise(w, ex) {
   freshCore(w, ex);
   w.rhythm = createRhythm();
   w.rhythm.prevRaw = true; // 누르고 있던 키는 새 박이 아니다
+  renewCommand(w);
 }
 
 // 개발용: 규칙(이동, 점수)을 거치지 않고 지금 운동을 바꾼다(포즈 확인용)
+// C 의 커맨드 상태를 새로 만든다. 지금까지의 판정은 cmdBank 에 쌓아 두어 판 전체 기술 점수에 반영한다.
+function renewCommand(w) {
+  for (const k of Object.keys(w.cmdBank)) w.cmdBank[k] += w.cmd.stats[k];
+  w.cmd = createCommand();
+}
+
+// 이 판에서 C 로 받은 판정 합(끝난 구간 + 지금 구간)
+export function cmdTotals(w) {
+  const t = {};
+  for (const k of Object.keys(w.cmdBank)) t[k] = w.cmdBank[k] + w.cmd.stats[k];
+  return t;
+}
+
 export function selectExercise(w, ex) {
   if (!TUNE.order.includes(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
   w.ex = ex;
   w.rhythm = createRhythm();
   w.rhythm.prevRaw = true;
+  renewCommand(w);
 }
 
 // 연습: 운동 하나를 점수와 체력 없이 해 본다. WOD 도중에는 못 바꾼다(false 를 돌려준다).
@@ -139,18 +157,27 @@ export function resetWod(w) {
 }
 
 export function setWodMode(w, mode) {
-  if (mode !== 'A' && mode !== 'B') throw new Error(`알 수 없는 조작: ${mode}`);
+  if (mode !== 'A' && mode !== 'B' && mode !== 'C') throw new Error(`알 수 없는 조작: ${mode}`);
   if (w.mode === mode) return;
   w.mode = mode;
   w.rhythm = createRhythm();
   w.rhythm.prevRaw = true;
+  renewCommand(w);
   if (w.phase === 'run') w.modeSwitches += 1;
   logEvent(w, 'mode', { mode });
 }
 
-function stepCore(w, signal, lim, dt) {
+// 이 운동을 지금 조작이 C 커맨드로 도는가, B 리듬 막대로 도는가(C 는 아직 데드리프트만이라 나머지는 B 로 돈다)
+function usesCommand(w) {
+  return w.mode === 'C' && COMMAND_EXERCISES.includes(w.ex);
+}
+function usesRhythm(w) {
+  return w.mode === 'B' || (w.mode === 'C' && !usesCommand(w));
+}
+
+function stepCore(w, signal, lim, dt, cap = 1) {
   if (w.ex === 'deadlift')
-    return stepDeadlift(w.dl, { pull: signal, fatigue: lim.level, limits: lim }, dt);
+    return stepDeadlift(w.dl, { pull: signal, cap, fatigue: lim.level, limits: lim }, dt);
   if (w.ex === 'burpee') return stepBurpee(w.burpee, { press: signal, limits: lim }, dt);
   return stepRowing(w.row, { pull: signal, limits: lim }, dt);
 }
@@ -229,13 +256,17 @@ function trackStamina(w, dt) {
 
 // 자유 모드와 연습: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
 // 연습에서는 조작 후보 B 의 리듬 막대도 돈다.
-function stepFree(w, raw, dt) {
+function stepFree(w, raw, dt, keys) {
   tickClock(w.clock, dt);
   if (w.clock.done) return [];
   const lim = { ...staminaLimits(createStamina()), level: 0 };
   let events;
   const out = [];
-  if (w.practice && w.mode === 'B') {
+  if (w.practice && usesCommand(w)) {
+    const c = stepCommand(w.cmd, w.ex, currentCore(w), keys, lim, dt);
+    out.push(...c.events);
+    events = stepCore(w, c.signal, c.limits, dt, c.cap);
+  } else if (w.practice && usesRhythm(w)) {
     const r = stepRhythm(w.rhythm, w.ex, currentCore(w), !!raw, lim, dt);
     out.push(...r.events);
     events = stepCore(w, r.signal, r.limits, dt);
@@ -249,9 +280,10 @@ function stepFree(w, raw, dt) {
 }
 
 // 한 걸음. raw: 스페이스를 누르고 있는가. 돌려주는 값은 이번 걸음의 사건 목록(코어 사건, 리듬 사건 포함).
-export function stepWod(w, raw, dt) {
+// keys: 이번 걸음에 새로 눌린 방향키 코드(조작 C 가 쓴다. key repeat 는 바깥에서 거른다)
+export function stepWod(w, raw, dt, keys = []) {
   if (w.phase === 'done') return [];
-  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt) : [];
+  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt, keys) : [];
 
   tickClock(w.clock, dt);
   if (w.clock.done) {
@@ -281,13 +313,22 @@ export function stepWod(w, raw, dt) {
   let signal = !!raw;
   let coreLim = lim;
   const out = [];
-  if (w.mode === 'B') {
+  let cap = 1;
+  const extra = []; // 조작 계층이 낸 사건 중 코어 사건처럼 세어야 하는 것(C 의 noRep)
+  if (usesCommand(w)) {
+    const c = stepCommand(w.cmd, w.ex, core, keys, lim, dt);
+    signal = c.signal;
+    coreLim = c.limits;
+    cap = c.cap;
+    out.push(...c.events.filter((e) => e !== 'noRep'));
+    extra.push(...c.events.filter((e) => e === 'noRep'));
+  } else if (usesRhythm(w)) {
     const r = stepRhythm(w.rhythm, w.ex, core, !!raw, lim, dt);
     signal = r.signal;
     coreLim = r.limits;
     out.push(...r.events);
   }
-  const events = stepCore(w, signal, coreLim, dt);
+  const events = [...stepCore(w, signal, coreLim, dt, cap), ...extra];
   spendStamina(w, core.power, dt);
   const finished = handleEvents(w, events);
   out.push(...events);

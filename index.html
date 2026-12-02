@@ -29,7 +29,19 @@
           <div id="rhythm-fill"></div>
           <div id="rhythm-lock"></div>
         </div>
-        <div id="rhythm-note"></div>
+        <div class="note" id="rhythm-note"></div>
+      </div>
+      <div class="cmd" id="cmd" hidden>
+        <div class="cmd-chips" id="cmd-chips"></div>
+        <div class="cmd-bar" id="cmd-bar">
+          <div id="cmd-pre"></div>
+          <div id="cmd-good"></div>
+          <div id="cmd-perfect"></div>
+          <div id="cmd-center"></div>
+          <div id="cmd-marker"></div>
+          <div id="cmd-lock">잠김</div>
+        </div>
+        <div class="note" id="cmd-note"></div>
       </div>
       <div class="help" id="help"></div>
 
@@ -39,7 +51,7 @@
           <p class="sub">12분 AMRAP: 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다</p>
           <div class="sub" id="start-mode"></div>
           <div class="cta" id="start-cta">불러오는 중...</div>
-          <div class="keys">Tab: 조작 후보 A와 B 바꾸기<br />R: 처음부터 다시</div>
+          <div class="keys">Tab: 조작 후보 A, B, C 바꾸기<br />R: 처음부터 다시</div>
         </div>
       </div>
 
@@ -66,6 +78,7 @@
               <td id="res-row">0 m</td>
             </tr>
           </table>
+          <div class="sub form" id="res-form" hidden></div>
           <div class="sub" id="res-mode"></div>
           <div class="cta">R 로 다시 하기</div>
           <div class="keys">Tab 으로 조작 후보를 바꾼 뒤 다시 해 본다</div>

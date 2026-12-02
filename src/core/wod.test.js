@@ -168,7 +168,9 @@ describe('wod: 체력 연결', () => {
 describe('wod: 조작 후보와 자유 모드', () => {
   it('후보 바꾸기는 잘못된 값을 거절하고 판 도중 바꾼 횟수를 센다', () => {
     const w = createWod();
-    expect(() => setWodMode(w, 'C')).toThrow();
+    expect(() => setWodMode(w, 'Z')).toThrow();
+    setWodMode(w, 'C');
+    expect(w.mode).toBe('C');
     setWodMode(w, 'B');
     expect(w.modeSwitches).toBe(0);
     startWod(w);

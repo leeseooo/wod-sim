@@ -1,5 +1,6 @@
 // 데드리프트 상태 기계. DOM, 시계, Math.random 을 모른다.
 // 입력: { pull: boolean, fatigue?: 0..1, limits?: stamina.limits(st) 의 결과 }. 포즈는 phase 와 progress 만 읽는다.
+// cap(0..1, 기본 1)이 있으면 pull 로 올라가던 progress 가 cap 에서 멈춘다(조작 후보 C 의 체크포인트). 붙들고 있는 동안 held=true.
 // limits 가 있으면 fatigue 대신 limits.speedMul 과 limits.powerCap 을 쓴다(체력 모델 연결).
 //
 // phase: ready(바닥) -> lift(들어 올리는 중) -> lockout(락아웃 유지) -> lower(내림) -> ready
@@ -19,6 +20,7 @@ export const TUNE = {
     lift: 400, // TUNE: 당기는 중
     lockout: 250, // TUNE: 락아웃에서 버티는 중
     lower: 120, // TUNE: 내리는 중
+    hold: 250, // TUNE: 체크포인트에서 버티는 중(조작 후보 C)
   },
 };
 
@@ -30,6 +32,7 @@ export function createDeadlift({ loadRel = 0.5 } = {}) {
     reps: 0,
     noReps: 0,
     needRelease: false,
+    held: false, // 체크포인트(cap)에서 버티는 중인가
     loadRel,
     speed: 0, // 마지막 걸음의 progress 변화 속도(초당). 포즈와 소리가 읽는다
     power: TUNE.power.ready, // 이번 걸음에 내는 출력(W). 바깥 틀이 stamina.spend 에 넘긴다
@@ -51,13 +54,14 @@ function riseSpeed(s, input) {
 export function stepDeadlift(s, input, dt) {
   const events = [];
   const pull = !!input.pull;
+  const cap = Math.min(1, Math.max(0, input.cap ?? 1));
   const before = s.progress;
 
   if (s.needRelease && !pull) s.needRelease = false;
 
   if (s.phase === 'ready' || s.phase === 'lift') {
     if (pull && !s.needRelease) {
-      s.progress += riseSpeed(s, input) * dt;
+      s.progress = Math.min(s.progress + riseSpeed(s, input) * dt, cap);
       if (s.phase === 'ready' && s.progress > TUNE.touchAt) {
         s.phase = 'lift';
         events.push('lift');
@@ -97,10 +101,20 @@ export function stepDeadlift(s, input, dt) {
     }
   }
 
+  s.held =
+    pull && cap < 1 && s.progress >= cap - 1e-9 && (s.phase === 'lift' || s.phase === 'ready');
   s.speed = dt > 0 ? (s.progress - before) / dt : 0;
   const lifting = pull && !s.needRelease && (s.phase === 'ready' || s.phase === 'lift');
   const key =
-    s.phase === 'lockout' ? 'lockout' : s.phase === 'lower' ? 'lower' : lifting ? 'lift' : 'ready';
+    s.phase === 'lockout'
+      ? 'lockout'
+      : s.phase === 'lower'
+        ? 'lower'
+        : s.held
+          ? 'hold'
+          : lifting
+            ? 'lift'
+            : 'ready';
   s.power = Math.min(TUNE.power[key], input.limits?.powerCap ?? Infinity);
   return events;
 }
