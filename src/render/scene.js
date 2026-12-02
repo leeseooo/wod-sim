@@ -3,6 +3,7 @@ import {
   Color,
   DirectionalLight,
   Fog,
+  Group,
   HemisphereLight,
   Mesh,
   MeshStandardMaterial,
@@ -70,7 +71,11 @@ export function createScene(canvas) {
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  scene.add(floor);
+  // 바닥, 방, 플랫폼은 env 한 묶음에 둔다. 선수와 바는 y=0 에 그대로 두고
+  // 플랫폼 위에 설 때는 env 를 플랫폼 두께만큼 내려서 윗면이 y=0 에 오게 한다.
+  const env = new Group();
+  env.add(floor);
+  scene.add(env);
 
   function resize() {
     const w = window.innerWidth;
@@ -83,7 +88,7 @@ export function createScene(canvas) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { renderer, scene, camera, resize };
+  return { renderer, scene, camera, resize, env };
 }
 
 const loader = new GLTFLoader();

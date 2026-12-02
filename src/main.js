@@ -20,6 +20,7 @@ import { createHud } from './hud/hud.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
+const PLATFORM_H = 0.05; // 리프팅 플랫폼 두께(public/models/platform.glb 윗면 높이)
 const MAX_FRAME_SEC = 0.25; // 탭이 가려졌다 돌아와도 한 프레임에 이만큼만 간다(밀린 시간으로 이득과 손해를 보지 않게)
 
 const canvas = document.getElementById('stage');
@@ -60,6 +61,11 @@ function draw() {
   // 운동 장비는 쓰는 운동에서만 보인다
   const bar = game.model.barbell?.scene;
   if (bar) bar.visible = wod.ex === 'deadlift';
+  // 데드리프트는 나무 플랫폼 위에서 한다: 윗면(0.05 m)이 y=0 에 오도록 환경을 내린다
+  const onPlatform = wod.ex === 'deadlift' && !!game.model.platform;
+  const plat = game.model.platform?.scene;
+  if (plat) plat.visible = onPlatform;
+  view.env.position.y = onPlatform ? -PLATFORM_H : 0;
   const rower = game.model.rowing?.scene;
   if (rower) rower.visible = wod.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
   if (game.rig) {
@@ -161,8 +167,8 @@ async function boot() {
     view.scene.add(rowing.scene);
   }
   if (platform) {
-    platform.scene.position.set(2.4, 0, 0);
-    view.scene.add(platform.scene);
+    platform.scene.position.set(0, 0, 0); // 선수가 서는 자리(원점). 데드리프트에서만 보인다
+    view.env.add(platform.scene);
   }
   draw();
 }
