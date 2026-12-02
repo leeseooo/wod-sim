@@ -158,3 +158,13 @@ export function hudModel(w, totals = null) {
 export function noteText(kind, scheme = 'B') {
   return (scheme === 'C' ? CMD_KIND_TEXT : KIND_TEXT)[kind] ?? '';
 }
+
+// 옆 사람이 외치는 말. call 은 wod.call({ kind, n, target }). 렙은 숫자, 마지막 렙은 느낌표, 노렙은 NO REP!, 로잉은 거리.
+export function callText(call) {
+  if (!call) return null;
+  const meters = call.ex === 'rowing';
+  if (call.kind === 'noRep') return { text: 'NO REP!', say: 'No rep!', tone: 'bad' };
+  const num = meters ? `${call.n}m` : String(call.n);
+  if (call.kind === 'last') return { text: `${num}!`, say: `${call.n}! Time!`, tone: 'last' };
+  return { text: num, say: String(call.n), tone: 'rep' };
+}

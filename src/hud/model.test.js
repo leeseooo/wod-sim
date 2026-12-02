@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createWod, setWodMode, startPractice, stepWod } from '../core/wod.js';
 import { cueWindow } from '../core/command.js';
-import { MODE_LABEL, cmdModel, formText, hudModel, noteText, staminaTone } from './model.js';
+import {
+  MODE_LABEL,
+  callText,
+  cmdModel,
+  formText,
+  hudModel,
+  noteText,
+  staminaTone,
+} from './model.js';
 
 describe('hud model', () => {
   it('시작 상태: 12:00, ROUND 1, 체력 가득, 후보 A 에서는 리듬 막대가 없다', () => {
@@ -177,5 +185,24 @@ describe('hud model: 조작 C', () => {
     const totals = { perfect: 4, good: 0, bad: 0, miss: 0, wrong: 0, early: 0 };
     expect(hudModel(w, totals).result.form).toBe('기술 100점  PERFECT 4  GOOD 0  BAD 0  MISS 0');
     expect(formText(totals)).toContain('기술 100점');
+  });
+});
+
+describe('callText', () => {
+  it('렙은 숫자, 마지막 렙은 느낌표, 노렙은 NO REP!, 로잉은 거리로 외친다', () => {
+    expect(callText({ kind: 'rep', ex: 'deadlift', n: 3 })).toMatchObject({
+      text: '3',
+      tone: 'rep',
+    });
+    expect(callText({ kind: 'last', ex: 'burpee', n: 10 })).toMatchObject({
+      text: '10!',
+      tone: 'last',
+    });
+    expect(callText({ kind: 'noRep', ex: 'deadlift', n: 4 })).toMatchObject({
+      text: 'NO REP!',
+      tone: 'bad',
+    });
+    expect(callText({ kind: 'meter', ex: 'rowing', n: 50 })).toMatchObject({ text: '50m' });
+    expect(callText(null)).toBeNull();
   });
 });

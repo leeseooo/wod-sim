@@ -281,3 +281,23 @@ describe('코어는 벽시계와 Math.random 을 쓰지 않는다', () => {
     },
   );
 });
+
+describe('wod: 렙 외침', () => {
+  it('렙을 셀 때마다 call 이 새로 생긴다', () => {
+    const w = createWod({ mode: 'A' });
+    startPractice(w, 'deadlift');
+    expect(w.call).toBeNull();
+    const bot = createBot('rush', { seed: 1, mode: 'A' });
+    let last = 0;
+    const seen = [];
+    for (let i = 0; i < 60 * 120 && seen.length < 3; i += 1) {
+      stepWod(w, bot.think(w), DT);
+      if (w.call && w.call.id !== last) {
+        last = w.call.id;
+        seen.push(w.call);
+      }
+    }
+    expect(seen.map((c) => c.n)).toEqual([1, 2, 3]);
+    expect(seen[0]).toMatchObject({ kind: 'rep', ex: 'deadlift', target: 10 });
+  });
+});

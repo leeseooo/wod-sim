@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { splitDt } from './core/clock.js';
+import { isMuted, setMuted } from './hud/voice.js';
 import {
   cmdTotals,
   createWod,
@@ -160,6 +161,9 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyR') {
     if (e.repeat) return;
     restart();
+  } else if (e.code === 'KeyM') {
+    if (e.repeat) return;
+    setMuted(!isMuted()); // 렙 외침 소리 켜고 끄기
   }
 });
 window.addEventListener('keyup', (e) => {

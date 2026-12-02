@@ -541,3 +541,52 @@ body {
     white-space: nowrap;
   }
 }
+
+/* 옆 사람이 외치는 숫자: 화면 왼쪽 가운데에 크게 뜨고 사라진다 */
+.callout {
+  position: absolute;
+  left: 7%;
+  top: 30%;
+  font-size: clamp(56px, 12vw, 120px);
+  font-weight: 900;
+  font-style: italic;
+  color: #fff;
+  -webkit-text-stroke: 3px #0b0d10;
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  pointer-events: none;
+}
+.callout[data-tone='last'] {
+  color: #fbbf24;
+}
+.callout[data-tone='bad'] {
+  color: #f87171;
+  font-size: clamp(44px, 9vw, 92px);
+}
+.callout.pop {
+  animation: call-pop 1.1s ease-out forwards;
+}
+@keyframes call-pop {
+  0% {
+    opacity: 1;
+    transform: scale(1.7) rotate(-4deg);
+  }
+  15% {
+    transform: scale(1) rotate(-2deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.95) rotate(-2deg);
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .callout {
+    left: 6%;
+    top: 22%;
+  }
+}

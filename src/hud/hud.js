@@ -1,6 +1,7 @@
 // HUD 의 DOM 쪽: hudModel 이 준 값을 요소에 옮긴다. 인라인 스크립트 없이 이 파일 하나로 돈다.
 
-import { hudModel, noteText } from './model.js';
+import { callText, hudModel, noteText } from './model.js';
+import { speak } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,6 +16,7 @@ export function createHud() {
     score: $('score'),
     staminaFill: $('stamina-fill'),
     staminaVal: $('stamina-val'),
+    callout: $('callout'),
     rhythm: $('rhythm'),
     rhythmWin: $('rhythm-win'),
     rhythmFill: $('rhythm-fill'),
@@ -44,6 +46,7 @@ export function createHud() {
   };
 
   let lastKey = null;
+  let lastCallId = 0;
 
   function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
@@ -77,6 +80,18 @@ export function createHud() {
     },
     update(w, totals = null) {
       const m = hudModel(w, totals);
+      const call = w.call && w.call.id !== lastCallId ? w.call : null;
+      if (w.call) lastCallId = w.call.id;
+      else lastCallId = 0;
+      if (call) {
+        const c = callText(call);
+        el.callout.textContent = c.text;
+        el.callout.dataset.tone = c.tone;
+        el.callout.classList.remove('pop');
+        void el.callout.offsetWidth;
+        el.callout.classList.add('pop');
+        speak(c.say, c.tone);
+      }
       const key = `${m.phase}:${m.practice}`;
       if (key !== lastKey) {
         lastKey = key;

@@ -71,6 +71,8 @@ export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
     rowMeters: 0, // 로잉으로 간 거리(m)
     noReps: { deadlift: 0, burpee: 0 },
     noRepCount: 0,
+    call: null, // 옆 사람이 외치는 소리: { id, kind: 'rep'|'last'|'noRep'|'meter', ex, n, target }(HUD 와 소리가 읽는다)
+    callSeq: 0,
     strokes: 0,
     modeSwitches: 0,
     minW: 1, // 지나온 W 비율의 최소(밸런스 확인용)
@@ -192,6 +194,13 @@ function addScore(w, n) {
   w.roundPoints += n;
 }
 
+const ROW_CALL_M = 50; // 로잉은 이 거리마다 외쳐 준다
+
+function callOut(w, kind, ex, n, target) {
+  w.callSeq += 1;
+  w.call = { id: w.callSeq, kind, ex, n, target };
+}
+
 // 코어가 낸 사건을 점수, 피로, 로그에 옮긴다. 이 운동이 끝났으면 true.
 function handleEvents(w, events) {
   let finished = false;
@@ -205,12 +214,15 @@ function handleEvents(w, events) {
       addFatigue(w.st, key, rel);
       logEvent(w, 'rep', { ex });
       // 이번 운동에서 센 횟수는 코어의 reps 다(운동마다 새 코어로 시작한다)
-      if (currentCore(w).reps >= TUNE.target[ex]) finished = true;
+      const n = currentCore(w).reps;
+      if (n >= TUNE.target[ex]) finished = true;
+      callOut(w, finished ? 'last' : 'rep', ex, n, TUNE.target[ex]);
     } else if (e === 'noRep') {
       w.noReps[ex] += 1;
       w.noRepCount += 1;
       addFatigue(w.st, key, rel); // 실패한 시도도 힘은 쓴다
       logEvent(w, 'noRep', { ex });
+      callOut(w, 'noRep', ex, currentCore(w).reps, TUNE.target[ex]);
     } else if (e === 'stroke') {
       w.strokes += 1;
       addFatigue(w.st, key, rel);
@@ -225,6 +237,9 @@ function handleEvents(w, events) {
       w.rowPts += 1;
       addScore(w, 1);
       logEvent(w, 'rep', { ex });
+      const m = w.rowPts * TUNE.rowMetersPerPoint;
+      if (m >= TUNE.target.rowing) callOut(w, 'last', ex, m, TUNE.target.rowing);
+      else if (m % ROW_CALL_M === 0) callOut(w, 'meter', ex, m, TUNE.target.rowing);
     }
   }
   return finished;
@@ -254,6 +269,30 @@ function trackStamina(w, dt) {
   if (w.st.depleted) w.depletedSec += dt;
 }
 
+// 연습에서도 렙과 노렙, 로잉 거리를 외쳐 준다(점수는 없다)
+function callPractice(w, events) {
+  if (!w.practice) return;
+  const ex = w.ex;
+  const core = currentCore(w);
+  for (const e of events) {
+    if (e === 'rep') {
+      const last = core.reps >= TUNE.target[ex];
+      callOut(w, last ? 'last' : 'rep', ex, core.reps, TUNE.target[ex]);
+    } else if (e === 'noRep') {
+      callOut(w, 'noRep', ex, core.reps, TUNE.target[ex]);
+    }
+  }
+  if (ex === 'rowing') {
+    const pts = Math.floor(w.row.distance / TUNE.rowMetersPerPoint + 1e-9);
+    while (w.rowPts < pts) {
+      w.rowPts += 1;
+      const m = w.rowPts * TUNE.rowMetersPerPoint;
+      if (m >= TUNE.target.rowing) callOut(w, 'last', ex, m, TUNE.target.rowing);
+      else if (m % ROW_CALL_M === 0) callOut(w, 'meter', ex, m, TUNE.target.rowing);
+    }
+  }
+}
+
 // 자유 모드와 연습: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
 // 연습에서는 조작 후보 B 의 리듬 막대도 돈다.
 function stepFree(w, raw, dt, keys) {
@@ -274,6 +313,7 @@ function stepFree(w, raw, dt, keys) {
     events = stepCore(w, !!raw, lim, dt);
   }
   out.push(...events);
+  callPractice(w, events);
   // 연습 중 로잉 200m 를 채우면 처음부터 다시 저어 볼 수 있게 한다
   if (w.practice && w.ex === 'rowing' && w.row.done) enterExercise(w, 'rowing');
   return out;
