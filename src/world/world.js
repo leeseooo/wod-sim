@@ -36,7 +36,7 @@ export function guideOf(w) {
   return idx ? guideAt(idx, w.x, w.z) : null;
 }
 
-function placeAt(w, placeId, spawnName) {
+export function placeAt(w, placeId, spawnName) {
   const p = getPlace(placeId);
   const s = p.spawns[spawnName ?? p.defaultSpawn];
   if (!s) throw new Error(`알 수 없는 스폰: ${placeId}/${spawnName}`);

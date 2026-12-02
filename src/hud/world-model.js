@@ -3,7 +3,7 @@
 
 import { navModel } from './guide-model.js';
 
-export const PLACE_CHIP = { home: '집', town: '동네' };
+export const PLACE_CHIP = { home: '집', town: '동네', box: '박스' };
 export const WALK_HINT = '방향키로 걷기, Shift 로 뛰기';
 export const MAP_HINT = '방향키로 걷기, Shift 로 뛰기, N 으로 지도';
 

@@ -15,11 +15,13 @@ const TAN_V = Math.tan((FOV_DEG * RAD) / 2);
 //   max       거리 상한(m)
 //   elev      내려다보는 각(도). 90 이면 바로 위
 //   shiftZ    보는 점을 선수보다 이만큼 북쪽(-z)에 둔다(앞쪽을 더 보여 준다, 아래 HUD 에 안 가리게)
+//   pad       (선택) 보는 점이 갈 수 있는 범위를 맵 사방으로 이만큼(m) 넓힌다. 작은 방에서 먼 벽 쪽까지 화면에 담는다
 export const CAMERA_CFG = {
   town: { base: 12.5, minHalfW: 4.6, max: 22, elev: 52, shiftZ: -0.8 },
   // 실제 동네: 앞길과 이정표가 보이도록 더 멀리, 더 위에서 본다
   realTown: { base: 21, minHalfW: 7.5, max: 34, elev: 58, shiftZ: -3.2 },
   home: { base: 8.2, minHalfW: 3.7, max: 16, elev: 54, shiftZ: -0.3 },
+  box: { base: 12.5, minHalfW: 4.8, max: 18, elev: 66, shiftZ: -1.2, pad: 2 },
 };
 export const FOLLOW_RATE = 6; // 1/초. 클수록 빨리 붙는다(지수 보간)
 
@@ -68,7 +70,16 @@ export function clampTarget(x, z, spec, bounds, strict = 0.85) {
 export function followCamera(prev, player, { aspect, place, bounds, dt }) {
   const cfg = CAMERA_CFG[place] ?? CAMERA_CFG.town;
   const spec = cameraSpec(aspect, cfg);
-  const goal = clampTarget(player.x, player.z + cfg.shiftZ, spec, bounds);
+  const pad = cfg.pad ?? 0;
+  const area = pad
+    ? {
+        minX: bounds.minX - pad,
+        maxX: bounds.maxX + pad,
+        minZ: bounds.minZ - pad,
+        maxZ: bounds.maxZ + pad,
+      }
+    : bounds;
+  const goal = clampTarget(player.x, player.z + cfg.shiftZ, spec, area);
   let tx = goal.x;
   let tz = goal.z;
   if (prev) {

@@ -16,6 +16,12 @@ import {
 } from 'three';
 import { PLACES } from '../world/map.js';
 import { followCamera } from './follow-camera.js';
+import {
+  buildBoxProps,
+  createBoxStage,
+  createCeilingClip,
+  findCeilingMeshes,
+} from './box-props.js';
 import { buildHome } from './home.js';
 import { fadeToward, segmentHitsBox } from './occlusion.js';
 import { applyWalk } from './pose-walk.js';
@@ -96,9 +102,24 @@ export function createWorldView(view) {
   const town = real ? { group: real.group, occluders: [] } : buildTown(PLACES.town);
   const lookOf = (id) => (id === 'town' && real ? LOOK.realTown : LOOK[id]);
   const home = buildHome();
-  const markers = { town: makeMarkers(PLACES.town), home: makeMarkers(PLACES.home) };
-  const groups = { town: town.group, home: home.group };
-  const occluders = { town: town.occluders, home: [] };
+  const boxProps = buildBoxProps();
+  const markers = {
+    town: makeMarkers(PLACES.town),
+    home: makeMarkers(PLACES.home),
+    box: makeMarkers(PLACES.box),
+  };
+  const groups = { town: town.group, home: home.group, box: boxProps.group };
+  const occluders = { town: town.occluders, home: [], box: [] };
+  const stage = createBoxStage();
+  const gymShadow = view.key
+    ? {
+        l: view.key.shadow.camera.left,
+        r: view.key.shadow.camera.right,
+        t: view.key.shadow.camera.top,
+        b: view.key.shadow.camera.bottom,
+      }
+    : null;
+  let getBarY = () => 0.05;
   for (const [id, g] of Object.entries(groups)) {
     g.visible = false;
     markers[id].group.visible = false;
@@ -128,6 +149,7 @@ export function createWorldView(view) {
     cam: null, // 카메라가 보는 점(부드럽게 따라간다)
     alpha: new Map(),
     lastLook: null,
+    box: false, // 박스 안인가(박스 장면의 조명과 방, 바벨과 로잉 머신을 쓴다)
     athlete: null, // 선수 모델(scene)과 뼈대: 모델을 다 읽은 뒤 setAthlete 로 알려 준다
     rig: null,
   };
@@ -156,6 +178,30 @@ export function createWorldView(view) {
     state.lastLook = look;
   }
 
+  // 박스 안은 박스 장면의 방(env)과 조명을 그대로 쓰되 걷는 범위에 맞게 그림자를 넓힌다.
+  let ceilingClip = null;
+  let ceiling = null; // 박스에서 숨길 천장 장비(처음 켤 때 찾는다)
+  function setBoxLook(on) {
+    state.box = on;
+    view.env.visible = on;
+    for (const l of view.gymLights) l.visible = on;
+    ceiling ??= findCeilingMeshes(THREE, view.env);
+    for (const m of ceiling) m.visible = !on;
+    ceilingClip ??= createCeilingClip(THREE, view.env);
+    ceilingClip.set(on);
+    if (view.key && gymShadow) {
+      const s = view.key.shadow.camera;
+      const k = on ? 6.5 : 0;
+      s.left = on ? -k : gymShadow.l;
+      s.right = on ? k : gymShadow.r;
+      s.top = on ? k : gymShadow.t;
+      s.bottom = on ? -k : gymShadow.b;
+      s.updateProjectionMatrix();
+    }
+    if (on) stage.enter(getBarY());
+    else stage.leave();
+  }
+
   // 장소를 보인다(없으면 켜기, 있으면 바꾸기)
   function show(id) {
     state.place = id;
@@ -164,11 +210,29 @@ export function createWorldView(view) {
       groups[key].visible = key === id;
       markers[key].group.visible = key === id;
     }
+    const inBox = id === 'box';
+    if (inBox !== state.box || inBox) setBoxLook(inBox);
+    if (inBox) {
+      for (const l of lights) l.visible = false;
+      scene.background = gymBackground;
+      scene.fog = null;
+      camera.far = gymFar;
+      camera.updateProjectionMatrix();
+      state.lastLook = null;
+      return;
+    }
     sun.visible = true;
     hemi.visible = true;
     lamp.visible = id === 'home';
     sun.castShadow = true;
     applyLook(id);
+  }
+
+  // 운동 장면에서 쓰는 모델(바벨, 로잉 머신, 플랫폼)을 알려 준다. getBarY 는 바벨이 플랫폼 위에 놓이는 높이를 돌려준다.
+  function setGym(models, barYOf) {
+    stage.setModels(models);
+    if (barYOf) getBarY = barYOf;
+    if (state.box) stage.enter(getBarY());
   }
 
   function setAthlete(scene3d, rig) {
@@ -179,6 +243,7 @@ export function createWorldView(view) {
   // 월드를 완전히 숨기고 박스 장면의 배경과 안개를 되돌린다
   function hide() {
     state.place = null;
+    if (state.box) setBoxLook(false);
     for (const key of Object.keys(groups)) {
       groups[key].visible = false;
       markers[key].group.visible = false;
@@ -256,18 +321,20 @@ export function createWorldView(view) {
       state.athlete.updateMatrixWorld(true);
     }
 
-    // 해: 집 안은 방 가운데에 고정, 동네는 선수를 따라간다(그림자 한 칸 크기로 맞춰 흔들림을 막는다)
-    const look = lookOf(state.place);
-    let cx = 0;
-    let cz = 0;
-    if (state.place === 'town') {
-      const texel = (look.shadowHalf * 2) / SHADOW_MAP;
-      cx = Math.round(w.x / texel) * texel;
-      cz = Math.round(w.z / texel) * texel;
+    // 해: 집 안은 방 가운데에 고정, 동네는 선수를 따라간다(그림자 한 칸 크기로 맞춰 흔들림을 막는다). 박스는 해를 쓰지 않는다.
+    if (!state.box) {
+      const look = lookOf(state.place);
+      let cx = 0;
+      let cz = 0;
+      if (state.place === 'town') {
+        const texel = (look.shadowHalf * 2) / SHADOW_MAP;
+        cx = Math.round(w.x / texel) * texel;
+        cz = Math.round(w.z / texel) * texel;
+      }
+      sun.target.position.set(cx, 0, cz);
+      sun.position.set(cx + look.sun.offset[0], look.sun.offset[1], cz + look.sun.offset[2]);
+      sun.target.updateMatrixWorld();
     }
-    sun.target.position.set(cx, 0, cz);
-    sun.position.set(cx + look.sun.offset[0], look.sun.offset[1], cz + look.sun.offset[2]);
-    sun.target.updateMatrixWorld();
 
     eye.copy(camera.position);
     head.x = w.x;
@@ -277,5 +344,5 @@ export function createWorldView(view) {
     if (real && state.place === 'town') real.update({ x: w.x, z: w.z }, camera, dt);
   }
 
-  return { show, hide, update, setAthlete, place: () => state.place };
+  return { show, hide, update, setAthlete, setGym, place: () => state.place };
 }

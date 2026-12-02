@@ -110,6 +110,7 @@ export function buildPerson(THREE, spec, opt = {}) {
       phase: st.phase,
       speed,
       gait: spec.gait,
+      u: pose.u ?? 0,
       talk: pose.talk ?? 0,
       wave: pose.wave ?? 0,
       blink,

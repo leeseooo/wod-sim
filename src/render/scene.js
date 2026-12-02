@@ -90,7 +90,7 @@ export function createScene(canvas) {
   scene.add(env);
 
   // mode: 'gym' 은 고정 카메라(frameCamera), 'world' 는 월드 뷰가 카메라를 직접 움직인다.
-  const api = { renderer, scene, camera, resize: null, env, floor, gymLights, mode: 'gym' };
+  const api = { renderer, scene, camera, resize: null, env, floor, gymLights, key, mode: 'gym' };
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;

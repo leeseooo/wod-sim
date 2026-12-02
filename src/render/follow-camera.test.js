@@ -81,6 +81,20 @@ describe('따라가기', () => {
     expect(c.tx).toBeCloseTo(5, 6);
   });
 
+  it('박스는 pad 덕에 뒤쪽 벽 가까이 가면 보는 점이 더 북쪽까지 간다', () => {
+    const b = PLACES.box.bounds;
+    const at = { x: 1.35, z: -2 };
+    const withPad = followCamera(null, at, { aspect: 1.78, place: 'box', bounds: b, dt: 0 });
+    const noPad = clampTarget(
+      at.x,
+      at.z + CAMERA_CFG.box.shiftZ,
+      cameraSpec(1.78, CAMERA_CFG.box),
+      b,
+    );
+    expect(CAMERA_CFG.box.pad).toBeGreaterThan(0);
+    expect(withPad.tz).toBeLessThan(noPad.z);
+  });
+
   it('선수가 움직이면 한 걸음에는 일부만 따라가고 계속하면 붙는다', () => {
     let c = followCamera(null, { x: 0, z: 0 }, { ...base, dt: 0 });
     const goalX = 6;

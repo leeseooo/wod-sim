@@ -36,7 +36,15 @@ import {
   takeInteract,
   worldInputOf,
 } from './world/input.js';
-import { arriveFromGym, createWorld, guideOf, stepWorld, teleportWorld } from './world/world.js';
+import { createWorld, guideOf, stepWorld, teleportWorld } from './world/world.js';
+import {
+  arriveInBox,
+  createBoxSession,
+  inBox,
+  routeBoxEvents,
+  stepBox,
+  takeBoxTalk,
+} from './world/box-flow.js';
 import { getPlace } from './world/map.js';
 import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
@@ -45,6 +53,8 @@ import { applyRowing } from './render/pose-rowing.js';
 import { attachBox } from './render/box.js';
 import { createScene, frameCamera, loadModel } from './render/scene.js';
 import { createWorldView } from './render/world-view.js';
+import { createBoxNpcs } from './render/box-npcs.js';
+import { createTalkHud } from './hud/talk.js';
 import { createHud } from './hud/hud.js';
 import { barRestHeightM } from './core/plates-link.js';
 import { createBarbellPlates } from './render/barbell-plates.js';
@@ -74,12 +84,16 @@ const canvas = document.getElementById('stage');
 const view = createScene(canvas);
 const hud = createHud();
 const worldHud = createWorldHud();
+const talkHud = createTalkHud();
 // 실제 동네 데이터(local/town-data.json, 개발 서버에서만)가 있으면 월드 뷰를 만들기 전에 동네로 건다. 없으면 로우폴리 동네.
 {
   const data = await loadTownData();
   if (data) installTownData(data);
 }
 const worldView = createWorldView(view);
+const boxNpcs = createBoxNpcs(view.scene);
+const tagV = new Vector3();
+const tagPx = { x: 0, y: 0 };
 
 const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
 const game = {
@@ -98,6 +112,7 @@ const game = {
   world: createWorld({ place: 'home' }), // 집 침대 옆에서 시작
   winput: createWorldInput(), // 월드 입력(걷는 방향키 집합과 E). 박스의 방향키 큐와 따로 둔다
   worldTime: 0, // 월드에서 지난 실제 시간(숨쉬기, 문 표시 움직임)
+  box: createBoxSession(), // 박스 안 NPC 머릿속과 말 걸기 상태
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
 
@@ -184,11 +199,23 @@ function drawGym() {
   view.renderer.render(view.scene, view.camera);
 }
 
+// NPC 머리 위 월드 좌표를 화면 픽셀로(이름표가 따라다닌다). 화면 뒤쪽이면 null.
+function projectTag(id) {
+  boxNpcs.tagPoint(game.box.brains, id, tagV).project(view.camera);
+  if (tagV.z > 1) return null;
+  tagPx.x = (tagV.x * 0.5 + 0.5) * window.innerWidth;
+  tagPx.y = (-tagV.y * 0.5 + 0.5) * window.innerHeight;
+  return tagPx;
+}
+
 // 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
 function drawWorld(dt = 0) {
   if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
   worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
   worldHud.update(worldHudModel(game.world, game.scene), game.world, getPlace(game.world.place));
+  const here = inBox(game.world);
+  boxNpcs.update(dt, game.box.brains, here);
+  talkHud.update(game.box.talk, here, projectTag);
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -276,7 +303,7 @@ function leaveGym(instant = false) {
   game.keys.length = 0;
   game.pull = false;
   game.swallow = false;
-  arriveFromGym(game.world);
+  arriveInBox(game.world); // 운동 장면에서 나오면 박스 안 운동 자리 앞에 선다
   releaseAll(game.winput);
   changeView(() => applyScene(SCENE_WORLD), instant);
   return true;
@@ -285,13 +312,15 @@ function leaveGym(instant = false) {
 // 월드 한 프레임(걷기와 문 열기). dt 는 실제 경과 시간
 function stepWorldFrame(dt) {
   game.worldTime += dt;
-  const interact = takeInteract(game.winput);
+  const pressed = takeInteract(game.winput);
   if (game.busy) return;
+  const interact = takeBoxTalk(game.box, game.world, pressed); // 문과 운동이 먼저, 그 밖이면 NPC 에게 말을 건다
   const events = [];
   splitDt(dt).forEach((c, i) => {
     events.push(...stepWorld(game.world, worldInputOf(game.winput, i === 0 && interact), c));
+    stepBox(game.box, game.world, c);
   });
-  if (events.length) handleWorldEvents(events);
+  if (events.length) handleWorldEvents(routeBoxEvents(game.world, events));
 }
 
 let last = performance.now();
@@ -419,6 +448,15 @@ async function boot() {
     if (cta) cta.textContent = '스페이스를 눌러 시작';
   }
   if (game.scene === SCENE_WORLD) hideGymProps(); // 모델이 늦게 읽혀도 월드에 장비가 비치지 않게
+  // 박스 안에서는 바벨, 로잉 머신, 플랫폼을 제자리에 놓는다(바벨은 플랫폼 윗면 위)
+  worldView.setGym(
+    {
+      barbell: game.model.barbell?.scene ?? null,
+      rowing: game.model.rowing?.scene ?? null,
+      platform: game.model.platform?.scene ?? null,
+    },
+    () => barRestHeightM(game.barbell) + PLATFORM_H,
+  );
   draw();
 }
 
@@ -644,6 +682,7 @@ if (DEV) {
       prompt: w.near ? w.near.prompt : null,
       held: [...game.winput.held],
       busy: game.busy,
+      talk: { near: game.box.talk.near, open: game.box.talk.open, text: game.box.talk.text },
     };
   };
 
@@ -656,8 +695,11 @@ if (DEV) {
       if (game.scene !== SCENE_WORLD) return worldSummary();
       game.worldTime += sec;
       const events = [];
-      for (const dt of splitDt(sec)) events.push(...stepWorld(game.world, dirInput(dir), dt));
-      if (events.length) handleWorldEvents(events, true);
+      for (const dt of splitDt(sec)) {
+        events.push(...stepWorld(game.world, dirInput(dir), dt));
+        stepBox(game.box, game.world, dt);
+      }
+      if (events.length) handleWorldEvents(routeBoxEvents(game.world, events), true);
       draw(sec);
       return worldSummary();
     },
@@ -665,6 +707,7 @@ if (DEV) {
     teleport: (x, z) => {
       if (!DEV || game.scene !== SCENE_WORLD) return worldSummary();
       teleportWorld(game.world, x, z);
+      stepBox(game.box, game.world, 0);
       draw(0);
       return worldSummary();
     },
@@ -676,8 +719,10 @@ if (DEV) {
     // E 한 번(문 앞이면 문이 열린다)
     interact: () => {
       if (game.scene !== SCENE_WORLD) return worldSummary();
-      const events = stepWorld(game.world, { ...dirInput({}), interact: true }, 1 / 60);
-      if (events.length) handleWorldEvents(events, true);
+      const interact = takeBoxTalk(game.box, game.world, true);
+      const events = stepWorld(game.world, { ...dirInput({}), interact }, 1 / 60);
+      stepBox(game.box, game.world, 1 / 60);
+      if (events.length) handleWorldEvents(routeBoxEvents(game.world, events), true);
       draw(0);
       return worldSummary();
     },
@@ -697,6 +742,23 @@ if (DEV) {
     },
     // 박스에서 나가기(단추, Esc 와 같은 규칙): 나갔으면 true
     leaveGym: () => leaveGym(true),
+    // 박스 안 NPC 자리와 동작(개발 전용). sec 초 흘려 보내고 싶으면 npcAdvance 를 먼저 부른다.
+    npcs: () =>
+      game.box.brains.list.map((n) => ({
+        id: n.id,
+        x: +n.x.toFixed(3),
+        z: +n.z.toFixed(3),
+        yaw: +n.yaw.toFixed(3),
+        anim: n.anim,
+        u: +n.u.toFixed(3),
+      })),
+    // 걷는 사람은 가만히 두고 NPC 시간만 sec 초 보낸다(박스 안에서만)
+    npcAdvance: (sec) => {
+      if (!inBox(game.world)) return worldSummary();
+      for (const dt of splitDt(sec)) stepBox(game.box, game.world, dt);
+      draw(0);
+      return worldSummary();
+    },
   });
   window.__wodSim = hooks;
 }

@@ -39,6 +39,7 @@
 //
 // 고양이 자리(나중에): 줄 A 동쪽 나무 옆 약 (9, -7.6). 지금은 안 만든다.
 // 편의점, 꽃집은 겉모습만 있고 문 트리거는 없다(상호작용은 나중에).
+import { box } from './box-place.js';
 
 const PI = Math.PI;
 
@@ -241,7 +242,7 @@ const town = {
   ],
 };
 
-export const PLACES = { home, town };
+export const PLACES = { home, town, box };
 
 // 실제 동네 데이터가 있으면 town 을 그것으로 바꾼다(src/world/real/town-place.js 가 부른다). 모양은 같은 장소 약속에
 // real(TownData), grid(건물 충돌 격자), guideIndex(안내 계산용 색인)가 더 붙는다. 데이터가 없으면 위의 로우폴리 동네 그대로다.
