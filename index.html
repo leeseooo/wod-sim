@@ -3,11 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
     <title>WOD Sim</title>
     <link rel="stylesheet" href="/wod-sim/src/hud/hud.css" />
+    <link rel="stylesheet" href="/wod-sim/src/hud/world.css" />
   </head>
-  <body>
+  <body data-scene="world">
     <canvas id="stage"></canvas>
+    <div id="world-hud">
+      <div class="w-chip" id="w-place">집</div>
+      <div class="w-door" id="w-door" hidden>
+        <kbd id="w-door-key">E</kbd>
+        <span id="w-door-text"></span>
+      </div>
+      <div class="w-hint" id="w-hint">방향키로 걷기</div>
+    </div>
+    <div id="fade"></div>
     <div id="hud" data-phase="ready">
       <div class="chip" id="mode">후보 A</div>
       <div class="clockbox">
@@ -52,7 +63,9 @@
           <p class="sub">12분 AMRAP: 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다</p>
           <div class="sub" id="start-mode"></div>
           <div class="cta" id="start-cta">불러오는 중...</div>
-          <div class="keys">Tab: 조작 후보 A, B, C 바꾸기<br />R: 처음부터 다시</div>
+          <div class="keys">
+            Tab: 조작 후보 A, B, C 바꾸기<br />R: 처음부터 다시<br />Esc: 박스에서 나가기
+          </div>
         </div>
       </div>
 
@@ -82,7 +95,9 @@
           <div class="sub form" id="res-form" hidden></div>
           <div class="sub" id="res-mode"></div>
           <div class="cta">R 로 다시 하기</div>
-          <div class="keys">Tab 으로 조작 후보를 바꾼 뒤 다시 해 본다</div>
+          <div class="keys">
+            Tab 으로 조작 후보를 바꾼 뒤 다시 해 본다<br />Esc: 박스에서 나가기
+          </div>
         </div>
       </div>
 
@@ -92,6 +107,7 @@
         <button type="button" tabindex="-1" data-ex="burpee"><kbd>2</kbd>버피</button>
         <button type="button" tabindex="-1" data-ex="rowing"><kbd>3</kbd>로잉</button>
         <button type="button" tabindex="-1" id="side-wod" class="wod">WOD 시작 화면</button>
+        <button type="button" tabindex="-1" id="side-leave" class="leave">박스에서 나가기</button>
         <div class="side-note">WOD 도중에는 못 바꿔요. R 로 처음부터. M 으로 외침 소리 끄기.</div>
       </nav>
     </div>

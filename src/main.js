@@ -15,10 +15,31 @@ import {
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
+import { FADE_MS, createWorldHud } from './hud/world.js';
+import { worldHudModel } from './hud/world-model.js';
+import {
+  SCENE_GYM,
+  SCENE_WORLD,
+  WORLD_BLOCKED_KEYS,
+  sceneAfterEvents,
+  sceneAfterLeave,
+} from './world/flow.js';
+import {
+  WALK_CODES,
+  createWorldInput,
+  dirInput,
+  pressKey,
+  releaseAll,
+  releaseKey,
+  takeInteract,
+  worldInputOf,
+} from './world/input.js';
+import { arriveFromGym, createWorld, stepWorld } from './world/world.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
 import { attachBox } from './render/box.js';
-import { createScene, loadModel } from './render/scene.js';
+import { createScene, frameCamera, loadModel } from './render/scene.js';
+import { createWorldView } from './render/world-view.js';
 import { createHud } from './hud/hud.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
@@ -33,6 +54,8 @@ const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);
 const hud = createHud();
+const worldHud = createWorldHud();
+const worldView = createWorldView(view);
 
 const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
 const game = {
@@ -45,6 +68,11 @@ const game = {
   model: { athlete: null, barbell: null, rowing: null, platform: null, box: null },
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
   rig: null,
+  scene: SCENE_WORLD, // 'world'(집, 동네를 걷는다) | 'gym'(박스 안 운동 장면)
+  world: createWorld({ place: 'home' }), // 집 침대 옆에서 시작
+  winput: createWorldInput(), // 월드 입력(걷는 방향키 집합과 E). 박스의 방향키 큐와 따로 둔다
+  worldTime: 0, // 월드에서 지난 실제 시간(숨쉬기, 문 표시 움직임)
+  busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
 
 function rawInput() {
@@ -71,7 +99,8 @@ function advance(sec, rawOverride = null) {
   for (const dt of splitDt(sec)) stepOnce(rawOverride ?? rawInput(), dt);
 }
 
-function draw() {
+// 박스 장면 그리기(기존 그대로)
+function drawGym() {
   const t = wod.clock.t;
   hud.update(wod, cmdTotals(wod));
   // 운동 장비는 쓰는 운동에서만 보인다
@@ -94,11 +123,122 @@ function draw() {
   view.renderer.render(view.scene, view.camera);
 }
 
+// 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
+function drawWorld(dt = 0) {
+  if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
+  worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
+  worldHud.update(worldHudModel(game.world, game.scene));
+  view.renderer.render(view.scene, view.camera);
+}
+
+function draw(dt = 0) {
+  if (game.scene === SCENE_WORLD) drawWorld(dt);
+  else drawGym();
+}
+
+// ---- 장면 전환(월드와 박스) ----
+// 바벨과 로잉 머신은 env 밖에 있어 월드에서는 따로 숨긴다(박스에 들어가면 drawGym 이 다시 켠다)
+function hideGymProps() {
+  for (const k of ['barbell', 'rowing']) {
+    const m = game.model[k]?.scene;
+    if (m) m.visible = false;
+  }
+}
+
+// 장면 하나를 화면에 올린다. 월드 그룹은 한 번 만들어 두고 visible 만 바꾼다.
+function applyScene(next) {
+  game.scene = next;
+  document.body.dataset.scene = next;
+  if (next === SCENE_WORLD) {
+    view.mode = 'world';
+    view.env.visible = false; // 바닥, 박스 모델, 플랫폼, 박스 타이머와 램프(자식 조명 포함)
+    for (const l of view.gymLights) l.visible = false;
+    hideGymProps();
+    worldView.show(game.world.place);
+    view.resize();
+  } else {
+    worldView.hide();
+    view.mode = 'gym';
+    view.env.visible = true;
+    for (const l of view.gymLights) l.visible = true;
+    frameCamera(view.camera);
+    view.camera.updateProjectionMatrix();
+    view.resize();
+  }
+}
+
+// 바꾸는 일(apply)을 검은 막 사이에 한다. instant 이면 바로 바꾸고 막이 걷히는 모양만 남긴다(개발 훅).
+function changeView(apply, instant = false) {
+  if (instant || game.busy) {
+    apply();
+    worldHud.flash();
+    return;
+  }
+  game.busy = true;
+  worldHud.fade(true);
+  setTimeout(() => {
+    apply();
+    game.busy = false;
+    worldHud.fade(false);
+    draw();
+  }, FADE_MS);
+}
+
+function enterGymScene(instant) {
+  releaseAll(game.winput);
+  game.pull = false;
+  game.swallow = false;
+  game.keys.length = 0;
+  changeView(() => applyScene(SCENE_GYM), instant);
+}
+
+// 월드 사건(문 열기)을 화면에 옮긴다
+function handleWorldEvents(events, instant = false) {
+  const next = sceneAfterEvents(game.scene, events);
+  if (next.changed) {
+    enterGymScene(instant);
+    return;
+  }
+  if (events.some((e) => e.type === 'travel')) {
+    changeView(() => worldView.show(game.world.place), instant);
+  }
+}
+
+// 박스에서 나가기(단추, Esc): 시작 대기나 끝난 판에서만. 나가면서 판을 처음 상태로 돌리고 동네 박스 문 앞에 선다.
+function leaveGym(instant = false) {
+  if (game.busy) return false;
+  const r = sceneAfterLeave(game.scene, wod.phase);
+  if (!r.changed) return false;
+  resetWod(wod);
+  game.bot = null;
+  game.keys.length = 0;
+  game.pull = false;
+  game.swallow = false;
+  arriveFromGym(game.world);
+  releaseAll(game.winput);
+  changeView(() => applyScene(SCENE_WORLD), instant);
+  return true;
+}
+
+// 월드 한 프레임(걷기와 문 열기). dt 는 실제 경과 시간
+function stepWorldFrame(dt) {
+  game.worldTime += dt;
+  const interact = takeInteract(game.winput);
+  if (game.busy) return;
+  const events = [];
+  splitDt(dt).forEach((c, i) => {
+    events.push(...stepWorld(game.world, worldInputOf(game.winput, i === 0 && interact), c));
+  });
+  if (events.length) handleWorldEvents(events);
+}
+
 let last = performance.now();
 function frame(now) {
   if (!game.manual) {
-    advance(Math.min((now - last) / 1000, MAX_FRAME_SEC));
-    draw();
+    const dt = Math.min((now - last) / 1000, MAX_FRAME_SEC);
+    if (game.scene === SCENE_WORLD) stepWorldFrame(dt);
+    else advance(dt);
+    draw(dt);
   }
   last = now;
   requestAnimationFrame(frame);
@@ -124,7 +264,8 @@ document.getElementById('side').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   b.blur(); // 포커스가 남으면 스페이스와 방향키가 버튼에 먹힌다
-  if (b.dataset.ex) practice(b.dataset.ex);
+  if (b.id === 'side-leave') leaveGym();
+  else if (b.dataset.ex) practice(b.dataset.ex);
   else restart();
 });
 
@@ -133,7 +274,28 @@ function queueKey(code) {
   if (game.keys.length < MAX_QUEUED_KEYS) game.keys.push(code);
 }
 
+// 월드에서의 키: 방향키는 누르고 있는 동안 걷고, E 는 한 번 눌림이다.
+// 운동 키(스페이스, Tab, 1 2 3, R, M)는 박스 입력으로 새지 않게 여기서 끝낸다.
+function onWorldKey(e) {
+  if (WALK_CODES[e.code]) {
+    e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
+    pressKey(game.winput, e.code, e.repeat);
+  } else if (e.code === 'KeyE') {
+    pressKey(game.winput, e.code, e.repeat);
+  } else if (WORLD_BLOCKED_KEYS.has(e.code)) {
+    if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  }
+}
+
 window.addEventListener('keydown', (e) => {
+  if (game.scene === SCENE_WORLD) {
+    onWorldKey(e);
+    return;
+  }
+  if (e.code === 'Escape') {
+    if (!e.repeat) leaveGym();
+    return;
+  }
   if (ARROWS.has(e.code)) {
     e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
     if (!e.repeat) queueKey(e.code);
@@ -167,17 +329,21 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
+  releaseKey(game.winput, e.code);
   if (e.code === 'Space') {
     game.pull = false;
     game.swallow = false;
   }
 });
 // 창을 벗어나면 누른 키가 안 떼어진 채 남지 않게
-window.addEventListener('blur', () => {
+function releaseEverything() {
+  releaseAll(game.winput);
   game.pull = false;
   game.swallow = false;
   game.keys.length = 0;
-});
+}
+window.addEventListener('blur', releaseEverything);
+document.addEventListener('visibilitychange', releaseEverything);
 
 async function boot() {
   try {
@@ -187,6 +353,7 @@ async function boot() {
     const cta = document.getElementById('start-cta');
     if (cta) cta.textContent = '스페이스를 눌러 시작';
   }
+  if (game.scene === SCENE_WORLD) hideGymProps(); // 모델이 늦게 읽혀도 월드에 장비가 비치지 않게
   draw();
 }
 
@@ -207,6 +374,7 @@ async function load() {
   if (athlete) {
     view.scene.add(athlete.scene);
     game.rig = createRig(athlete.scene);
+    worldView.setAthlete(athlete.scene, game.rig);
   }
   if (barbell) view.scene.add(barbell.scene);
   // 임시 배치: 장비를 옆에 세워 로드와 재질을 확인한다. 실제 배치는 박스 장면에서 정한다.
@@ -227,7 +395,7 @@ async function load() {
 
 if (DEV) {
   // 훅: 에이전트와 시험이 같은 길로 조종한다.
-  window.__wodSim = {
+  const oldHooks = {
     // 지금 운동의 코어 상태(예전 훅과 같은 모양)
     state: () => {
       const c = currentCore(wod);
@@ -373,7 +541,80 @@ if (DEV) {
     loaded: () => Object.fromEntries(Object.entries(game.model).map(([k, v]) => [k, !!v])),
     shot: () => canvas.toDataURL('image/png'),
   };
+
+  // 예전 훅은 박스 장면을 조종한다: 월드에 있어도 부르면 박스로 바꾼 뒤 예전처럼 돈다(loaded 와 shot 은 그대로).
+  const keepScene = new Set(['loaded', 'shot']);
+  const hooks = {};
+  for (const [name, fn] of Object.entries(oldHooks)) {
+    hooks[name] = keepScene.has(name)
+      ? fn
+      : (...args) => {
+          if (game.scene === SCENE_WORLD) enterGymScene(true);
+          return fn(...args);
+        };
+  }
+
+  const worldSummary = () => {
+    const w = game.world;
+    return {
+      scene: game.scene,
+      place: w.place,
+      x: +w.x.toFixed(3),
+      z: +w.z.toFixed(3),
+      yaw: +w.yaw.toFixed(3),
+      moving: w.moving,
+      speed: +w.speed.toFixed(3),
+      steps: +w.steps.toFixed(3),
+      walkPhase: +w.walkPhase.toFixed(3),
+      near: w.near ? w.near.id : null,
+      prompt: w.near ? w.near.prompt : null,
+      held: [...game.winput.held],
+      busy: game.busy,
+    };
+  };
+
+  // 새 훅(월드): 에이전트와 시험이 같은 길로 조종한다.
+  Object.assign(hooks, {
+    world: worldSummary,
+    scene: () => game.scene,
+    // 방향({ up, down, left, right })을 sec 초 동안 누른 것처럼 걷는다. 월드에서만 돈다.
+    walk: (dir, sec = 0.5) => {
+      if (game.scene !== SCENE_WORLD) return worldSummary();
+      game.worldTime += sec;
+      const events = [];
+      for (const dt of splitDt(sec)) events.push(...stepWorld(game.world, dirInput(dir), dt));
+      if (events.length) handleWorldEvents(events, true);
+      draw(sec);
+      return worldSummary();
+    },
+    // E 한 번(문 앞이면 문이 열린다)
+    interact: () => {
+      if (game.scene !== SCENE_WORLD) return worldSummary();
+      const events = stepWorld(game.world, { ...dirInput({}), interact: true }, 1 / 60);
+      if (events.length) handleWorldEvents(events, true);
+      draw(0);
+      return worldSummary();
+    },
+    // 장소로 바로 간다. place 는 'home' | 'town' | 'gym'
+    goto: (place, spawn) => {
+      if (place === 'gym') {
+        if (game.scene !== SCENE_GYM) enterGymScene(true);
+        return worldSummary();
+      }
+      Object.assign(game.world, createWorld({ place, spawn }));
+      releaseAll(game.winput);
+      if (game.scene === SCENE_WORLD) worldView.show(place);
+      else applyScene(SCENE_WORLD);
+      worldHud.flash();
+      draw(0);
+      return worldSummary();
+    },
+    // 박스에서 나가기(단추, Esc 와 같은 규칙): 나갔으면 true
+    leaveGym: () => leaveGym(true),
+  });
+  window.__wodSim = hooks;
 }
 
+applyScene(SCENE_WORLD); // 시작은 월드(집, 침대 옆)
 boot();
 requestAnimationFrame(frame);

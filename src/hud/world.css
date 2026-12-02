@@ -1,0 +1,140 @@
+/* 월드(집과 동네) HUD: 장소 칩, 걷기 안내, 문 앞 큰 안내, 장면 전환 검은 막 */
+#world-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #fff;
+  font-family: system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+body[data-scene='world'] #hud {
+  display: none;
+}
+body[data-scene='gym'] #world-hud {
+  display: none;
+}
+.w-chip {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(24, 28, 36, 0.62);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.w-hint {
+  position: absolute;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(24, 28, 36, 0.55);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+.w-hint.dim {
+  opacity: 0.35;
+}
+.w-door {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 46px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 24px 12px 14px;
+  border-radius: 18px;
+  background: rgba(24, 28, 36, 0.86);
+  border: 2px solid #ffd23f;
+  font-size: 24px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.w-door kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #ffd23f;
+  color: #222;
+  font: inherit;
+  font-size: 24px;
+  text-shadow: none;
+}
+.w-door.pop {
+  animation: w-pop 0.28s ease-out;
+}
+@keyframes w-pop {
+  0% {
+    transform: translateX(-50%) scale(0.85);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
+}
+#fade {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+#fade.on {
+  opacity: 1;
+}
+#fade.flash {
+  animation: w-fade-out 0.25s ease-out;
+}
+@keyframes w-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 600px) {
+  .w-door {
+    gap: 10px;
+    padding: 9px 18px 9px 10px;
+    font-size: 19px;
+  }
+  .w-door kbd {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+  .w-hint {
+    font-size: 13px;
+  }
+}
+@media (max-height: 520px) {
+  .w-door {
+    /* 가로 폰은 화면이 낮아 선수와 겹치므로 위쪽 가운데에 둔다 */
+    top: 10px;
+    bottom: auto;
+    padding: 7px 16px 7px 8px;
+    font-size: 18px;
+  }
+  .w-door kbd {
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
+  }
+  .w-hint {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+}
