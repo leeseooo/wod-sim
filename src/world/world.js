@@ -14,7 +14,8 @@
 //   dt 는 1/60 초 이하만 받는다고 가정한다. 큰 dt 는 호출 쪽이 clock.js 의 splitDt 로 나눠 여러 번 부른다.
 //
 // 상태 w: { place, x, z, yaw, moving, running, speed(m/s), walkPhase(0..1 반복, 걸음 주기 한 바퀴마다),
-//           near(닿은 문 중 가장 가까운 문 객체 또는 null), steps(걸은 총 거리 m), guide }
+//           near(닿은 문 중 가장 가까운 문 객체 또는 null), station(닿은 스테이션, 문이 닿아 있으면 null),
+//           steps(걸은 총 거리 m), guide }
 //   near 는 화면이 문 안내(near.prompt)를 띄우는 데 쓴다.
 //   running 은 뛰는 중(Shift 를 누르고 실제로 움직인다). 그리는 쪽은 speed 와 running 으로 자세를 고른다.
 //   guide 는 실제 동네(PLACES.town.real)에 있을 때만 있는 이정표 값(guide.js 의 guideAt)이고, 아니면 null 이다.
@@ -24,6 +25,8 @@
 //   { type:'enterGym' }                 박스 문을 열었다. 월드 위치는 문 앞 그대로다(박스 장면은 바깥에서 켠다).
 //   박스에서 나올 때는 arriveFromGym(w) 를 부른다(town 의 'gym-door' 스폰으로 옮긴다).
 //   같은 장소 안을 가리키는 문은 위치만 옮기고 사건을 내지 않는다(지금 데이터에는 없다).
+//   { type:'station', id, kind }        문이 아닌 상호작용 자리(옷장)에서 E 를 눌렀다. 화면 쪽이 그 화면을 연다. 위치는 그대로다.
+// 문이 먼저다: 문과 스테이션이 함께 닿으면 near(문)가 우선이고 E 는 문으로 간다. station 은 문이 없을 때만 채운다.
 // 문을 열자마자 다른 문에 또 걸리지 않도록 모든 스폰은 문 반경 밖에 있다(시험이 지킨다).
 
 import { collidersOf, getPlace } from './map.js';
@@ -48,6 +51,7 @@ export function placeAt(w, placeId, spawnName) {
   w.running = false;
   w.speed = 0;
   w.near = nearestDoor(placeId, s.x, s.z);
+  w.station = nearestStation(placeId, s.x, s.z);
   w.guide = guideOf(w);
   return w;
 }
@@ -66,8 +70,23 @@ export function nearestDoor(placeId, x, z) {
   return best;
 }
 
+// 중심이 스테이션 반경 안에 든 것 중 가장 가까운 것. 문이 닿아 있으면 null(문이 먼저다).
+export function nearestStation(placeId, x, z) {
+  if (nearestDoor(placeId, x, z)) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const st of getPlace(placeId).stations ?? []) {
+    const d = Math.hypot(x - st.x, z - st.z);
+    if (d <= st.r && d < bestD) {
+      best = st;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 export function createWorld({ place = 'home', spawn } = {}) {
-  const w = { walkPhase: 0, steps: 0, running: false, guide: null };
+  const w = { walkPhase: 0, steps: 0, running: false, guide: null, station: null };
   placeAt(w, place, spawn);
   return w;
 }
@@ -87,6 +106,7 @@ export function teleportWorld(w, x, z) {
   w.running = false;
   w.speed = 0;
   w.near = nearestDoor(w.place, w.x, w.z);
+  w.station = nearestStation(w.place, w.x, w.z);
   w.guide = guideOf(w);
   return w;
 }
@@ -101,9 +121,12 @@ export function stepWorld(w, input, dt) {
   };
   stepWalker(w, dir, collidersOf(w.place), place.bounds, dt, !!inp.run);
   w.near = nearestDoor(w.place, w.x, w.z);
+  w.station = nearestStation(w.place, w.x, w.z);
   w.guide = guideOf(w);
 
-  if (inp.interact && w.near) {
+  if (inp.interact && !w.near && w.station) {
+    events.push({ type: 'station', id: w.station.id, kind: w.station.kind });
+  } else if (inp.interact && w.near) {
     const door = w.near;
     if (door.to.gym) {
       events.push({ type: 'enterGym' });

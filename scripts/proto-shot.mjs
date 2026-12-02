@@ -5,6 +5,7 @@ import process from 'node:process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { skipCreator } from './skip-creator.mjs';
 
 const [url, dir] = process.argv.slice(2);
 if (!url || !dir) {
@@ -30,6 +31,7 @@ async function open(viewport = { width: 1280, height: 720 }) {
     if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
     if (m.type() === 'warning' && m.text().includes('[wod-sim]')) errors.push(`warn: ${m.text()}`);
   });
+  await skipCreator(page);
   await page.goto(url);
   await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
   await page.waitForTimeout(1500); // GLB 로드 대기

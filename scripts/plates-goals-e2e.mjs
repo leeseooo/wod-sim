@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { skipCreator } from './skip-creator.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5197/wod-sim/index.html';
 const OUT = process.argv[3] ?? '/tmp/wod-sim-goals';
@@ -30,6 +31,7 @@ async function open(viewport) {
     if (m.type() === 'error' && !m.text().includes('Failed to load resource'))
       errors.push(`console.error: ${m.text()}`);
   });
+  await skipCreator(page);
   await page.goto(url);
   await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
   await page.waitForTimeout(1200);

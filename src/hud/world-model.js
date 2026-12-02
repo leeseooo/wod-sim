@@ -20,7 +20,9 @@ export function splitPrompt(prompt) {
 // skip: 걷기 건너뛰기 계획(walk-skip.js 의 skipPlan 값) 또는 null. 있으면 단추와 안내 문구에 건너뛰기가 붙는다.
 export function worldHudModel(w, scene, skip = null) {
   const visible = scene === 'world';
-  const door = visible && w.near ? splitPrompt(w.near.prompt) : null;
+  // 문이 먼저, 그다음 스테이션(옷장). 둘 다 같은 안내 칸에 뜬다.
+  const spot = w.near ?? w.station ?? null;
+  const door = visible && spot ? splitPrompt(spot.prompt) : null;
   const nav = visible && w.guide ? navModel(w.guide) : null;
   // 문 앞에서는 건너뛰기를 숨긴다(문 안내와 자리가 겹치고 이미 문 앞이다)
   const canSkip = visible && !!skip && !door;

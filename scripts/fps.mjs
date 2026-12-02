@@ -4,6 +4,7 @@
 // 헤드리스 소프트웨어 렌더라 실기기보다 느리다. 통과하면 실기기도 충분하다는 뜻이고, 실패는 실기기에서 다시 본다.
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { skipCreator } from './skip-creator.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5197/wod-sim/index.html';
 const seconds = Number(process.argv[3] ?? 8);
@@ -20,6 +21,7 @@ for (const [name, viewport] of [
   ['폰 세로 390x844', { width: 390, height: 844 }],
 ]) {
   const page = await browser.newPage({ viewport });
+  await skipCreator(page);
   await page.goto(url);
   await page.waitForFunction(
     () => document.getElementById('start-cta')?.textContent !== '불러오는 중...',

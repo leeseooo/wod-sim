@@ -5,6 +5,7 @@
 // 예: node wod-sim/scripts/shot.mjs http://127.0.0.1:5191/wod-sim/index.html /tmp/a.png press:1 advance:0.6
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { skipCreator } from './skip-creator.mjs';
 
 const [url, out, ...cmds] = process.argv.slice(2);
 if (!url || !out) {
@@ -31,6 +32,8 @@ page.on('console', (m) => {
   // 모델 로드 실패는 경고로 나오지만 장면이 비는 큰 문제라 오류로 센다
   if (m.type() === 'warning' && m.text().includes('[wod-sim]')) errors.push(`warn: ${m.text()}`);
 });
+
+await skipCreator(page);
 
 await page.goto(url);
 await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });

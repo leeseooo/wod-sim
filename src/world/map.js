@@ -18,6 +18,8 @@
 //              props 자체가 w, d, h 를 가진다(colliders 와 같은 모양). collidersOf(placeId) 가
 //              colliders 와 solid props 를 합쳐 돌려준다. 이동 코드는 항상 collidersOf 를 쓴다.
 //              solid 가 false 인 것(요가 매트, 길 바닥, 안내판)은 그리기만 한다.
+//   stations:  (선택) { id, kind, x, z, r, prompt }  문은 아니지만 E 로 무언가 여는 자리(집의 옷장). 닿는 규칙은 문과 같다.
+//              문이 먼저다: 문과 스테이션이 함께 닿으면 E 는 문으로 간다. 스테이션 중심은 충돌 밖이어야 한다.
 //   doors:     { id, x, z, r, prompt, to:{place, spawn} 또는 to:{gym:true} }
 //              걷는 사람의 중심이 문 중심에서 r 안이면 닿은 것이다. 닿고 E 를 누르면 간다.
 //              문 중심과 문 앞은 비어 있어야 한다(충돌 없음). 스폰은 문 반경 밖에 둔다.
@@ -114,6 +116,8 @@ const home = {
   colliders: [
     { id: 'bed', x: -2.1, z: -1.45, w: 1.6, d: 2.1, h: 0.5, color: '#e8e2d6', label: '침대' },
     { id: 'sofa', x: 1.5, z: -1.95, w: 2.2, d: 1.0, h: 0.8, color: '#5b7fa8', label: '소파' },
+    // 옷장: 북쪽 창 밑(침대와 소파 사이). render/wardrobe-prop.js 가 같은 크기로 그린다
+    { id: 'wardrobe', x: -0.55, z: -2.25, w: 1.4, d: 0.5, h: 0.8, color: '#9a6b3f', label: '옷장' },
     {
       id: 'sink',
       x: 2.65,
@@ -139,6 +143,10 @@ const home = {
       solid: false,
     },
     { id: 'door-mat', kind: 'rug', x: 0, z: 2.1, w: 1.0, d: 0.6, color: '#6b5a48', solid: false },
+  ],
+  stations: [
+    // 옷장 앞(남쪽). 침대 옆 스폰(-0.7, -0.9)은 반경 밖이다
+    { id: 'wardrobe', kind: 'wardrobe', x: -0.55, z: -1.7, r: 0.72, prompt: 'E 옷장 열기' },
   ],
   doors: [
     {

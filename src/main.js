@@ -16,7 +16,9 @@ import {
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
-import { createPlayer } from './render/player/index.js';
+import { applyLook, createPlayer } from './render/player/index.js';
+import { lookFrom } from './core/player-look.js';
+import { createWardrobe } from './hud/wardrobe.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
 import { worldHudModel } from './hud/world-model.js';
 import {
@@ -58,6 +60,7 @@ import { createScene, frameCamera, loadModel } from './render/scene.js';
 import { createWorldView } from './render/world-view.js';
 import { createBoxNpcs } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
+import { createCharacterCreator } from './hud/creator.js';
 import { createHud } from './hud/hud.js';
 import { barRestHeightM } from './core/plates-link.js';
 import { createBarbellPlates } from './render/barbell-plates.js';
@@ -157,7 +160,21 @@ function setBarbell(next) {
 function setProfile(patch) {
   game.profile = updateProfile(game.profile, patch);
   saveProfile(safeStorage(), game.profile);
+  applyPlayerLook(); // 성별, 머리, 피부가 바뀌면 게임 안 선수에 바로 입힌다
   return game.profile;
+}
+
+// 캐릭터 만들기 화면(이름, 성별, 머리, 피부). 끝내면 setProfile 로 저장한다. 게임 안 선수에 입히는 일은 따로 이어 붙인다.
+const characterCreator = createCharacterCreator({
+  get: () => game.profile,
+  set: setProfile,
+  outfit: () => {
+    const { top, bottom, shoes } = lookFrom(game.profile, game.wallet); // 미리보기에도 입은 옷을 입힌다
+    return { top, bottom, shoes };
+  },
+});
+export function openCharacterCreator() {
+  characterCreator.open();
 }
 
 // 끝난 와드에서 바벨 운동 기록을 남긴다(연습과 자유 연습은 제외). 추천 무게가 다음에 읽는다.
@@ -219,7 +236,26 @@ function stepOnce(raw, dt) {
 function setWallet(next) {
   game.wallet = next;
   saveWallet(safeStorage(), next);
+  applyPlayerLook(); // 입은 옷이 바뀌면 게임 안 선수에 바로 입힌다
 }
+
+// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다. 성별이 바뀌면 뼈대를 다시 잡는다.
+function applyPlayerLook() {
+  const player = game.model.player;
+  if (!player) return;
+  const r = applyLook(player, lookFrom(game.profile, game.wallet));
+  if (!r.rigChanged) return;
+  game.rig = createRig(player.scene);
+  worldView.setAthlete(player.scene, game.rig);
+}
+
+// 옷장(집의 옷장 앞에서 E). 입기와 사기는 지갑을 바꾸고 저장한다.
+const wardrobe = createWardrobe({
+  getWallet: () => game.wallet,
+  setWallet,
+  getProfile: () => game.profile,
+  onRecreate: () => openCharacterCreator(),
+});
 
 // 판이 끝난 순간 한 번만 결과를 지갑에 반영하고 결과 화면 한 줄에 보여 준다. 판이 다시 시작되면 표시를 비운다.
 function settleRunIfDone() {
@@ -365,6 +401,10 @@ function enterGymScene(instant) {
 // 월드 사건(문 열기)을 화면에 옮긴다
 function handleWorldEvents(events, instant = false) {
   noteTravel(game.skip, events);
+  if (events.some((e) => e.type === 'station' && e.kind === 'wardrobe')) {
+    releaseAll(game.winput);
+    wardrobe.open();
+  }
   const next = sceneAfterEvents(game.scene, events);
   if (next.changed) {
     enterGymScene(instant);
@@ -569,7 +609,7 @@ async function load() {
     loadModel(url('platform')),
     loadModel(url('box')),
   ]);
-  const player = createPlayer();
+  const player = createPlayer(lookFrom(game.profile, game.wallet));
   game.model.player = player;
   game.model.barbell = barbell;
   game.model.rowing = rowing;
@@ -745,6 +785,10 @@ if (DEV) {
     setBarbell: (barId, plates) => setBarbell(createBarbell({ barId, plates })),
     // 프로필(개발용): 읽고(profile) 고친다(setProfile({ name, sex })). 무게 목표의 남녀 기준이 따라 바뀐다.
     profile: () => ({ ...game.profile }),
+    // 캐릭터 만들기 화면(개발용): 열고 닫고, 열려 있는지 본다
+    openCreator: () => openCharacterCreator(),
+    closeCreator: () => characterCreator.close(),
+    creatorOpen: () => characterCreator.isOpen(),
     setProfile: (patch) => {
       setProfile(patch);
       draw();
@@ -893,10 +937,16 @@ if (DEV) {
     walletBuy: (id) => walletResult(purchase(game.wallet, id)),
     walletEquip: (id) => walletResult(equip(game.wallet, id)),
     walletUnequip: (slot) => walletResult(unequip(game.wallet, slot)),
+    // 옷장(개발용): 열고 닫고, 열려 있는지 본다. playerLook 은 지금 선수에 입힌 look.
+    openWardrobe: () => wardrobe.open(),
+    closeWardrobe: () => wardrobe.close(),
+    wardrobeOpen: () => wardrobe.isOpen(),
+    playerLook: () => ({ ...game.model.player?.look }),
   });
   window.__wodSim = hooks;
 }
 
 applyScene(SCENE_WORLD); // 시작은 월드(집, 침대 옆)
+if (!game.profile.created) openCharacterCreator(); // 처음이면 시작 전에 캐릭터부터 만든다
 boot();
 requestAnimationFrame(frame);

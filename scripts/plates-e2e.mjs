@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { skipCreator } from './skip-creator.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/wod-sim/index.html';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -32,6 +33,7 @@ async function open(viewport, opts = {}) {
 }
 
 async function enterGym(page) {
+  await skipCreator(page);
   await page.goto(url);
   await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
   await page.waitForTimeout(1200);

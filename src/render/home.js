@@ -12,6 +12,7 @@ import {
   textTexture,
   tiledTexture,
 } from './world-kit.js';
+import { addWardrobe } from './wardrobe-prop.js';
 
 const WALL = '#ecd9bf';
 const TRIM = '#b98a5e';
@@ -336,9 +337,9 @@ function rugs(g) {
 function decor(g) {
   // 벽 포스터
   addPlane(g, { tex: posterTexture(), w: 0.55, h: 0.7, x: 2.2, y: 1.7, z: -2.5 + 0.02 });
-  // 화분(북동쪽 모서리 앞은 소파 때문에 막혀 있어 북서쪽 침대 옆 빈 곳에 둔다)
-  addCyl(g, { r: 0.17, h: 0.3, x: -0.55, z: -2.2, color: '#c0714e' });
-  addBall(g, { r: 0.22, ry: 0.32, x: -0.55, y: 0.62, z: -2.2, color: '#4f9a54' });
+  // 화분(북쪽 창 밑은 옷장 자리라서 침대 아래쪽 서쪽 벽 앞에 둔다)
+  addCyl(g, { r: 0.17, h: 0.3, x: -2.65, z: 0.4, color: '#c0714e' });
+  addBall(g, { r: 0.22, ry: 0.32, x: -2.65, y: 0.62, z: 0.4, color: '#4f9a54' });
 }
 
 export function buildHome() {
@@ -351,6 +352,7 @@ export function buildHome() {
   bed(group);
   sofa(group);
   kitchen(group);
+  addWardrobe(group);
   decor(group);
   // 벽과 바닥은 그림자를 받기만 한다. 가구만 그림자를 만든다.
   group.traverse((o) => {

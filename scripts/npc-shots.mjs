@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { skipCreator } from './skip-creator.mjs';
 
 const [outDir, url = 'http://127.0.0.1:5197/wod-sim/index.html'] = process.argv.slice(2);
 if (!outDir) {
@@ -32,6 +33,8 @@ const shot = async (name) => {
   await page.screenshot({ path: `${outDir}/${name}.png` });
   console.log('shot', name);
 };
+
+await skipCreator(page);
 
 await page.goto(url);
 await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
