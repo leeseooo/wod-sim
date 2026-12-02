@@ -1,5 +1,6 @@
 // 경로 후처리: 큰 길은 보도 쪽으로 옮기고, 점을 정리하고, 한국어 안내(steps)를 만든다.
 import { dist, polylineLength, segIntersect } from './geom.js';
+import { KIND_FOOT, KIND_MAIN, KIND_STEPS, roadKindLabel } from './labels.js';
 
 const SIDEWALK_CLASSES = new Set(['primary', 'secondary', 'tertiary']);
 
@@ -158,14 +159,14 @@ function turnDeg(a, b) {
   return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
 }
 
-function legText(name, key, road, dir, changed) {
-  if (key === '#steps') return '계단을 따라 이동';
-  if (key === '#foot') return `보행로를 따라 ${dir}쪽으로`;
-  if (key === '#alley')
-    return changed ? `골목으로 들어가 ${dir}쪽으로` : `골목을 따라 ${dir}쪽으로`;
-  const alley = /번길$/.test(name) || road.cls === 'service' || road.cls === 'residential';
-  if (alley && changed) return `${name}${josaRo(name)} 들어가기`;
-  return `${name}${josaEulReul(name)} 따라 ${dir}쪽으로`;
+// 안내 한 줄. 길 이름은 쓰지 않고 길의 종류(큰길, 샛길, 골목, 보행로, 계단)와 가는 쪽만 말한다.
+// kind: 이 구간의 길 종류, prevKind: 앞 안내의 길 종류(없으면 null), changed: 앞 구간과 다른 길인가
+function legText(kind, dir, changed, prevKind) {
+  if (kind === KIND_STEPS) return '계단을 따라 이동';
+  if (kind === KIND_FOOT || !changed) return `${kind}${josaEulReul(kind)} 따라 ${dir}쪽으로`;
+  if (prevKind === kind) return `${kind}${josaRo(kind)} 꺾어 ${dir}쪽으로`;
+  const verb = kind === KIND_MAIN ? '나가' : '들어가';
+  return `${kind}${josaRo(kind)} ${verb} ${dir}쪽으로`;
 }
 
 /**
@@ -218,24 +219,33 @@ export function makeSteps(pts, finalText = '지하 계단으로 내려가기') {
   }
   const steps = [];
   let prevKey = null;
+  let prevKind = null;
+  let prevDir = null;
   for (const leg of merged) {
     const v = [P[leg.b][0] - P[leg.a][0], P[leg.b][1] - P[leg.a][1]];
     const first = headingOver(P, leg.a, 30);
     const useV = Math.hypot(first[0], first[1]) > 3 ? first : v;
     const dir = compass(useV[0], useV[1]);
-    const name = leg.road && leg.road.name;
     const changed = leg.key !== prevKey;
     if (leg.key === '#none') continue;
-    const text = legText(name, leg.key, leg.road, dir, changed);
+    const kind = roadKindLabel(leg.road?.cls);
+    // 이름만 다른 같은 종류의 길로 같은 쪽을 계속 가면 알릴 것이 없다
+    if (changed && prevKind === kind && dir === prevDir && kind !== KIND_STEPS) {
+      prevKey = leg.key;
+      continue;
+    }
+    const text = legText(kind, dir, changed, prevKind);
     const prevStep = steps[steps.length - 1];
     if (prevStep && prevStep.text === text) continue;
     steps.push({
       x: P[leg.a][0],
       z: P[leg.a][1],
       text,
-      street: name || null,
+      street: kind,
     });
     prevKey = leg.key;
+    prevKind = kind;
+    prevDir = dir;
   }
   const end = P[n - 1];
   steps.push({ x: end[0], z: end[1], text: finalText, street: null });

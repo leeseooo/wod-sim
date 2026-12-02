@@ -12,6 +12,7 @@ import {
   paintTile,
   SignAtlas,
 } from './textures.js';
+import { paintTreeAtlas } from './tree-texture.js';
 
 export const MAX_FADE = 8;
 
@@ -53,6 +54,7 @@ export function createMaterials(THREE, opts = {}) {
   tex('paintMask', 128, 128, (c) => paintPaintMask(c));
   tex('roof', S(256), S(256), (c) => paintRoof(c));
   tex('tile', S(256), S(256), (c) => paintTile(c));
+  tex('tree', 1024, 512, (c) => paintTreeAtlas(c), { repeat: false, aniso: 4 });
   tex('facade', 1024, 1024, (c) => paintFacadeAtlas(c), { repeat: false });
   const signCanvas = makeCanvas(1024, 1024);
   const signAtlas = new SignAtlas(signCanvas);
@@ -150,29 +152,49 @@ export function createMaterials(THREE, opts = {}) {
   };
   mats.floor.name = 'floor';
 
-  // 나무: 바람에 흔들림 + 인스턴스별 디더 페이드
-  const tree = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // 나무: 질감(알파 테스트) + 바람 흔들림 + 인스턴스별 색 흔들림과 디더 페이드.
+  // 잎 카드는 앞뒤 어느 쪽에서 봐도 같은 부드러운 법선으로 밝히려고 뒷면 법선 뒤집기를 끈다.
+  const tree = new THREE.MeshLambertMaterial({
+    map: textures.tree,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    alphaTest: 0.45,
+    alphaToCoverage: true,
+  });
   tree.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float aFade;\nvarying float vFade;\nuniform float uTime;',
+        '#include <common>\nattribute float aFade;\nattribute vec3 aTint;\nattribute float aBid;\nvarying float vFade;\nvarying vec3 vTint;\nvarying float vLeaf;\nuniform float uTime;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vFade = aFade;
+        vTint = aTint;
+        vLeaf = aBid > 0.5 ? 1.0 : 0.0;
         float swH = max(transformed.y - 1.6, 0.0);
         float swP = instanceMatrix[3].x * 0.71 + instanceMatrix[3].z * 0.93;
         transformed.x += (sin(uTime * 1.4 + swP) * 0.5 + sin(uTime * 2.9 + swP * 1.7) * 0.2) * 0.05 * swH;
-        transformed.z += cos(uTime * 1.1 + swP * 1.3) * 0.04 * swH;`,
+        transformed.z += cos(uTime * 1.1 + swP * 1.3) * 0.04 * swH;
+        if (aBid > 0.5) {
+          transformed += 0.025 * vec3(sin(uTime * 2.3 + position.x * 5.0 + position.y * 3.0 + swP),
+            sin(uTime * 1.9 + position.z * 4.0 + swP * 1.3), cos(uTime * 2.1 + position.y * 5.0 + position.z * 3.0));
+        }`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vFade;\n${GLSL_NOISE}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying float vFade;\nvarying vec3 vTint;\nvarying float vLeaf;\n${GLSL_NOISE}`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+      )
       .replace(
         '#include <color_fragment>',
-        '#include <color_fragment>\nif (vFade < 0.999 && vFade < rIgn(gl_FragCoord.xy)) discard;',
+        '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), vTint, vLeaf);\nif (vFade < 0.999 && vFade < rIgn(gl_FragCoord.xy)) discard;',
       );
   };
   mats.tree = tree;

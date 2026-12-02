@@ -14,9 +14,11 @@
 //   remaining  경로를 따라 남은 거리(m)
 //   back       경로 위 가장 가까운 점 { x, z, dist(= off), compass }  길을 벗어났을 때 돌아갈 곳
 //   step       다음 꺾는 곳 { index, x, z, text, street, dist(경로 따라 거리) } 또는 null(다 지났다)
-//   road       서 있는 도로 이름(차도나 보도 위일 때만, 이름 없는 길이거나 길이 아니면 null)
-//   onRoad     차도나 보도 위인가(이름이 없어도 true)
+//   road       서 있는 길의 종류 글('큰길', '샛길', '골목', '보행로', '계단'. 실제 도로명은 내지 않는다). 길이 아니면 null
+//   onRoad     차도나 보도 위인가
 //   goal       목적지(박스 문) { x, z, dx, dz, dist(직선 m), compass, dir('서쪽' 같은 8방위 글) }
+
+import { roadKindLabel } from './labels.js';
 
 const SIDEWALK_M = 2.5; // 보도가 있는 큰 길에서 차도 가장자리 밖으로 보도가 차지하는 폭(m)
 const SHOULDER_M = 1.0; // 보도가 없는 길의 갓길(m)
@@ -190,7 +192,7 @@ export function guideAt(idx, x, z) {
     remaining: Math.max(0, r.length - along),
     back: { x: q.x, z: q.z, dist: q.off, compass: compassOf(q.x - x, q.z - z) },
     step,
-    road: road?.name ?? null,
+    road: road ? roadKindLabel(road.cls) : null,
     onRoad: !!road,
     goal: {
       x: idx.goal.x,

@@ -85,6 +85,12 @@ describe('방향 화살표', () => {
     expect(Math.abs(screenAngle(-10, -10))).toBeGreaterThan(Math.PI / 4);
   });
 
+  it('도로명이 섞여 들어와도 토스트 글은 일반어만 나간다', () => {
+    const g = at(-30, -33);
+    expect(navModel({ ...g, road: '가짜대로' }).street).toBeNull();
+    expect(navModel({ ...g, road: '골목' }).street).toBe('골목');
+  });
+
   it('navModel 이 한 번에 묶어 준다', () => {
     const n = navModel(at(-30, -33));
     expect(n.street).toBe('큰길');

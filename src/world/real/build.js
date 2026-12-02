@@ -23,6 +23,7 @@ import {
 import { findWalkPath } from './graph.js';
 import { findBigRoadCrossings, makeSteps, tidyPoints, toLabeledPoints } from './route.js';
 import { makeInfill } from './infill.js';
+import { PLATE_ALLEY, PLATE_ROAD } from './labels.js';
 
 export const WALK_SPEED = 2.8; // m/s
 
@@ -480,7 +481,7 @@ export function buildBusStops(nodes, roads) {
     const hit = nearestVehicleRoad(n.p, roads, 40);
     let yaw = 0;
     if (hit) yaw = Math.atan2(hit.q[0] - n.p[0], hit.q[1] - n.p[1]); // 차도를 바라본다
-    out.push({ x: n.p[0], z: n.p[1], yaw, name: n.tags.name || null });
+    out.push({ x: n.p[0], z: n.p[1], yaw, name: null }); // 정류장 이름은 화면에 내지 않는다
   }
   return out;
 }
@@ -553,7 +554,7 @@ export function buildStreetSigns(roads, buildings) {
           x: p[0],
           z: p[1],
           yaw: Math.atan2(nrm[0], nrm[1]),
-          name: r.name,
+          name: PLATE_ALLEY,
           kind: 'alley',
         });
         break;
@@ -598,7 +599,7 @@ export function buildStreetSigns(roads, buildings) {
         x: p[0],
         z: p[1],
         yaw: Math.atan2(left[0] * side, left[1] * side),
-        name: big.name,
+        name: PLATE_ROAD,
         kind: 'road',
       });
     }

@@ -49,7 +49,7 @@ export function makeFixtureTown() {
     roads: [
       {
         id: 'r-main',
-        name: '큰길',
+        name: '가짜대로',
         cls: 'secondary',
         width: 14,
         lanes: 4,
@@ -65,7 +65,7 @@ export function makeFixtureTown() {
       },
       {
         id: 'r-a',
-        name: '큰길1번길',
+        name: '가짜대로1번길',
         cls: 'service',
         width: 5,
         lanes: 0,
@@ -81,7 +81,7 @@ export function makeFixtureTown() {
       },
       {
         id: 'r-b',
-        name: '큰길2번길',
+        name: '가짜대로2번길',
         cls: 'service',
         width: 5,
         lanes: 0,
@@ -141,14 +141,14 @@ export function makeFixtureTown() {
       [5, 25],
     ],
     crossings: [{ x: -12, z: -40, yaw: Math.PI / 2, signal: true, w: 14 }],
-    busStops: [{ x: -90, z: -33, yaw: 0, name: '시험정류장' }],
+    busStops: [{ x: -90, z: -33, yaw: 0, name: null }],
     pois: [
       { x: 20, z: -48, name: '시험편의점', kind: 'convenience', buildingId: 'b-shop1' },
       { x: 40, z: -48, name: '시험약국', kind: 'pharmacy', buildingId: 'b-shop2' },
     ],
     streetSigns: [
-      { x: 3, z: -33, yaw: 0, name: '큰길1번길', kind: 'alley' },
-      { x: -10, z: -33, yaw: 0, name: '큰길', kind: 'road' },
+      { x: 3, z: -33, yaw: 0, name: '가짜대로1번길', kind: 'alley' },
+      { x: -10, z: -33, yaw: 0, name: 'ROAD', kind: 'road' },
     ],
     route: {
       pts: [

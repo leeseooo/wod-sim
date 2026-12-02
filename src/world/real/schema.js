@@ -46,10 +46,10 @@
 //   trees: [x, z, h][]                   가로수, 공원 나무
 //   lamps: Pt[]
 //   crossings: { x, z, yaw, signal: boolean, w: number }[]   yaw 는 건너는 방향, w 는 차도 폭
-//   busStops: { x, z, yaw, name: string|null }[]
+//   busStops: { x, z, yaw, name: null }[]   정류장 이름은 데이터에 담지 않는다
 //   pois: Poi[]
-//   streetSigns: { x, z, yaw, name: string, kind: 'road'|'alley' }[]   도로명판
-//   route: { pts: Pt[], length: number, steps: { x, z, text: string, street: string|null }[] }
+//   streetSigns: { x, z, yaw, name: 'ROAD'|'ALLEY', kind: 'road'|'alley' }[]   도로명판(실제 도로명은 담지 않는다)
+//   route: { pts: Pt[], length: number, steps: { x, z, text: string, street: '큰길'|'샛길'|'골목'|'보행로'|'계단'|null }[] }
 //          집 문에서 박스 문까지 걷는 안내 선과 꺾이는 곳 안내
 //
 // 데이터가 없으면(파일 없음) 게임은 기존 로우폴리 동네로 돌아간다.

@@ -85,8 +85,8 @@ describe('다음 안내', () => {
 
 describe('서 있는 도로 이름', () => {
   it('골목 위와 큰 길 위', () => {
-    expect(roadAt(idx, 0, -10).name).toBe('큰길1번길');
-    expect(guideAt(idx, 0, -10).road).toBe('큰길1번길');
+    expect(roadAt(idx, 0, -10).name).toBe('가짜대로1번길');
+    expect(guideAt(idx, 0, -10).road).toBe('골목');
     expect(guideAt(idx, -30, -33).road).toBe('큰길');
   });
 
@@ -95,22 +95,37 @@ describe('서 있는 도로 이름', () => {
     expect(guideAt(idx, -90, -40 + 9).road).toBe('큰길');
     expect(guideAt(idx, -90, -40 + 10.5).road).toBeNull();
     // 골목1번길 반폭 2.5 + 갓길 1
-    expect(guideAt(idx, 3.2, 10).road).toBe('큰길1번길');
+    expect(guideAt(idx, 3.2, 10).road).toBe('골목');
     expect(guideAt(idx, 5, 10).road).toBeNull();
   });
 
-  it('길이 아니면 null 이고 이름 없는 길은 onRoad 만 true', () => {
+  it('길이 아니면 null 이고 이름 없는 길도 종류 글이 나온다', () => {
     const g = guideAt(idx, -20, 50);
     expect(g.road).toBeNull();
     expect(g.onRoad).toBe(false);
     const f = guideAt(idx, -30, 20);
-    expect(f.road).toBeNull();
+    expect(f.road).toBe('보행로');
     expect(f.onRoad).toBe(true);
+  });
+
+  it('서 있는 길과 다음 안내에 실제 도로명이 나오지 않는다', () => {
+    const names = data.roads.map((r) => r.name).filter(Boolean);
+    expect(names.length).toBeGreaterThan(0);
+    for (const [x, z] of [
+      [0, -10],
+      [-30, -33],
+      [3.2, 10],
+      [-30, 20],
+    ]) {
+      const g = guideAt(idx, x, z);
+      const shown = JSON.stringify([g.road, g.step?.text, g.step?.street]);
+      for (const n of names) expect(shown).not.toContain(n);
+    }
   });
 
   it('여러 길이 겹친 곳은 가장자리에 더 깊이 든 길', () => {
     // 골목1번길 끝(0,-34)이 큰길(-40) 보도 안: 골목 중심 쪽이 더 깊다
-    expect(guideAt(idx, 0, -34).road).toBe('큰길1번길');
+    expect(guideAt(idx, 0, -34).road).toBe('골목');
   });
 });
 

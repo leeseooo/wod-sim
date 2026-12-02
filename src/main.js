@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { splitDt } from './core/clock.js';
 import { isMuted, setMuted } from './hud/voice.js';
@@ -45,6 +46,11 @@ import { attachBox } from './render/box.js';
 import { createScene, frameCamera, loadModel } from './render/scene.js';
 import { createWorldView } from './render/world-view.js';
 import { createHud } from './hud/hud.js';
+import { barRestHeightM } from './core/plates-link.js';
+import { createBarbellPlates } from './render/barbell-plates.js';
+import { createBarbell } from './core/plates.js';
+import { loadBarbell, saveBarbell } from './hud/plates-model.js';
+import { createPlatesPanel } from './hud/plates-panel.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
@@ -54,6 +60,15 @@ const MAX_FRAME_SEC = 0.25; // 탭이 가려졌다 돌아와도 한 프레임에
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
 const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
+
+// localStorage 는 막혀 있을 수 있다(접근만 해도 던지는 브라우저가 있다). 못 쓰면 null.
+function safeStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);
@@ -75,6 +90,8 @@ const game = {
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
   keys: [], // 조작 C: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
   model: { athlete: null, barbell: null, rowing: null, platform: null, box: null },
+  barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
+  barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
   rig: null,
   scene: SCENE_WORLD, // 'world'(집, 동네를 걷는다) | 'gym'(박스 안 운동 장면)
@@ -83,6 +100,34 @@ const game = {
   worldTime: 0, // 월드에서 지난 실제 시간(숨쉬기, 문 표시 움직임)
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
+
+// 바벨 원판 구성을 바꾼다(패널과 개발 훅이 같은 길로). 저장하고 3D 에 바로 반영한다.
+function setBarbell(next) {
+  game.barbell = next;
+  saveBarbell(safeStorage(), next);
+  draw();
+}
+
+// 패널이 가린 만큼 3D 장면을 밀어 빈자리 가운데에 오게 한다(카메라 구도는 그대로, 화면 안에서만 민다).
+// 월드 장면에서는 쓰지 않으므로 박스를 나갈 때 0 으로 되돌린다.
+let shiftKey = '';
+function applySceneShift({ x, y }) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const key = `${x}|${y}|${w}|${h}`;
+  if (key === shiftKey) return;
+  shiftKey = key;
+  if (x === 0 && y === 0) view.camera.clearViewOffset();
+  else view.camera.setViewOffset(w, h, -x, -y, w, h);
+  view.camera.updateProjectionMatrix();
+}
+
+// 원판 패널은 박스 장면의 와드 시작 대기에서만 보이고 바뀐다(와드 중과 결과 화면, 연습에서는 잠긴다)
+const platesUi = createPlatesPanel({
+  get: () => game.barbell,
+  set: setBarbell,
+  active: () => game.scene === SCENE_GYM && wod.phase === 'ready' && !wod.practice && !wod.free,
+});
 
 function rawInput() {
   return game.pull && !game.swallow;
@@ -112,6 +157,9 @@ function advance(sec, rawOverride = null) {
 function drawGym() {
   const t = wod.clock.t;
   hud.update(wod, cmdTotals(wod));
+  platesUi.update();
+  applySceneShift(platesUi.shift());
+  game.barbellPlates?.setState(game.barbell);
   // 운동 장비는 쓰는 운동에서만 보인다
   const bar = game.model.barbell?.scene;
   if (bar) bar.visible = wod.ex === 'deadlift';
@@ -126,7 +174,11 @@ function drawGym() {
     if (wod.ex === 'burpee') applyBurpee(game.rig, wod.burpee, { time: t });
     else if (wod.ex === 'rowing')
       applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, { time: t });
-    else applyDeadlift(game.rig, bar ?? null, wod.dl, { time: t });
+    else
+      applyDeadlift(game.rig, bar ?? null, wod.dl, {
+        time: t,
+        restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
+      });
   }
   game.boxFx?.setTimer(timeLeftText(wod));
   view.renderer.render(view.scene, view.camera);
@@ -159,6 +211,7 @@ function applyScene(next) {
   game.scene = next;
   document.body.dataset.scene = next;
   if (next === SCENE_WORLD) {
+    applySceneShift({ x: 0, y: 0 });
     view.mode = 'world';
     view.env.visible = false; // 바닥, 박스 모델, 플랫폼, 박스 타이머와 램프(자식 조명 포함)
     for (const l of view.gymLights) l.visible = false;
@@ -307,6 +360,7 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) leaveGym();
     return;
   }
+  if (platesUi.handleKey(e)) return; // 원판 패널 키(방향키 좌우, Enter, Backspace, Delete, B, 4 5 6 7)
   if (ARROWS.has(e.code)) {
     e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
     if (!e.repeat) queueKey(e.code);
@@ -387,7 +441,12 @@ async function load() {
     game.rig = createRig(athlete.scene);
     worldView.setAthlete(athlete.scene, game.rig);
   }
-  if (barbell) view.scene.add(barbell.scene);
+  if (barbell) {
+    view.scene.add(barbell.scene);
+    // GLB 에 구워진 원판 대신 패널에서 정한 원판을 실제 모양으로 끼운다
+    game.barbellPlates = createBarbellPlates(THREE, barbell.scene);
+    game.barbellPlates.setState(game.barbell);
+  }
   // 임시 배치: 장비를 옆에 세워 로드와 재질을 확인한다. 실제 배치는 박스 장면에서 정한다.
   if (rowing) {
     rowing.scene.position.set(-2.4, 0, -1);
@@ -544,6 +603,9 @@ if (DEV) {
       Object.assign(currentCore(wod), patch);
       draw();
     },
+    // 바벨 원판(보여주기용): 지금 구성을 읽고 바꾼다
+    barbell: () => ({ barId: game.barbell.barId, plates: [...game.barbell.plates] }),
+    setBarbell: (barId, plates) => setBarbell(createBarbell({ barId, plates })),
     setLoad: (loadRel) => {
       wod.loadRel = loadRel;
       wod.dl.loadRel = loadRel;

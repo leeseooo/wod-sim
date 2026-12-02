@@ -1,16 +1,17 @@
 // 이정표 HUD 모델: 월드 코어의 guide 값(src/world/real/guide.js)에서 화면에 띄울 글과 자리를 정한다.
 // 순수 함수만 있다(DOM 을 모른다). 문구는 한국어이고 가운뎃점과 줄표를 쓰지 않는다.
 //
-// 안내 한 줄(위쪽), 목적지 방향 화살표(화면 가장자리), 도로 이름 토스트를 만든다.
+// 안내 한 줄(위쪽), 목적지 방향 화살표(화면 가장자리), 서 있는 길 종류 토스트(큰길, 골목 같은 일반어)를 만든다.
 
 import { compassText } from '../world/real/guide.js';
+import { isGenericRoadLabel } from '../world/real/labels.js';
 
 export const OFF_ROUTE_M = 20; // 경로에서 이만큼 넘게 벗어나면 돌아가라고 알린다
 export const GOAL_HIDE_M = 25; // 박스가 이만큼 안이면 방향 화살표를 숨긴다
 export const GOAL_LABEL = '크로스핏 박스';
 export const OFF_ROUTE_TEXT = '길에서 벗어났어요, 경로로 돌아가기';
 export const ARRIVED_TEXT = '크로스핏 박스에 도착했어요';
-export const TOAST_MS = 2400; // 도로 이름이 떠 있는 시간
+export const TOAST_MS = 2400; // 길 종류 글이 떠 있는 시간
 export const TOAST_STABLE_MS = 400; // 새 도로에 이만큼 머물러야 이름을 띄운다(갈림길에서 깜빡임 방지)
 export const TOAST_FORGET_MS = 3000; // 길 밖에 이만큼 있으면 다음에 같은 길에 들어와도 이름을 다시 띄운다
 export const SCREEN_TILT = 0.8; // 쿼터뷰에서 앞뒤(z) 거리가 화면에서 줄어 보이는 비율(방향 화살표를 화면에 맞춘다)
@@ -63,7 +64,7 @@ export function navModel(g) {
   return {
     line: guideLine(g),
     waypoint: waypointModel(g),
-    street: g.road,
+    street: isGenericRoadLabel(g.road) ? g.road : null, // 실제 도로명은 화면에 내지 않는다
     mapLabel: `동네 지도, ${GOAL_LABEL}까지 ${formatDist(g.goal.dist)}`,
   };
 }

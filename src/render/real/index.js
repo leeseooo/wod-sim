@@ -92,6 +92,9 @@ export function createRealTown(THREE, data, opts = {}) {
   const inst = createInstancedProps(THREE, plan, M.mats, heightAt);
   group.add(inst.group);
   let lastInst = [Infinity, Infinity];
+  const camDir = new THREE.Vector3();
+  const lastCamDir = new THREE.Vector3(0, -1, 0);
+  let lastCamDist = 0;
   const occluder = new Occluder({
     grid: bres.grid,
     plans: bres.plans,
@@ -170,9 +173,21 @@ export function createRealTown(THREE, data, opts = {}) {
       cull(px, pz);
       lastCull = [px, pz];
     }
-    if (Math.abs(px - lastInst[0]) > 3 || Math.abs(pz - lastInst[1]) > 3) {
-      inst.refresh(px, pz, drawDist + 10);
+    // 나무 묶음: 플레이어가 3m 움직이거나 카메라가 꽤 돌거나 멀어지면 다시 고른다
+    let camMoved = false;
+    if (camera) {
+      camera.updateMatrixWorld?.();
+      camera.getWorldDirection(camDir);
+      const dist = Math.hypot(camera.position.x - px, camera.position.z - pz);
+      camMoved = camDir.dot(lastCamDir) < 0.99 || Math.abs(dist - lastCamDist) > 3;
+    }
+    if (Math.abs(px - lastInst[0]) > 3 || Math.abs(pz - lastInst[1]) > 3 || camMoved) {
+      inst.refresh(px, pz, drawDist + 10, camera);
       lastInst = [px, pz];
+      if (camera) {
+        lastCamDir.copy(camDir);
+        lastCamDist = Math.hypot(camera.position.x - px, camera.position.z - pz);
+      }
     }
     gym?.update(time);
     route?.update(time, { x: px, z: pz });

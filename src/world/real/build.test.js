@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildTown, parseOsm, roadFromWay, serializeTown, WALK_SPEED } from './build.js';
+import {
+  buildBusStops,
+  buildStreetSigns,
+  buildTown,
+  parseOsm,
+  roadFromWay,
+  serializeTown,
+  WALK_SPEED,
+} from './build.js';
 import { makeFakeOsm } from './fake-osm.js';
 import { makeProjection } from './geo.js';
 import { validateTown } from './validate.js';
@@ -148,5 +156,68 @@ describe('buildTown', () => {
     const res = buildTown(cut, config);
     expect(res.town.route.pts).toEqual([]);
     expect(res.stats.warnings.join('\n')).toMatch(/경로를 못 찾음/);
+  });
+});
+
+describe('화면에 나가는 글에 실제 도로명이 없다', () => {
+  const { raw, config } = makeFakeOsm();
+  const { town } = buildTown(raw, config);
+  const roadNames = town.roads.map((r) => r.name).filter(Boolean);
+
+  it('안내 문구와 정류장 이름에 도로명이 없다', () => {
+    expect(roadNames.length).toBeGreaterThan(0);
+    const shown = JSON.stringify([town.route.steps, town.busStops]);
+    for (const n of roadNames) expect(shown).not.toContain(n);
+    expect(town.busStops.every((b) => b.name === null)).toBe(true);
+  });
+
+  const road = (id, name, cls, width, pts) => ({
+    id,
+    name,
+    cls,
+    width,
+    lanes: 0,
+    oneway: false,
+    sidewalk: 'none',
+    bridge: false,
+    tunnel: false,
+    pts,
+  });
+  const roads = [
+    road('big', '가짜대로', 'secondary', 14, [
+      [-100, 0],
+      [-30, 0],
+      [30, 0],
+      [100, 0],
+    ]),
+    road('side', '가짜대로3번길', 'service', 5, [
+      [30, 0],
+      [30, 40],
+      [30, 80],
+    ]),
+    road('cross', '가짜대로4번길', 'service', 5, [
+      [-30, 0],
+      [-30, -40],
+      [-30, -80],
+    ]),
+  ];
+
+  it('도로명판은 도로명과 번호 없이 ROAD 와 ALLEY 만 쓴다', () => {
+    const signs = buildStreetSigns(roads, []);
+    expect(signs.length).toBeGreaterThan(0);
+    expect(signs.some((s) => s.kind === 'alley')).toBe(true);
+    expect(signs.some((s) => s.kind === 'road')).toBe(true);
+    for (const s of signs) expect(s.name).toBe(s.kind === 'alley' ? 'ALLEY' : 'ROAD');
+    const shown = JSON.stringify(signs);
+    for (const n of ['가짜대로', '3번길', '4번길']) expect(shown).not.toContain(n);
+  });
+
+  it('정류장은 이름을 담지 않는다', () => {
+    const stops = buildBusStops(
+      [{ id: 1, tags: { highway: 'bus_stop', name: '가짜정류장' }, p: [10, 5] }],
+      roads,
+    );
+    expect(stops).toHaveLength(1);
+    expect(stops[0].name).toBeNull();
   });
 });

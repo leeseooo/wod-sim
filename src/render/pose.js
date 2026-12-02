@@ -208,9 +208,21 @@ function legFrontZ(rig, y, gap) {
   return front;
 }
 
+// 표가 가정한 바 중심 높이(450 mm 원판 반지름)와 바닥에 놓인 바 중심 높이의 차이만큼을 progress 0 에서 빼고, 0.4 에서 0 이 되게 줄인다.
+export const REST_Y_TABLE = 0.225;
+export const REST_FADE_P = 0.4;
+export function restDrop(restY, progress) {
+  if (typeof restY !== 'number' || !Number.isFinite(restY)) return 0;
+  const drop = Math.max(0, REST_Y_TABLE - restY);
+  const x = Math.min(1, Math.max(0, progress / REST_FADE_P));
+  return drop * (1 - x * x * (3 - 2 * x));
+}
+
 // 데드리프트 상태(progress)를 캐릭터 뼈와 바에 적용한다. 바 위치도 여기서 정한다.
 // bar 는 barbell.glb 의 최상위 노드이고, 없으면 손만 같은 자리로 뻗는다.
 // opts.time(초)은 떨림에만 쓴다. 같은 상태와 시간이면 같은 자세가 나온다.
+// opts.restY(m)는 바 중심이 바닥에 놓일 때의 높이(가장 큰 원판 반지름)다. 표는 450 mm 원판(0.225)에 맞춰져 있어서,
+// 원판이 작으면 바가 그만큼 낮게 놓인다. 낮아진 만큼을 바닥에서 떼는 구간(progress 0.4 까지)에 부드럽게 줄여 넣는다.
 // 순서: 발과 골반과 다리를 정하고, 바를 표의 높이에서 다리 앞면에 스치게 놓고, 팔이 곧게 펴지도록 상체 숙임을 풀어서 구한다.
 // 그래서 팔꿈치는 어느 시점에도 접히지 않고, 바는 정강이와 허벅지를 따라 오른다. 돌려주는 값은 구한 상체 숙임(도).
 export function applyDeadlift(rig, bar, state, opts = {}) {
@@ -251,7 +263,7 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   // 바 높이는 표가 정하고 앞뒤는 다리 앞면이 정한다. 상체 숙임은 팔이 곧게 펴지는 값을 푼다.
   // 골반이 숙으면 고관절 자리가 조금 움직여 다리가 변하므로 두 번 돌려 맞춘다.
   const midX = (ankle.l.x + ankle.r.x) / 2;
-  const barY = k.barY + TREMBLE_BAR_M * shake;
+  const barY = k.barY - restDrop(opts.restY, state.progress) + TREMBLE_BAR_M * shake;
   const barPos = new Vector3(midX, barY, 0);
   const wrist = { l: new Vector3(), r: new Vector3() };
   let leanDeg = k.lean;
