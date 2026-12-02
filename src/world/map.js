@@ -243,6 +243,18 @@ const town = {
 
 export const PLACES = { home, town };
 
+// 실제 동네 데이터가 있으면 town 을 그것으로 바꾼다(src/world/real/town-place.js 가 부른다). 모양은 같은 장소 약속에
+// real(TownData), grid(건물 충돌 격자), guideIndex(안내 계산용 색인)가 더 붙는다. 데이터가 없으면 위의 로우폴리 동네 그대로다.
+// 그리기 쪽은 PLACES.town.real 이 있는지로 실제 동네와 로우폴리 동네를 가른다(장면을 만들기 전에 정해 둔다).
+const LOWPOLY_TOWN = town;
+export function setTownPlace(place) {
+  PLACES.town = place ?? LOWPOLY_TOWN;
+  cache.delete('town');
+}
+export function resetTownPlace() {
+  setTownPlace(null);
+}
+
 export function getPlace(id) {
   const p = PLACES[id];
   if (!p) throw new Error(`알 수 없는 장소: ${id}`);
@@ -250,15 +262,21 @@ export function getPlace(id) {
 }
 
 // 충돌에 드는 모든 박스: colliders + solid props. 장소마다 한 번만 만들어 돌려준다.
+// 실제 동네는 건물이 수백 개라 균일 격자(grid)를 돌려준다. 격자는 near(x, z, r) 로 가까운 것만 꺼내 주고,
+// movement.js 의 충돌 함수는 배열과 격자를 똑같이 받는다.
 const cache = new Map();
 export function collidersOf(placeId) {
   let list = cache.get(placeId);
   if (!list) {
     const p = getPlace(placeId);
-    const solids = p.props
-      .filter((q) => q.solid)
-      .map(({ id, x, z, w, d, h, color }) => ({ id, x, z, w, d, h, color }));
-    list = [...p.colliders, ...solids];
+    if (p.grid) {
+      list = p.grid;
+    } else {
+      const solids = p.props
+        .filter((q) => q.solid)
+        .map(({ id, x, z, w, d, h, color }) => ({ id, x, z, w, d, h, color }));
+      list = [...p.colliders, ...solids];
+    }
     cache.set(placeId, list);
   }
   return list;

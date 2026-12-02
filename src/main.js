@@ -25,6 +25,7 @@ import {
   sceneAfterLeave,
 } from './world/flow.js';
 import {
+  RUN_CODES,
   WALK_CODES,
   createWorldInput,
   dirInput,
@@ -34,7 +35,10 @@ import {
   takeInteract,
   worldInputOf,
 } from './world/input.js';
-import { arriveFromGym, createWorld, stepWorld } from './world/world.js';
+import { arriveFromGym, createWorld, guideOf, stepWorld, teleportWorld } from './world/world.js';
+import { getPlace } from './world/map.js';
+import { loadTownData } from './world/real/load.js';
+import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
 import { attachBox } from './render/box.js';
@@ -55,6 +59,11 @@ const canvas = document.getElementById('stage');
 const view = createScene(canvas);
 const hud = createHud();
 const worldHud = createWorldHud();
+// 실제 동네 데이터(local/town-data.json, 개발 서버에서만)가 있으면 월드 뷰를 만들기 전에 동네로 건다. 없으면 로우폴리 동네.
+{
+  const data = await loadTownData();
+  if (data) installTownData(data);
+}
 const worldView = createWorldView(view);
 
 const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
@@ -127,7 +136,7 @@ function drawGym() {
 function drawWorld(dt = 0) {
   if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
   worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
-  worldHud.update(worldHudModel(game.world, game.scene));
+  worldHud.update(worldHudModel(game.world, game.scene), game.world, getPlace(game.world.place));
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -280,8 +289,10 @@ function onWorldKey(e) {
   if (WALK_CODES[e.code]) {
     e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
     pressKey(game.winput, e.code, e.repeat);
-  } else if (e.code === 'KeyE') {
+  } else if (RUN_CODES[e.code] || e.code === 'KeyE') {
     pressKey(game.winput, e.code, e.repeat);
+  } else if (e.code === 'KeyN') {
+    if (!e.repeat) worldHud.toggleMap();
   } else if (WORLD_BLOCKED_KEYS.has(e.code)) {
     if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
   }
@@ -563,6 +574,7 @@ if (DEV) {
       z: +w.z.toFixed(3),
       yaw: +w.yaw.toFixed(3),
       moving: w.moving,
+      running: !!w.running,
       speed: +w.speed.toFixed(3),
       steps: +w.steps.toFixed(3),
       walkPhase: +w.walkPhase.toFixed(3),
@@ -577,7 +589,7 @@ if (DEV) {
   Object.assign(hooks, {
     world: worldSummary,
     scene: () => game.scene,
-    // 방향({ up, down, left, right })을 sec 초 동안 누른 것처럼 걷는다. 월드에서만 돈다.
+    // 방향({ up, down, left, right, run })을 sec 초 동안 누른 것처럼 걷는다. 월드에서만 돈다.
     walk: (dir, sec = 0.5) => {
       if (game.scene !== SCENE_WORLD) return worldSummary();
       game.worldTime += sec;
@@ -586,6 +598,18 @@ if (DEV) {
       if (events.length) handleWorldEvents(events, true);
       draw(sec);
       return worldSummary();
+    },
+    // 실제 동네에서 (x, z) 로 바로 간다(개발 전용). 건물 안이면 가장 가까운 바깥으로 밀어낸다.
+    teleport: (x, z) => {
+      if (!DEV || game.scene !== SCENE_WORLD) return worldSummary();
+      teleportWorld(game.world, x, z);
+      draw(0);
+      return worldSummary();
+    },
+    // 지금 이정표 값(실제 동네가 아니면 null)
+    guide: () => {
+      const g = guideOf(game.world);
+      return g ? JSON.parse(JSON.stringify(g)) : null;
     },
     // E 한 번(문 앞이면 문이 열린다)
     interact: () => {

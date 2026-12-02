@@ -7,14 +7,17 @@
 //   yaw 는 three.js 약속: 앞 방향 = (sin yaw, cos yaw). 위(-z)를 보면 PI, 오른쪽(+x)이면 PI/2.
 //
 // 쓰는 순서: w = createWorld({ place, spawn }) -> 매 걸음 events = stepWorld(w, input, dt)
-//   input = { up, down, left, right, interact } 전부 불리언.
+//   input = { up, down, left, right, run, interact } 전부 불리언.
 //     up 은 -z, down 은 +z, left 는 -x, right 는 +x. 대각선은 속도를 정규화한다.
+//     run(Shift)을 누르고 걸으면 뛴다(SPEED_RUN). 서 있으면 뛰지 않는다.
 //     interact(E)는 이번 걸음에 새로 눌린 것만 true 로 준다(누르고 있는 동안 계속 true 로 주지 않는다).
 //   dt 는 1/60 초 이하만 받는다고 가정한다. 큰 dt 는 호출 쪽이 clock.js 의 splitDt 로 나눠 여러 번 부른다.
 //
-// 상태 w: { place, x, z, yaw, moving, speed(m/s), walkPhase(0..1 반복, STRIDE_M 마다 한 바퀴),
-//           near(닿은 문 중 가장 가까운 문 객체 또는 null), steps(걸은 총 거리 m) }
+// 상태 w: { place, x, z, yaw, moving, running, speed(m/s), walkPhase(0..1 반복, 걸음 주기 한 바퀴마다),
+//           near(닿은 문 중 가장 가까운 문 객체 또는 null), steps(걸은 총 거리 m), guide }
 //   near 는 화면이 문 안내(near.prompt)를 띄우는 데 쓴다.
+//   running 은 뛰는 중(Shift 를 누르고 실제로 움직인다). 그리는 쪽은 speed 와 running 으로 자세를 고른다.
+//   guide 는 실제 동네(PLACES.town.real)에 있을 때만 있는 이정표 값(guide.js 의 guideAt)이고, 아니면 null 이다.
 //
 // 사건 events[]:
 //   { type:'travel', from, to, spawn }  다른 장소의 문을 열었다. w.place 와 위치는 이미 새 장소다.
@@ -24,7 +27,14 @@
 // 문을 열자마자 다른 문에 또 걸리지 않도록 모든 스폰은 문 반경 밖에 있다(시험이 지킨다).
 
 import { collidersOf, getPlace } from './map.js';
-import { stepWalker } from './movement.js';
+import { WALKER_R, resolveCircle, stepWalker } from './movement.js';
+import { guideAt } from './real/guide.js';
+
+// 이정표 값: 실제 동네에 있을 때만(안내 색인이 있는 장소)
+export function guideOf(w) {
+  const idx = getPlace(w.place).guideIndex;
+  return idx ? guideAt(idx, w.x, w.z) : null;
+}
 
 function placeAt(w, placeId, spawnName) {
   const p = getPlace(placeId);
@@ -35,8 +45,10 @@ function placeAt(w, placeId, spawnName) {
   w.z = s.z;
   w.yaw = s.yaw;
   w.moving = false;
+  w.running = false;
   w.speed = 0;
   w.near = nearestDoor(placeId, s.x, s.z);
+  w.guide = guideOf(w);
   return w;
 }
 
@@ -55,7 +67,7 @@ export function nearestDoor(placeId, x, z) {
 }
 
 export function createWorld({ place = 'home', spawn } = {}) {
-  const w = { walkPhase: 0, steps: 0 };
+  const w = { walkPhase: 0, steps: 0, running: false, guide: null };
   placeAt(w, place, spawn);
   return w;
 }
@@ -63,6 +75,20 @@ export function createWorld({ place = 'home', spawn } = {}) {
 // 박스 장면에서 나왔을 때: 동네 박스 문 앞으로 옮긴다
 export function arriveFromGym(w) {
   return placeAt(w, 'town', 'gym-door');
+}
+
+// 이 장소의 (x, z) 로 옮긴다(개발 훅과 시험이 쓴다). 건물이나 범위 밖이면 가장 가까운 걸을 수 있는 곳으로 밀어낸다.
+export function teleportWorld(w, x, z) {
+  const place = getPlace(w.place);
+  const p = resolveCircle(x, z, WALKER_R, collidersOf(w.place), place.bounds);
+  w.x = p.x;
+  w.z = p.z;
+  w.moving = false;
+  w.running = false;
+  w.speed = 0;
+  w.near = nearestDoor(w.place, w.x, w.z);
+  w.guide = guideOf(w);
+  return w;
 }
 
 export function stepWorld(w, input, dt) {
@@ -73,8 +99,9 @@ export function stepWorld(w, input, dt) {
     x: (inp.right ? 1 : 0) - (inp.left ? 1 : 0),
     z: (inp.down ? 1 : 0) - (inp.up ? 1 : 0),
   };
-  stepWalker(w, dir, collidersOf(w.place), place.bounds, dt);
+  stepWalker(w, dir, collidersOf(w.place), place.bounds, dt, !!inp.run);
   w.near = nearestDoor(w.place, w.x, w.z);
+  w.guide = guideOf(w);
 
   if (inp.interact && w.near) {
     const door = w.near;

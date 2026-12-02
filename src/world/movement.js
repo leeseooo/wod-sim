@@ -4,24 +4,33 @@
 // 좌표 약속(map.js 와 같다): 단위 m, 바닥은 xz 평면, 화면 위 = -z, 화면 오른쪽 = +x.
 //   yaw 는 three.js 약속: 앞 방향 = (sin yaw, cos yaw). 위(-z)를 보면 PI, 오른쪽(+x)이면 PI/2.
 //
-// stepWalker(w, dir, colliders, bounds, dt) -> moved(m)
-//   w        걷는 사람. 읽고 쓰는 칸: x, z, yaw, speed, moving, walkPhase, steps.
+// stepWalker(w, dir, colliders, bounds, dt, run) -> moved(m)
+//   w        걷는 사람. 읽고 쓰는 칸: x, z, yaw, speed, moving, running, walkPhase, steps.
 //            (없는 칸은 0 으로 본다. 제자리에서 바꾸고 이번에 실제로 간 거리를 돌려준다.)
 //   dir      { x, z } 원하는 방향. 길이는 아무래도 된다(0 이면 멈춤, 아니면 길이 1 로 맞춘다).
 //   colliders [{ x, z, w, d }] 중심과 크기. 통과 못 한다. bounds 밖으로도 못 나간다.
+//            사각형 말고 다각형({ pts:[[x,z],...], x, z, w, d })도 받는다(실제 동네의 건물). 배열 대신
+//            격자(createColliderGrid, near(x, z, r) 를 가진 것)도 받아 가까운 것만 검사한다.
+//   run      true 면 뛴다(SPEED_RUN). 멈춰 있으면 running 은 false.
 //   dt       초. 아무리 커도 안전하다(이동을 SUB_DIST 보다 짧은 조각으로 나눠 처리해 벽을 못 뚫는다).
 //            그래도 코어 전체 규칙에 맞춰 호출 쪽은 splitDt 로 1/60 이하로 나눠 부르는 것이 기본이다.
 // 결과: x, z 는 충돌 밖. yaw 는 입력 방향으로 TURN_RATE 이내로 최단 각도 회전.
 //   speed = 이번에 실제로 간 거리 / dt (벽에 비비면 줄어든다), moving = speed 가 MOVING_MIN 넘음,
 //   walkPhase 는 0..1 반복으로 STRIDE_M(m) 마다 한 바퀴, steps 는 걸은 총 거리.
 
+import { candidates, circleHitsPolygon, isExempt, pushOutOfPolygon } from './real/grid.js';
+
 export const SPEED_WALK = 2.8; // m/s
+export const SPEED_RUN = 5.5; // m/s, Shift 를 누르고 있을 때
 export const WALKER_R = 0.3; // m
 export const STRIDE_M = 1.4; // 걸음 주기 한 바퀴당 이동 거리(m)
+export const STRIDE_RUN_M = 2.4; // 뛸 때 걸음 주기 한 바퀴당 이동 거리(m). 보폭이 더 길다
 export const TURN_RATE = 14; // rad/s, 180도 도는 데 약 0.22초
 export const MOVING_MIN = 0.3; // m/s, 이보다 느리면 서 있는 것으로 본다
 export const SUB_DIST = 0.05; // m, 한 조각 이동 상한(반지름 0.3 보다 훨씬 작아야 벽을 못 뚫는다)
 
+// 밀려난 뒤의 자리까지 한 번에 보려고 후보를 조금 넉넉히 꺼낸다(m)
+const PUSH_MARGIN = 1;
 const TWO_PI = Math.PI * 2;
 const EPS = 1e-9;
 
@@ -46,7 +55,17 @@ export function resolveCircle(x, z, r, colliders, bounds) {
   let pz = z;
   for (let pass = 0; pass < 4; pass += 1) {
     let changed = false;
-    for (const c of colliders) {
+    for (const c of candidates(colliders, px, pz, r + PUSH_MARGIN)) {
+      if (c.exempt && isExempt(c, px, pz)) continue;
+      if (c.pts) {
+        const q = pushOutOfPolygon(px, pz, r, c);
+        if (q) {
+          px = q.x;
+          pz = q.z;
+          changed = true;
+        }
+        continue;
+      }
       const hw = c.w / 2;
       const hd = c.d / 2;
       const nx = Math.min(Math.max(px, c.x - hw), c.x + hw);
@@ -84,7 +103,12 @@ export function resolveCircle(x, z, r, colliders, bounds) {
 export function collidesAt(x, z, r, colliders, bounds) {
   if (x < bounds.minX + r - 1e-6 || x > bounds.maxX - r + 1e-6) return true;
   if (z < bounds.minZ + r - 1e-6 || z > bounds.maxZ - r + 1e-6) return true;
-  for (const c of colliders) {
+  for (const c of candidates(colliders, x, z, r)) {
+    if (c.exempt && isExempt(c, x, z)) continue;
+    if (c.pts) {
+      if (circleHitsPolygon(x, z, r - 1e-6, c)) return true;
+      continue;
+    }
     const hw = c.w / 2;
     const hd = c.d / 2;
     const dx = x - Math.min(Math.max(x, c.x - hw), c.x + hw);
@@ -94,7 +118,7 @@ export function collidesAt(x, z, r, colliders, bounds) {
   return false;
 }
 
-export function stepWalker(w, dir, colliders, bounds, dt) {
+export function stepWalker(w, dir, colliders, bounds, dt, run = false) {
   if (w.walkPhase === undefined) w.walkPhase = 0;
   if (w.steps === undefined) w.steps = 0;
   if (!(dt > 0)) return 0;
@@ -106,7 +130,7 @@ export function stepWalker(w, dir, colliders, bounds, dt) {
     const uz = dir.z / len;
     w.yaw = turnToward(w.yaw ?? 0, Math.atan2(ux, uz), TURN_RATE * dt);
 
-    const dist = SPEED_WALK * dt;
+    const dist = (run ? SPEED_RUN : SPEED_WALK) * dt;
     const n = Math.max(1, Math.ceil(dist / SUB_DIST));
     const sx = w.x;
     const sz = w.z;
@@ -130,7 +154,8 @@ export function stepWalker(w, dir, colliders, bounds, dt) {
 
   w.speed = moved / dt;
   w.moving = w.speed > MOVING_MIN;
-  w.walkPhase = (w.walkPhase + moved / STRIDE_M) % 1;
+  w.running = !!run && w.moving;
+  w.walkPhase = (w.walkPhase + moved / (w.running ? STRIDE_RUN_M : STRIDE_M)) % 1;
   w.steps += moved;
   return moved;
 }

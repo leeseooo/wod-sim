@@ -1,6 +1,7 @@
 // 월드 장면(집 안, 동네)을 화면에 올린다. 한 번 만들어 두고 장소가 바뀌면 visible, 조명, 배경만 바꾼다(새로 만들거나 해제하지 않는다).
 // 순수 계산은 follow-camera.js 와 occlusion.js 에 있고, 이 파일은 그것을 three.js 객체에 옮기는 얇은 접착이다.
 
+import * as THREE from 'three';
 import {
   Color,
   ConeGeometry,
@@ -19,6 +20,7 @@ import { buildHome } from './home.js';
 import { fadeToward, segmentHitsBox } from './occlusion.js';
 import { applyWalk } from './pose-walk.js';
 import { buildTown } from './town.js';
+import { createRealTown } from './real/index.js';
 import { newGroup } from './world-kit.js';
 
 // 장소마다 분위기: 배경, 안개, 해(방향 광), 하늘빛(반구), 그림자 범위
@@ -30,6 +32,15 @@ const LOOK = {
     hemi: { sky: '#d6ecff', ground: '#92a070', intensity: 1.15 },
     shadowHalf: 8,
     far: 140,
+  },
+  // 실제 동네(OSM 데이터): 멀리까지 보이고 안개가 먼 곳을 가린다
+  realTown: {
+    background: '#c6dcee',
+    fog: { color: '#c6dcee', near: 110, far: 330 },
+    sun: { color: '#fff1d6', intensity: 2.4, offset: [-14, 24, 10] },
+    hemi: { sky: '#d6ecff', ground: '#9a9a88', intensity: 1.2 },
+    shadowHalf: 16,
+    far: 520,
   },
   home: {
     background: '#2b1f26',
@@ -81,7 +92,9 @@ export function createWorldView(view) {
   const gymFog = scene.fog;
   const gymFar = camera.far;
 
-  const town = buildTown(PLACES.town);
+  const real = PLACES.town.real ? createRealTown(THREE, PLACES.town.real) : null;
+  const town = real ? { group: real.group, occluders: [] } : buildTown(PLACES.town);
+  const lookOf = (id) => (id === 'town' && real ? LOOK.realTown : LOOK[id]);
   const home = buildHome();
   const markers = { town: makeMarkers(PLACES.town), home: makeMarkers(PLACES.home) };
   const groups = { town: town.group, home: home.group };
@@ -123,7 +136,7 @@ export function createWorldView(view) {
   const bg = new Color();
 
   function applyLook(id) {
-    const look = LOOK[id];
+    const look = lookOf(id);
     bg.set(look.background);
     scene.background = bg.clone();
     scene.fog = look.fog ? new Fog(look.fog.color, look.fog.near, look.fog.far) : null;
@@ -217,7 +230,7 @@ export function createWorldView(view) {
     const place = PLACES[state.place];
     state.cam = followCamera(state.cam, w, {
       aspect,
-      place: state.place,
+      place: real && state.place === 'town' ? 'realTown' : state.place,
       bounds: place.bounds,
       dt,
     });
@@ -244,7 +257,7 @@ export function createWorldView(view) {
     }
 
     // 해: 집 안은 방 가운데에 고정, 동네는 선수를 따라간다(그림자 한 칸 크기로 맞춰 흔들림을 막는다)
-    const look = LOOK[state.place];
+    const look = lookOf(state.place);
     let cx = 0;
     let cz = 0;
     if (state.place === 'town') {
@@ -261,6 +274,7 @@ export function createWorldView(view) {
     head.z = w.z;
     updateMarkers(w, time);
     updateOcclusion(dt);
+    if (real && state.place === 'town') real.update({ x: w.x, z: w.z }, camera, dt);
   }
 
   return { show, hide, update, setAthlete, place: () => state.place };

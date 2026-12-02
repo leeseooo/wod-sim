@@ -17,6 +17,8 @@ const TAN_V = Math.tan((FOV_DEG * RAD) / 2);
 //   shiftZ    보는 점을 선수보다 이만큼 북쪽(-z)에 둔다(앞쪽을 더 보여 준다, 아래 HUD 에 안 가리게)
 export const CAMERA_CFG = {
   town: { base: 12.5, minHalfW: 4.6, max: 22, elev: 52, shiftZ: -0.8 },
+  // 실제 동네: 앞길과 이정표가 보이도록 더 멀리, 더 위에서 본다
+  realTown: { base: 21, minHalfW: 7.5, max: 34, elev: 58, shiftZ: -3.2 },
   home: { base: 8.2, minHalfW: 3.7, max: 16, elev: 54, shiftZ: -0.3 },
 };
 export const FOLLOW_RATE = 6; // 1/초. 클수록 빨리 붙는다(지수 보간)

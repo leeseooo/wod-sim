@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PLACE_CHIP, WALK_HINT, splitPrompt, worldHudModel } from './world-model.js';
 import { PLACES } from '../world/map.js';
-import { createWorld } from '../world/world.js';
+import { createWorld, teleportWorld } from '../world/world.js';
+import { makeFixtureTown } from '../world/real/fixture.js';
+import { installTownData, uninstallTownData } from '../world/real/town-place.js';
+import { MAP_HINT } from './world-model.js';
 
 describe('월드 HUD 모델', () => {
   it('문구를 키 글자와 설명으로 나눈다', () => {
@@ -40,9 +43,47 @@ describe('월드 HUD 모델', () => {
     expect(m.door).toBeNull();
   });
 
+  it('로우폴리 동네와 집에서는 이정표가 없다', () => {
+    expect(worldHudModel(createWorld({ place: 'town' }), 'world').nav).toBeNull();
+    expect(worldHudModel(createWorld(), 'world').nav).toBeNull();
+  });
+
+  it('걷기 안내에 뛰기(Shift)가 있다', () => {
+    expect(WALK_HINT).toContain('Shift');
+  });
+
   it('장소 칩 이름과 모든 문 문구에 가운뎃점과 줄표가 없다', () => {
-    const texts = [...Object.values(PLACE_CHIP), WALK_HINT];
+    const texts = [...Object.values(PLACE_CHIP), WALK_HINT, MAP_HINT];
     for (const p of Object.values(PLACES)) for (const d of p.doors) texts.push(d.prompt);
     for (const t of texts) expect(t).not.toMatch(/[·—]/);
+  });
+});
+
+describe('월드 HUD 모델: 실제 동네', () => {
+  beforeAll(() => installTownData(makeFixtureTown()));
+  afterAll(() => uninstallTownData());
+
+  it('이정표 모델이 붙고 걷기 안내에 지도 키가 나온다', () => {
+    const w = createWorld({ place: 'town' });
+    const m = worldHudModel(w, 'world');
+    expect(m.nav).not.toBeNull();
+    expect(m.nav.line.kind).toBe('route');
+    expect(m.nav.waypoint.visible).toBe(true);
+    expect(m.hint).toBe(MAP_HINT);
+    expect(m.hint).toContain('N');
+  });
+
+  it('박스 장면에서는 이정표도 숨긴다', () => {
+    expect(worldHudModel(createWorld({ place: 'town' }), 'gym').nav).toBeNull();
+  });
+
+  it('길 이름과 도착 문구가 상태에 따라 바뀐다', () => {
+    const w = createWorld({ place: 'town' });
+    teleportWorld(w, -30, -33);
+    expect(worldHudModel(w, 'world').nav.street).toBe('큰길');
+    teleportWorld(w, -30, -20);
+    expect(worldHudModel(w, 'world').nav.line.kind).toBe('route');
+    teleportWorld(w, -30, 1);
+    expect(worldHudModel(w, 'world').nav.line.kind).toBe('off');
   });
 });
