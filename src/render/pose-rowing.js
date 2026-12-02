@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { ROWING, rowingTargets } from '../data/poses/rowing.js';
+import { ARM, ROWING, rowingTargets, stretchChord } from '../data/poses/rowing.js';
 import { solveTwoBone } from './ik.js';
 import { resetPose, rotX } from './pose.js';
 
@@ -7,14 +7,14 @@ const RAD = Math.PI / 180;
 const LEAN_SPLIT = { pelvis: 0.3, spine_01: 0.25, spine_02: 0.25, spine_03: 0.2 };
 // 머신을 놓는 앞뒤 위치(월드 z). 스트로크 가운데에서 엉덩이가 월드 원점 근처에 오게 한다
 export const MACHINE_Z = -1.1;
-// 손은 손잡이 가운데에서 좌우로 이만큼 벌어진다. 손잡이는 손목에서 아래팔 방향으로 FIST_ALONG,
-// 손바닥 쪽(아래)으로 FIST_PALM 떨어진 곳을 쥔다
-const GRIP_X = 0.15;
-const FIST_ALONG = 0.075;
-const FIST_PALM = 0.035;
+// 손은 손잡이 가운데에서 좌우로 ARM.gripX 벌어진다. 손잡이는 손목에서 아래팔 방향으로 ARM.fist,
+// 손바닥 쪽(아래)으로 ARM.palm 떨어진 곳을 쥔다
 // 플라이휠이 거리 1 m 당 도는 각도(rad). 보기 좋게 정한 값이다
 const FLYWHEEL_RAD_PER_M = 10;
 const CHAIN_ORIGIN = new Vector3(0, 0.34, 2.02);
+
+// 엄지 세 마디가 굽는 각도(도)
+const THUMB_CURL = [50, 50, 40];
 
 const X_AXIS = new Vector3(1, 0, 0);
 const NEG_Z = new Vector3(0, 0, -1);
@@ -115,8 +115,9 @@ export function applyRowing(rig, machine, state, opts = {}) {
     tiltFoot(rig, side, ROWING.plateTilt * RAD);
   }
 
-  // 팔: 손목을 손잡이 쥐는 자리로 뻗는다. 손바닥은 아래, 팔꿈치는 아래와 바깥으로 접힌다.
+  // 팔: 손목을 손잡이 쥐는 자리로 뻗는다. 손바닥은 아래, 팔꿈치는 뒤와 아래로 접힌다(옆으로 벌어지지 않게).
   // 쥐는 자리는 손목에서 아래팔 방향으로 조금 나간 곳이라, 아래팔 방향을 알아낸 뒤 한 번 더 푼다.
+  // 팔이 펴져야 할 때(arms 가 작을 때)는 목표를 팔 길이 끝까지 늘려 팔꿈치가 굽은 채 당기지 않게 한다.
   const handle = new Vector3(0, t.handle.y, mz + t.handle.z);
   const dirs = { l: new Vector3(0, 0, 1), r: new Vector3(0, 0, 1) };
   const down = new Vector3(0, -1, 0);
@@ -125,9 +126,13 @@ export function applyRowing(rig, machine, state, opts = {}) {
     const mine = new Vector3();
     for (const side of ['l', 'r']) {
       const sx = side === 'l' ? 1 : -1;
-      const target = new Vector3(handle.x + sx * GRIP_X, handle.y, handle.z)
-        .addScaledVector(dirs[side], -FIST_ALONG)
-        .addScaledVector(down, -FIST_PALM);
+      const target = new Vector3(handle.x + sx * ARM.gripX, handle.y, handle.z)
+        .addScaledVector(dirs[side], -ARM.fist)
+        .addScaledVector(down, -ARM.palm);
+      const shoulder = b[`upperarm_${side}`].getWorldPosition(new Vector3());
+      const toTarget = target.clone().sub(shoulder);
+      const chord = toTarget.length();
+      target.copy(shoulder).addScaledVector(toTarget, stretchChord(chord, t.arms) / chord);
       solveTwoBone(
         b[`upperarm_${side}`],
         b[`lowerarm_${side}`],
@@ -140,8 +145,8 @@ export function applyRowing(rig, machine, state, opts = {}) {
       mine.add(
         b[`hand_${side}`]
           .getWorldPosition(new Vector3())
-          .addScaledVector(a, FIST_ALONG)
-          .addScaledVector(n, FIST_PALM),
+          .addScaledVector(a, ARM.fist)
+          .addScaledVector(n, ARM.palm),
       );
     }
     grip = mine.multiplyScalar(0.5);
@@ -152,6 +157,13 @@ export function applyRowing(rig, machine, state, opts = {}) {
 
   // 손가락은 손잡이를 감아 쥔다
   for (const f of rig.fingers) rotX(f, rig, 70 * RAD);
+  // 엄지도 손잡이를 반대쪽에서 감싼다(thumb_01 ~ 03 을 손뼈 로컬 X 로 굽힌다. 양손이 같은 부호다)
+  for (const side of ['l', 'r']) {
+    THUMB_CURL.forEach((deg, i) => {
+      const bone = b[`thumb_0${i + 1}_${side}`];
+      if (bone) rotX(bone, rig, deg * RAD);
+    });
+  }
 
   if (!machine) return;
 
