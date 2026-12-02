@@ -1,5 +1,6 @@
 // 데드리프트 상태 기계. DOM, 시계, Math.random 을 모른다.
-// 입력: { pull: boolean, fatigue: 0..1 }. 포즈는 phase 와 progress 만 읽는다.
+// 입력: { pull: boolean, fatigue?: 0..1, limits?: stamina.limits(st) 의 결과 }. 포즈는 phase 와 progress 만 읽는다.
+// limits 가 있으면 fatigue 대신 limits.speedMul 과 limits.powerCap 을 쓴다(체력 모델 연결).
 //
 // phase: ready(바닥) -> lift(들어 올리는 중) -> lockout(락아웃 유지) -> lower(내림) -> ready
 // progress: 0 은 바벨이 바닥, 1 은 완전 락아웃.
@@ -12,6 +13,13 @@ export const TUNE = {
   lockAt: 0.98, // 이 이상이면 락아웃 구간
   lockHoldSec: 0.15, // 락아웃에서 버텨야 하는 시간
   touchAt: 0.02, // 이 이하면 바닥에 닿은 것
+  // 단계마다 내는 출력(W). 바깥 틀이 stamina.spend 에 넘긴다
+  power: {
+    ready: 90, // TUNE: 바닥에서 쉬는 중
+    lift: 400, // TUNE: 당기는 중
+    lockout: 250, // TUNE: 락아웃에서 버티는 중
+    lower: 120, // TUNE: 내리는 중
+  },
 };
 
 export function createDeadlift({ loadRel = 0.5 } = {}) {
@@ -24,12 +32,18 @@ export function createDeadlift({ loadRel = 0.5 } = {}) {
     needRelease: false,
     loadRel,
     speed: 0, // 마지막 걸음의 progress 변화 속도(초당). 포즈와 소리가 읽는다
+    power: TUNE.power.ready, // 이번 걸음에 내는 출력(W). 바깥 틀이 stamina.spend 에 넘긴다
   };
 }
 
-function riseSpeed(s, fatigue) {
+function riseSpeed(s, input) {
   const loadMul = 1 / (1 + TUNE.loadSlow * s.loadRel);
-  const fatigueMul = 1 - TUNE.fatigueSlow * Math.min(1, Math.max(0, fatigue));
+  const lim = input.limits;
+  const fatigue = Math.min(1, Math.max(0, input.fatigue ?? 0));
+  // 바닥난 W 의 출력 상한이 당기는 출력보다 작으면 그만큼 느려진다
+  const fatigueMul = lim
+    ? lim.speedMul * Math.min(1, lim.powerCap / TUNE.power.lift)
+    : 1 - TUNE.fatigueSlow * fatigue;
   return (1 / TUNE.riseSec) * loadMul * fatigueMul;
 }
 
@@ -43,7 +57,7 @@ export function stepDeadlift(s, input, dt) {
 
   if (s.phase === 'ready' || s.phase === 'lift') {
     if (pull && !s.needRelease) {
-      s.progress += riseSpeed(s, input.fatigue ?? 0) * dt;
+      s.progress += riseSpeed(s, input) * dt;
       if (s.phase === 'ready' && s.progress > TUNE.touchAt) {
         s.phase = 'lift';
         events.push('lift');
@@ -84,5 +98,9 @@ export function stepDeadlift(s, input, dt) {
   }
 
   s.speed = dt > 0 ? (s.progress - before) / dt : 0;
+  const lifting = pull && !s.needRelease && (s.phase === 'ready' || s.phase === 'lift');
+  const key =
+    s.phase === 'lockout' ? 'lockout' : s.phase === 'lower' ? 'lower' : lifting ? 'lift' : 'ready';
+  s.power = Math.min(TUNE.power[key], input.limits?.powerCap ?? Infinity);
   return events;
 }

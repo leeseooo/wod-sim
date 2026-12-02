@@ -1,71 +1,71 @@
 import { Vector3 } from 'three';
-import { createClock, splitDt, tickClock } from './core/clock.js';
-import { createDeadlift, stepDeadlift } from './core/deadlift.js';
-import { createBurpee, stepBurpee } from './core/burpee.js';
-import { createRowing, stepRowing } from './core/rowing.js';
+import { splitDt } from './core/clock.js';
+import {
+  createWod,
+  currentCore,
+  resetWod,
+  selectExercise,
+  setWodMode,
+  startWod,
+  stepWod,
+  timeLeftText,
+  wodScore,
+} from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
 import { createScene, loadModel } from './render/scene.js';
+import { createHud } from './hud/hud.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
+const MAX_FRAME_SEC = 0.25; // 탭이 가려졌다 돌아와도 한 프레임에 이만큼만 간다(밀린 시간으로 이득과 손해를 보지 않게)
 
 const canvas = document.getElementById('stage');
-const timerEl = document.getElementById('timer');
-const repsEl = document.getElementById('reps');
-
 const view = createScene(canvas);
-const TIME_CAP = 720;
-const TARGET_REPS = 10;
+const hud = createHud();
 
+const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
 const game = {
-  clock: createClock(TIME_CAP),
-  ex: 'deadlift', // 지금 하는 운동: deadlift | burpee | rowing (스파이크 동안은 훅으로만 바꾼다)
-  dl: createDeadlift({ loadRel: 0.5 }),
-  burpee: createBurpee(),
-  row: createRowing({ targetM: 200 }),
-  input: { pull: false, fatigue: 0 },
+  pull: false, // 스페이스를 누르고 있는가
+  swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
+  bot: null, // 개발 훅 botAdvance 가 쓰는 봇
   model: { athlete: null, barbell: null, rowing: null, platform: null },
   rig: null,
 };
 
-// 코어 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
-function advance(sec) {
-  for (const dt of splitDt(sec)) {
-    tickClock(game.clock, dt);
-    if (game.clock.done) break;
-    if (game.ex === 'burpee') stepBurpee(game.burpee, { press: game.input.pull, fatigue: 0 }, dt);
-    else if (game.ex === 'rowing') stepRowing(game.row, { pull: game.input.pull, fatigue: 0 }, dt);
-    else stepDeadlift(game.dl, game.input, dt);
+function rawInput() {
+  return game.pull && !game.swallow;
+}
+
+// 리듬 사건을 HUD 글로
+function emit(events) {
+  for (const e of events) {
+    if (e === 'beat') hud.note(wod.rhythm.last?.kind);
+    else if (e === 'locked') hud.note('locked');
+    else if (e === 'miss') hud.note('miss');
   }
 }
 
-function fmt(t) {
-  const left = Math.max(0, TIME_CAP - t);
-  const m = Math.floor(left / 60);
-  const s = Math.floor(left % 60);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+// 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
+function advance(sec, rawOverride = null) {
+  for (const dt of splitDt(sec)) emit(stepWod(wod, rawOverride ?? rawInput(), dt));
 }
 
 function draw() {
-  timerEl.textContent = fmt(game.clock.t);
-  const t = game.clock.t;
-  if (game.ex === 'burpee') repsEl.textContent = `BURPEE ${game.burpee.reps} / ${TARGET_REPS}`;
-  else if (game.ex === 'rowing')
-    repsEl.textContent = `ROW ${Math.floor(game.row.distance)} / 200 m`;
-  else repsEl.textContent = `DEADLIFT ${game.dl.reps} / ${TARGET_REPS}`;
+  const t = wod.clock.t;
+  hud.update(wod);
   // 운동 장비는 쓰는 운동에서만 보인다
   const bar = game.model.barbell?.scene;
-  if (bar) bar.visible = game.ex === 'deadlift';
+  if (bar) bar.visible = wod.ex === 'deadlift';
   const rower = game.model.rowing?.scene;
-  if (rower) rower.visible = game.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
+  if (rower) rower.visible = wod.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
   if (game.rig) {
-    if (game.ex === 'burpee') applyBurpee(game.rig, game.burpee, { time: t });
-    else if (game.ex === 'rowing')
-      applyRowing(game.rig, game.model.rowing?.scene ?? null, game.row, { time: t });
-    else applyDeadlift(game.rig, bar ?? null, game.dl, { time: t });
+    if (wod.ex === 'burpee') applyBurpee(game.rig, wod.burpee, { time: t });
+    else if (wod.ex === 'rowing')
+      applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, { time: t });
+    else applyDeadlift(game.rig, bar ?? null, wod.dl, { time: t });
   }
   view.renderer.render(view.scene, view.camera);
 }
@@ -73,21 +73,49 @@ function draw() {
 let last = performance.now();
 function frame(now) {
   if (!game.manual) {
-    advance((now - last) / 1000);
+    advance(Math.min((now - last) / 1000, MAX_FRAME_SEC));
     draw();
   }
   last = now;
   requestAnimationFrame(frame);
 }
 
+function restart() {
+  resetWod(wod);
+  game.swallow = game.pull; // 누르고 있던 스페이스로 바로 시작하지 않는다
+  game.bot = null;
+  draw();
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
-    game.input.pull = true;
     e.preventDefault();
+    if (e.repeat) return;
+    if (wod.phase === 'ready' && !wod.free) {
+      startWod(wod);
+      game.swallow = true;
+    }
+    game.pull = true;
+  } else if (e.code === 'Tab') {
+    e.preventDefault();
+    if (e.repeat) return;
+    setWodMode(wod, wod.mode === 'A' ? 'B' : 'A');
+    if (game.manual) draw();
+  } else if (e.code === 'KeyR') {
+    if (e.repeat) return;
+    restart();
   }
 });
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') game.input.pull = false;
+  if (e.code === 'Space') {
+    game.pull = false;
+    game.swallow = false;
+  }
+});
+// 창을 벗어나면 누른 키가 안 떼어진 채 남지 않게
+window.addEventListener('blur', () => {
+  game.pull = false;
+  game.swallow = false;
 });
 
 async function boot() {
@@ -122,26 +150,79 @@ async function boot() {
 if (DEV) {
   // 훅: 에이전트와 시험이 같은 길로 조종한다.
   window.__wodSim = {
-    state: () => ({
-      t: game.clock.t,
-      phase: game.dl.phase,
-      progress: game.dl.progress,
-      reps: game.dl.reps,
-      noReps: game.dl.noReps,
-    }),
+    // 지금 운동의 코어 상태(예전 훅과 같은 모양)
+    state: () => {
+      const c = currentCore(wod);
+      return {
+        t: wod.clock.t,
+        ex: wod.ex,
+        phase: c.phase,
+        progress: c.progress ?? c.pos ?? 0,
+        reps: c.reps ?? c.strokes ?? 0,
+        noReps: c.noReps ?? 0,
+        distance: c.distance ?? 0,
+      };
+    },
+    // WOD 전체 상태(점수, 시계, 체력, 리듬)
+    wodState: () => {
+      const sc = wodScore(wod);
+      const r = wod.rhythm;
+      return {
+        phase: wod.phase,
+        mode: wod.mode,
+        ex: wod.ex,
+        t: wod.clock.t,
+        timeLeft: timeLeftText(wod),
+        points: sc.points,
+        text: sc.text,
+        round: wod.round,
+        reps: { ...wod.reps },
+        rowM: Math.floor(
+          wod.rowMeters +
+            (wod.phase === 'run' && wod.ex === 'rowing' && !wod.trans ? wod.row.distance : 0),
+        ),
+        noRep: wod.noRepCount,
+        W: wod.st.W,
+        depleted: wod.st.depleted,
+        rhythm: { state: r.state, unit: r.unit, fill: r.fill, last: r.last },
+        trans: !!wod.trans,
+        modeSwitches: wod.modeSwitches,
+      };
+    },
+    // 12분 전체가 빨리 가도록 큰 값도 받는다(잘게 나눠 돈다)
     advance: (sec) => {
       advance(sec);
       draw();
     },
     setManual: (v) => {
       game.manual = !!v;
+      wod.free = game.manual && wod.phase === 'ready';
     },
     press: (down) => {
-      game.input.pull = !!down;
+      game.pull = !!down;
+      if (!down) game.swallow = false;
+    },
+    start: () => {
+      if (wod.phase === 'ready') startWod(wod);
+      wod.free = false;
+      draw();
+    },
+    setMode: (mode) => {
+      setWodMode(wod, mode);
+      draw();
+    },
+    restart,
+    // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
+    botAdvance: async (kind, sec) => {
+      const bots = await import('./sim/bots.js');
+      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== wod.mode)
+        game.bot = bots.createBot(kind, { seed: 1, mode: wod.mode });
+      for (const dt of splitDt(sec)) emit(stepWod(wod, game.bot.think(wod), dt));
+      draw();
     },
     // 포즈 확인용: 코어를 거치지 않고 progress 를 바로 지정한다
     setProgress: (p) => {
-      game.dl.progress = p;
+      wod.dl.progress = p;
       draw();
     },
     // 접촉 점검용: 손, 발, 손잡이의 월드 좌표(m)
@@ -195,16 +276,16 @@ if (DEV) {
     },
     // 운동 전환과 상태 직접 지정(포즈 확인용). 코어 규칙은 거치지 않는다.
     setExercise: (name) => {
-      game.ex = name;
+      selectExercise(wod, name);
       draw();
     },
     patchState: (patch) => {
-      const s = game.ex === 'burpee' ? game.burpee : game.ex === 'rowing' ? game.row : game.dl;
-      Object.assign(s, patch);
+      Object.assign(currentCore(wod), patch);
       draw();
     },
     setLoad: (loadRel) => {
-      game.dl.loadRel = loadRel;
+      wod.loadRel = loadRel;
+      wod.dl.loadRel = loadRel;
     },
     // 모델이 읽혔는지(null 이면 로드 실패)
     loaded: () => Object.fromEntries(Object.entries(game.model).map(([k, v]) => [k, !!v])),

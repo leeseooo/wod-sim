@@ -4,59 +4,73 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>WOD Sim</title>
-    <style>
-      html,
-      body {
-        margin: 0;
-        height: 100%;
-        background: #0c0c0e;
-        overflow: hidden;
-        font-family: system-ui, sans-serif;
-      }
-      #stage {
-        display: block;
-        width: 100vw;
-        height: 100vh;
-      }
-      #hud {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        color: #f2f2f2;
-        font-variant-numeric: tabular-nums;
-      }
-      #hud .timer {
-        position: absolute;
-        top: 16px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 44px;
-        font-weight: 800;
-        letter-spacing: 0.04em;
-      }
-      #hud .reps {
-        position: absolute;
-        top: 16px;
-        right: 20px;
-        font-size: 22px;
-        font-weight: 700;
-      }
-      #hud .help {
-        position: absolute;
-        bottom: 16px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 14px;
-        opacity: 0.7;
-      }
-    </style>
+    <link rel="stylesheet" href="/wod-sim/src/hud/hud.css" />
   </head>
   <body>
     <canvas id="stage"></canvas>
-    <div id="hud">
-      <div class="timer" id="timer">12:00</div>
-      <div class="reps" id="reps">DEADLIFT 0 / 10</div>
-      <div class="help">Space 를 누르고 있으면 당긴다. 락아웃에서 잠깐 버틴 뒤 놓는다.</div>
+    <div id="hud" data-phase="ready">
+      <div class="chip" id="mode">후보 A</div>
+      <div class="clockbox">
+        <div class="timer" id="timer">12:00</div>
+        <div class="round" id="round">ROUND 1</div>
+      </div>
+      <div class="exbox">
+        <div class="ex-name" id="ex-name">DEADLIFT</div>
+        <div class="ex-count" id="ex-count">0 / 10</div>
+        <div class="score" id="score">0 점</div>
+      </div>
+      <div class="stamina">
+        <div class="label"><span>스태미나</span><span id="stamina-val">100%</span></div>
+        <div class="track"><div id="stamina-fill"></div></div>
+      </div>
+      <div class="rhythm" id="rhythm" hidden>
+        <div class="track">
+          <div id="rhythm-win"></div>
+          <div id="rhythm-fill"></div>
+          <div id="rhythm-lock"></div>
+        </div>
+        <div id="rhythm-note"></div>
+      </div>
+      <div class="help" id="help"></div>
+
+      <div class="overlay" id="start">
+        <div class="card">
+          <h1>WOD Sim</h1>
+          <p class="sub">12분 AMRAP: 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다</p>
+          <div class="sub" id="start-mode"></div>
+          <div class="cta">스페이스를 눌러 시작</div>
+          <div class="keys">Tab: 조작 후보 A와 B 바꾸기<br />R: 처음부터 다시</div>
+        </div>
+      </div>
+
+      <div class="overlay" id="result" hidden>
+        <div class="card">
+          <h1>끝</h1>
+          <div class="big" id="res-score">0 점</div>
+          <div class="rounds" id="res-rounds">0 + 0</div>
+          <table>
+            <tr>
+              <td>노렙(점수 제외)</td>
+              <td id="res-norep">0 회</td>
+            </tr>
+            <tr>
+              <td>데드리프트</td>
+              <td id="res-deadlift">0 회</td>
+            </tr>
+            <tr>
+              <td>버피</td>
+              <td id="res-burpee">0 회</td>
+            </tr>
+            <tr>
+              <td>로잉</td>
+              <td id="res-row">0 m</td>
+            </tr>
+          </table>
+          <div class="sub" id="res-mode"></div>
+          <div class="cta">R 로 다시 하기</div>
+          <div class="keys">Tab 으로 조작 후보를 바꾼 뒤 다시 해 본다</div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/wod-sim/src/main.js"></script>
   </body>

@@ -1,0 +1,280 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #0c0c0e;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+}
+[hidden] {
+  display: none !important;
+}
+#stage {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #f2f2f2;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+.chip {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.7);
+  font-size: 14px;
+  font-weight: 700;
+}
+.chip small {
+  font-weight: 400;
+  opacity: 0.7;
+  margin-left: 8px;
+}
+.clockbox {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.timer {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+.round {
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.exbox {
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  text-align: right;
+}
+.ex-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+.ex-count {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.score {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffd166;
+}
+.stamina {
+  position: absolute;
+  left: 20px;
+  bottom: 56px;
+  width: 220px;
+}
+.stamina .label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.track {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: rgba(20, 20, 24, 0.75);
+  overflow: hidden;
+}
+#stamina-fill {
+  height: 100%;
+  background: #4ade80;
+}
+#stamina-fill[data-tone='low'] {
+  background: #fbbf24;
+}
+#stamina-fill[data-tone='empty'] {
+  background: #f87171;
+}
+.rhythm {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: min(520px, 70vw);
+}
+.rhythm .track {
+  height: 26px;
+  border-radius: 6px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+}
+#rhythm-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.45);
+}
+#rhythm-win {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: rgba(74, 222, 128, 0.55);
+  border-left: 2px solid #4ade80;
+  border-right: 2px solid #4ade80;
+  box-sizing: border-box;
+}
+#rhythm-lock {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: rgba(248, 113, 113, 0.7);
+}
+.rhythm[data-state='locked'] .track {
+  border-color: #f87171;
+}
+.rhythm[data-state='act'] #rhythm-fill {
+  background: rgba(74, 222, 128, 0.5);
+  width: 100% !important;
+}
+.rhythm[data-state='idle'] .track {
+  opacity: 0.5;
+}
+#rhythm-note {
+  height: 28px;
+  margin-top: 4px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  opacity: 0;
+}
+#rhythm-note[data-kind='perfect'] {
+  color: #4ade80;
+}
+#rhythm-note[data-kind='early'],
+#rhythm-note[data-kind='late'] {
+  color: #fbbf24;
+}
+#rhythm-note[data-kind='locked'],
+#rhythm-note[data-kind='miss'] {
+  color: #f87171;
+}
+#rhythm-note.pop {
+  animation: pop 0.8s ease-out forwards;
+}
+@keyframes pop {
+  0% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.help {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(900px, 92vw);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.75;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 8, 10, 0.55);
+}
+.card {
+  min-width: 340px;
+  max-width: 560px;
+  padding: 28px 36px;
+  border-radius: 14px;
+  background: rgba(24, 24, 30, 0.92);
+  text-align: center;
+}
+.card h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+.card .sub {
+  margin: 0 0 14px;
+  font-size: 14px;
+  opacity: 0.8;
+}
+.card .cta {
+  margin: 16px 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+  color: #ffd166;
+}
+.card .keys {
+  font-size: 13px;
+  opacity: 0.75;
+  line-height: 1.6;
+}
+.card .big {
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffd166;
+}
+.card .rounds {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+.card table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 16px;
+}
+.card td {
+  padding: 4px 0;
+  text-align: left;
+}
+.card td + td {
+  text-align: right;
+  font-weight: 700;
+}
+@media (max-width: 820px) {
+  .timer {
+    font-size: 34px;
+  }
+  .chip {
+    font-size: 12px;
+    max-width: 30vw;
+  }
+  .ex-count {
+    font-size: 22px;
+  }
+  .stamina {
+    width: 150px;
+  }
+}
+#hud[data-phase='ready'] .rhythm,
+#hud[data-phase='done'] .rhythm {
+  display: none;
+}

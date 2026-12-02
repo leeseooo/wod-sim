@@ -1,0 +1,307 @@
+// WOD 엔진: 12분 AMRAP(데드리프트 10, 버피 10, 로잉 200m)을 한 라운드로 반복한다.
+// DOM, 시계, Math.random 을 모른다. 바깥 틀이 dt 만 넣는다.
+//
+// 쓰는 순서: w = createWod({ mode }) -> startWod(w) -> 매 걸음 stepWod(w, raw, dt)
+//   raw 는 스페이스를 누르고 있는지(boolean). 조작 후보 A 는 그대로 코어에 주고,
+//   후보 B 는 rhythm.js 가 코어 입력(press/pull)으로 바꿔 준다.
+// 체력(stamina.js)은 이 엔진이 소유한다. 매 걸음 limits() 를 코어에 넘기고, 코어가 내는 power 를 spend 에 넘긴다.
+//
+// 점수: 완료한 횟수의 합. 데드리프트 1회 1점, 버피 1회 1점, 로잉은 rowMetersPerPoint(m)마다 1점. noRep 은 점수에 안 든다.
+// 기록 표기는 "라운드 + 그 라운드에서 모은 점수"(예: "3 + 14").
+
+import { createClock, tickClock } from './clock.js';
+import { createDeadlift, stepDeadlift } from './deadlift.js';
+import { createBurpee, stepBurpee } from './burpee.js';
+import { createRowing, stepRowing } from './rowing.js';
+import {
+  addFatigue,
+  createStamina,
+  limits as staminaLimits,
+  restStep,
+  spend,
+  TUNE as STAMINA_TUNE,
+} from './stamina.js';
+import { createRhythm, stepRhythm } from './rhythm.js';
+
+export const TUNE = {
+  timeCapSec: 720, // 12분
+  order: ['deadlift', 'burpee', 'rowing'],
+  target: { deadlift: 10, burpee: 10, rowing: 200 }, // 회, 회, m
+  transitionSec: 0.8, // TUNE: 운동 사이 이동 시간(시계는 간다)
+  walkPower: 140, // TUNE: 이동 중 내는 출력(W). CP 보다 약하면 W 가 조금 찬다
+  powerMul: 1, // TUNE: 코어가 내는 출력에 곱해 W 에서 빼는 배율(크면 더 빨리 지친다)
+  restPower: 100, // TUNE: 코어가 내는 출력이 이 이하면 쉬는 걸음으로 본다(부위 피로도 풀린다)
+  loadRel: 0.5, // TUNE: 데드리프트 상대 중량(코어 loadRel)
+  rowMetersPerPoint: 10, // TUNE: 로잉 몇 m 에 1점인가
+  // 반복(스트로크) 한 번의 피로에 쓰는 rel(선택 중량 대 능력). stamina.addFatigue 로 넘긴다
+  rel: { deadlift: 0.6, burpee: 0.35, rowing: 0.35 }, // TUNE
+};
+
+// 한 라운드의 점수(데드리프트 + 버피 + 로잉)
+export const ROUND_POINTS =
+  TUNE.target.deadlift + TUNE.target.burpee + TUNE.target.rowing / TUNE.rowMetersPerPoint;
+
+const LOG_CAP = 20000;
+const STAMINA_KEY = { deadlift: 'deadlift', burpee: 'burpee', rowing: 'row' };
+
+export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
+  const w = {
+    mode, // 'A' 누르고 있기 | 'B' 리듬 막대
+    phase: 'ready', // ready(시작 대기) | run | done
+    free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
+    loadRel,
+    clock: createClock(TUNE.timeCapSec),
+    st: createStamina(),
+    lim: null,
+    rhythm: createRhythm(),
+    ex: 'deadlift',
+    dl: null,
+    burpee: null,
+    row: null,
+    trans: null, // { left, next } 운동 사이 이동 중
+    rowPts: 0, // 지금 로잉에서 이미 센 점수
+    round: 0, // 끝낸 라운드 수
+    roundPoints: 0, // 지금 라운드에서 모은 점수
+    points: 0, // 전체 점수
+    reps: { deadlift: 0, burpee: 0 },
+    rowMeters: 0, // 로잉으로 간 거리(m)
+    noReps: { deadlift: 0, burpee: 0 },
+    noRepCount: 0,
+    strokes: 0,
+    modeSwitches: 0,
+    minW: 1, // 지나온 W 비율의 최소(밸런스 확인용)
+    depletedSec: 0, // W 가 바닥나 있던 시간
+    log: [],
+    started: false,
+  };
+  // 개발 훅(setExercise, patchState)이 어느 운동이든 바로 만지도록 코어를 셋 다 만들어 둔다
+  for (const ex of TUNE.order) freshCore(w, ex);
+  enterExercise(w, 'deadlift');
+  return w;
+}
+
+function logEvent(w, type, extra = {}) {
+  if (w.log.length < LOG_CAP) w.log.push({ t: w.clock.t, type, ...extra });
+}
+
+function freshCore(w, ex) {
+  if (ex === 'deadlift') w.dl = createDeadlift({ loadRel: w.loadRel });
+  else if (ex === 'burpee') w.burpee = createBurpee();
+  else {
+    w.row = createRowing({ targetM: TUNE.target.rowing });
+    w.rowPts = 0;
+  }
+}
+
+function enterExercise(w, ex) {
+  w.ex = ex;
+  freshCore(w, ex);
+  w.rhythm = createRhythm();
+  w.rhythm.prevRaw = true; // 누르고 있던 키는 새 박이 아니다
+}
+
+// 개발용: 규칙(이동, 점수)을 거치지 않고 지금 운동을 바꾼다(포즈 확인용)
+export function selectExercise(w, ex) {
+  if (!TUNE.order.includes(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
+  w.ex = ex;
+  w.rhythm = createRhythm();
+  w.rhythm.prevRaw = true;
+}
+
+export function currentCore(w) {
+  return w.ex === 'burpee' ? w.burpee : w.ex === 'rowing' ? w.row : w.dl;
+}
+
+export function startWod(w) {
+  w.phase = 'run';
+  w.started = true;
+  logEvent(w, 'start', { mode: w.mode });
+}
+
+// 처음 상태로(R 키). 조작 후보는 그대로 둔다.
+export function resetWod(w) {
+  const fresh = createWod({ mode: w.mode, loadRel: w.loadRel });
+  fresh.free = w.free;
+  Object.assign(w, fresh);
+}
+
+export function setWodMode(w, mode) {
+  if (mode !== 'A' && mode !== 'B') throw new Error(`알 수 없는 조작: ${mode}`);
+  if (w.mode === mode) return;
+  w.mode = mode;
+  w.rhythm = createRhythm();
+  w.rhythm.prevRaw = true;
+  if (w.phase === 'run') w.modeSwitches += 1;
+  logEvent(w, 'mode', { mode });
+}
+
+function stepCore(w, signal, lim, dt) {
+  if (w.ex === 'deadlift')
+    return stepDeadlift(w.dl, { pull: signal, fatigue: lim.level, limits: lim }, dt);
+  if (w.ex === 'burpee') return stepBurpee(w.burpee, { press: signal, limits: lim }, dt);
+  return stepRowing(w.row, { pull: signal, limits: lim }, dt);
+}
+
+function spendStamina(w, power, dt) {
+  if (power <= TUNE.restPower) restStep(w.st, dt);
+  else spend(w.st, power * TUNE.powerMul, dt);
+}
+
+function addScore(w, n) {
+  w.points += n;
+  w.roundPoints += n;
+}
+
+// 코어가 낸 사건을 점수, 피로, 로그에 옮긴다. 이 운동이 끝났으면 true.
+function handleEvents(w, events) {
+  let finished = false;
+  const ex = w.ex;
+  const key = STAMINA_KEY[ex];
+  const rel = TUNE.rel[ex];
+  for (const e of events) {
+    if (e === 'rep') {
+      w.reps[ex] += 1;
+      addScore(w, 1);
+      addFatigue(w.st, key, rel);
+      logEvent(w, 'rep', { ex });
+      // 이번 운동에서 센 횟수는 코어의 reps 다(운동마다 새 코어로 시작한다)
+      if (currentCore(w).reps >= TUNE.target[ex]) finished = true;
+    } else if (e === 'noRep') {
+      w.noReps[ex] += 1;
+      w.noRepCount += 1;
+      addFatigue(w.st, key, rel); // 실패한 시도도 힘은 쓴다
+      logEvent(w, 'noRep', { ex });
+    } else if (e === 'stroke') {
+      w.strokes += 1;
+      addFatigue(w.st, key, rel);
+      logEvent(w, 'stroke', { ex });
+    } else if (e === 'done') {
+      finished = true;
+    }
+  }
+  if (ex === 'rowing') {
+    const pts = Math.floor(w.row.distance / TUNE.rowMetersPerPoint + 1e-9);
+    while (w.rowPts < pts) {
+      w.rowPts += 1;
+      addScore(w, 1);
+      logEvent(w, 'rep', { ex });
+    }
+  }
+  return finished;
+}
+
+function finishExercise(w) {
+  const idx = TUNE.order.indexOf(w.ex);
+  const next = TUNE.order[(idx + 1) % TUNE.order.length];
+  if (w.ex === 'rowing') {
+    w.rowMeters += w.row.distance;
+    w.round += 1;
+    w.roundPoints = 0;
+  }
+  w.trans = { left: TUNE.transitionSec, next };
+  logEvent(w, 'switch', { from: w.ex, to: next });
+}
+
+function endWod(w) {
+  w.phase = 'done';
+  if (w.ex === 'rowing' && !w.trans) w.rowMeters += w.row.distance;
+  logEvent(w, 'end', { points: w.points });
+}
+
+function trackStamina(w, dt) {
+  const ratio = w.st.W / STAMINA_TUNE.wMax;
+  if (ratio < w.minW) w.minW = ratio;
+  if (w.st.depleted) w.depletedSec += dt;
+}
+
+// 개발용 자유 모드: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
+function stepFree(w, raw, dt) {
+  tickClock(w.clock, dt);
+  if (w.clock.done) return [];
+  const lim = { ...staminaLimits(createStamina()), level: 0 };
+  return stepCore(w, !!raw, lim, dt);
+}
+
+// 한 걸음. raw: 스페이스를 누르고 있는가. 돌려주는 값은 이번 걸음의 사건 목록(코어 사건, 리듬 사건 포함).
+export function stepWod(w, raw, dt) {
+  if (w.phase === 'done') return [];
+  if (w.phase === 'ready') return w.free ? stepFree(w, raw, dt) : [];
+
+  tickClock(w.clock, dt);
+  if (w.clock.done) {
+    endWod(w);
+    return ['end'];
+  }
+
+  const lim = staminaLimits(w.st);
+  w.lim = lim;
+  trackStamina(w, dt);
+
+  // 이동 중: 입력은 막고, 끝난 운동의 코어는 입력 없이 마저 돈다(착지, 내림)
+  if (w.trans) {
+    stepCore(w, false, lim, dt);
+    spendStamina(w, TUNE.walkPower, dt);
+    w.trans.left -= dt;
+    if (w.trans.left <= 0) {
+      const next = w.trans.next;
+      w.trans = null;
+      enterExercise(w, next);
+      return ['switch'];
+    }
+    return [];
+  }
+
+  const core = currentCore(w);
+  let signal = !!raw;
+  let coreLim = lim;
+  const out = [];
+  if (w.mode === 'B') {
+    const r = stepRhythm(w.rhythm, w.ex, core, !!raw, lim, dt);
+    signal = r.signal;
+    coreLim = r.limits;
+    out.push(...r.events);
+  }
+  const events = stepCore(w, signal, coreLim, dt);
+  spendStamina(w, core.power, dt);
+  const finished = handleEvents(w, events);
+  out.push(...events);
+  if (finished) finishExercise(w);
+  return out;
+}
+
+// 점수 요약: { points, rounds, extra, text }
+export function wodScore(w) {
+  return {
+    points: w.points,
+    rounds: w.round,
+    extra: w.roundPoints,
+    text: `${w.round} + ${w.roundPoints}`,
+  };
+}
+
+// HUD 용 "시간 mm:ss" (남은 시간)
+export function timeLeftText(w) {
+  const left = Math.max(0, w.clock.timeCapSec - w.clock.t);
+  const m = Math.floor(left / 60);
+  const s = Math.floor(left % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+// 지금 운동의 진행 표시: { label, done, target, unit }
+export function progressOf(w) {
+  if (w.ex === 'rowing') {
+    return {
+      label: 'ROW',
+      done: Math.floor(w.row.distance),
+      target: TUNE.target.rowing,
+      unit: 'm',
+    };
+  }
+  const c = currentCore(w);
+  return {
+    label: w.ex === 'burpee' ? 'BURPEE' : 'DEADLIFT',
+    done: c.reps,
+    target: TUNE.target[w.ex],
+    unit: '',
+  };
+}
