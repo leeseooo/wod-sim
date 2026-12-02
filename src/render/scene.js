@@ -13,6 +13,26 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+// 카메라 맞춤: 보는 방향은 고정하고, 서 있는 선수(머리 위 여유 포함)와 바벨 폭이
+// 화면 비율에 상관없이 다 들어오는 거리로 물린다. 세로 폰은 멀어지고 가로로 넓은 화면은 그대로다.
+export const FRAME = {
+  target: [0, 0.95, 0.05], // 보는 점(m). 서 있는 키의 가운데쯤
+  dir: [1.9, 0.45, 2.45], // 보는 점에서 카메라로 가는 방향
+  height: 2.5, // 화면에 꼭 들어와야 하는 높이(m): 키 1.9 + 점프와 HUD 여유
+  width: 2.6, // 화면에 꼭 들어와야 하는 폭(m): 바벨 끝과 끝
+};
+export function frameCamera(camera) {
+  const half = Math.tan((camera.fov * Math.PI) / 360);
+  const dist = Math.max(FRAME.height / 2 / half, FRAME.width / 2 / (half * camera.aspect));
+  const len = Math.hypot(...FRAME.dir);
+  camera.position.set(
+    FRAME.target[0] + (FRAME.dir[0] / len) * dist,
+    FRAME.target[1] + (FRAME.dir[1] / len) * dist,
+    FRAME.target[2] + (FRAME.dir[2] / len) * dist,
+  );
+  camera.lookAt(...FRAME.target);
+}
+
 // 장면 뼈대: 어두운 바닥, 키 라이트와 림 라이트, 카메라.
 export function createScene(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -24,8 +44,7 @@ export function createScene(canvas) {
   scene.fog = new Fog(0x0c0c0e, 8, 22);
 
   const camera = new PerspectiveCamera(38, 1, 0.1, 60);
-  camera.position.set(1.9, 1.1, 2.5);
-  camera.lookAt(0, 0.65, 0.05);
+  frameCamera(camera);
 
   scene.add(new HemisphereLight(0xcfd8ff, 0x1a1410, 0.55));
   scene.add(new AmbientLight(0xffffff, 0.12));
@@ -58,6 +77,7 @@ export function createScene(canvas) {
     const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    frameCamera(camera);
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
