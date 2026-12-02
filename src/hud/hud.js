@@ -31,9 +31,10 @@ export function createHud() {
     resBurpee: $('res-burpee'),
     resRow: $('res-row'),
     resMode: $('res-mode'),
+    exButtons: [...document.querySelectorAll('#side button[data-ex]')],
   };
 
-  let lastPhase = null;
+  let lastKey = null;
 
   function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
@@ -52,21 +53,25 @@ export function createHud() {
     },
     update(w) {
       const m = hudModel(w);
-      if (m.phase !== lastPhase) {
-        lastPhase = m.phase;
-        el.start.hidden = m.phase !== 'ready';
+      const key = `${m.phase}:${m.practice}`;
+      if (key !== lastKey) {
+        lastKey = key;
+        // 연습 중에는 시작 안내를 치우고 화면을 다 보여 준다
+        el.start.hidden = m.phase !== 'ready' || m.practice;
         el.result.hidden = m.phase !== 'done';
         el.hud.dataset.phase = m.phase;
+        el.hud.dataset.practice = String(m.practice);
       }
+      for (const b of el.exButtons) b.classList.toggle('on', m.practice && b.dataset.ex === m.ex);
       setText(el.mode, m.modeLabel);
       setText(el.startMode, m.modeLabel);
       setText(el.resMode, m.modeLabel);
       setText(el.help, m.help);
-      setText(el.timer, m.time);
-      setText(el.round, `ROUND ${m.round}`);
+      setText(el.timer, m.practice ? '연습' : m.time);
+      setText(el.round, m.practice ? '점수 없음' : `ROUND ${m.round}`);
       setText(el.exName, m.transition ? 'NEXT...' : m.exLabel);
       setText(el.exCount, m.count);
-      setText(el.score, `${m.points} 점`);
+      setText(el.score, m.practice ? '' : `${m.points} 점`);
       el.staminaFill.style.width = `${(m.stamina * 100).toFixed(1)}%`;
       el.staminaFill.dataset.tone = m.tone;
       setText(el.staminaVal, m.depleted ? '바닥' : `${Math.round(m.stamina * 100)}%`);

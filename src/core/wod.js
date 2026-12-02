@@ -49,6 +49,7 @@ export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
     mode, // 'A' 누르고 있기 | 'B' 리듬 막대
     phase: 'ready', // ready(시작 대기) | run | done
     free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
+    practice: false, // 연습: 옆 패널에서 운동 하나를 골라 점수 없이 해 본다(조작 A, B 모두 쓴다)
     loadRel,
     clock: createClock(TUNE.timeCapSec),
     st: createStamina(),
@@ -106,6 +107,18 @@ export function selectExercise(w, ex) {
   w.ex = ex;
   w.rhythm = createRhythm();
   w.rhythm.prevRaw = true;
+}
+
+// 연습: 운동 하나를 점수와 체력 없이 해 본다. WOD 도중에는 못 바꾼다(false 를 돌려준다).
+// 끝난 판(done)에서는 처음 상태로 돌린 뒤 시작한다.
+export function startPractice(w, ex) {
+  if (!TUNE.order.includes(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
+  if (w.phase === 'run') return false;
+  if (w.phase === 'done') resetWod(w);
+  w.practice = true;
+  w.clock = createClock(TUNE.timeCapSec);
+  enterExercise(w, ex);
+  return true;
 }
 
 export function currentCore(w) {
@@ -214,18 +227,31 @@ function trackStamina(w, dt) {
   if (w.st.depleted) w.depletedSec += dt;
 }
 
-// 개발용 자유 모드: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
+// 자유 모드와 연습: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
+// 연습에서는 조작 후보 B 의 리듬 막대도 돈다.
 function stepFree(w, raw, dt) {
   tickClock(w.clock, dt);
   if (w.clock.done) return [];
   const lim = { ...staminaLimits(createStamina()), level: 0 };
-  return stepCore(w, !!raw, lim, dt);
+  let events;
+  const out = [];
+  if (w.practice && w.mode === 'B') {
+    const r = stepRhythm(w.rhythm, w.ex, currentCore(w), !!raw, lim, dt);
+    out.push(...r.events);
+    events = stepCore(w, r.signal, r.limits, dt);
+  } else {
+    events = stepCore(w, !!raw, lim, dt);
+  }
+  out.push(...events);
+  // 연습 중 로잉 200m 를 채우면 처음부터 다시 저어 볼 수 있게 한다
+  if (w.practice && w.ex === 'rowing' && w.row.done) enterExercise(w, 'rowing');
+  return out;
 }
 
 // 한 걸음. raw: 스페이스를 누르고 있는가. 돌려주는 값은 이번 걸음의 사건 목록(코어 사건, 리듬 사건 포함).
 export function stepWod(w, raw, dt) {
   if (w.phase === 'done') return [];
-  if (w.phase === 'ready') return w.free ? stepFree(w, raw, dt) : [];
+  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt) : [];
 
   tickClock(w.clock, dt);
   if (w.clock.done) {

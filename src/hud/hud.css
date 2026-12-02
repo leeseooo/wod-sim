@@ -278,3 +278,78 @@ body {
 #hud[data-phase='done'] .rhythm {
   display: none;
 }
+
+/* 연습 패널: 오른쪽 가운데에 세운다. 시작 안내와 결과 카드 위에서도 눌린다. */
+.side {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 150px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(20, 20, 24, 0.78);
+  pointer-events: auto;
+}
+.side-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+.side button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.side button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.side button.on {
+  border-color: #ffd166;
+  background: rgba(255, 209, 102, 0.18);
+  color: #ffd166;
+}
+.side kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+.side .wod {
+  margin-top: 4px;
+  justify-content: center;
+  font-size: 13px;
+}
+.side-note {
+  display: none;
+  font-size: 11px;
+  line-height: 1.4;
+  opacity: 0.7;
+}
+/* WOD 도중에는 운동을 못 바꾼다 */
+#hud[data-phase='run'] .side button {
+  opacity: 0.35;
+  pointer-events: none;
+}
+#hud[data-phase='run'] .side-note {
+  display: block;
+}

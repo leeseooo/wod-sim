@@ -7,6 +7,7 @@ import {
   resetWod,
   ROUND_POINTS,
   setWodMode,
+  startPractice,
   startWod,
   stepWod,
   timeLeftText,
@@ -197,6 +198,63 @@ describe('wod: 조작 후보와 자유 모드', () => {
     expect(currentCore(w).progress).toBeGreaterThan(0);
     expect(w.points).toBe(0);
     expect(w.st.W).toBe(STAMINA.wMax);
+  });
+
+  it('연습은 운동을 바로 고르고 점수와 체력 없이 돈다', () => {
+    const w = createWod();
+    expect(startPractice(w, 'burpee')).toBe(true);
+    expect(w.practice).toBe(true);
+    expect(w.ex).toBe('burpee');
+    expect(w.phase).toBe('ready');
+    for (let i = 0; i < 90; i += 1) stepWod(w, true, DT);
+    expect(currentCore(w).phase).not.toBe('stand');
+    expect(w.points).toBe(0);
+    expect(w.st.W).toBe(STAMINA.wMax);
+    expect(() => startPractice(w, 'swim')).toThrow();
+  });
+
+  it('연습으로 운동을 오가면 그 운동을 처음부터 시작한다', () => {
+    const w = createWod();
+    startPractice(w, 'deadlift');
+    for (let i = 0; i < 120; i += 1) stepWod(w, true, DT);
+    expect(w.dl.progress).toBeGreaterThan(0);
+    startPractice(w, 'rowing');
+    startPractice(w, 'deadlift');
+    expect(w.dl.progress).toBe(0);
+    expect(w.clock.t).toBe(0);
+  });
+
+  it('WOD 도중에는 연습으로 못 바꾸고, 끝난 판에서는 처음 상태로 돌린 뒤 연습한다', () => {
+    const w = createWod({ mode: 'B' });
+    startWod(w);
+    expect(startPractice(w, 'burpee')).toBe(false);
+    expect(w.ex).toBe('deadlift');
+    expect(w.practice).toBe(false);
+    w.phase = 'done';
+    w.points = 12;
+    expect(startPractice(w, 'rowing')).toBe(true);
+    expect(w.phase).toBe('ready');
+    expect(w.points).toBe(0);
+    expect(w.mode).toBe('B');
+    expect(w.ex).toBe('rowing');
+  });
+
+  it('연습 중 R(resetWod)은 연습을 끝내고 시작 대기로 돌아간다', () => {
+    const w = createWod();
+    startPractice(w, 'burpee');
+    resetWod(w);
+    expect(w.practice).toBe(false);
+    expect(w.phase).toBe('ready');
+    expect(stepWod(w, true, DT)).toEqual([]);
+    expect(w.clock.t).toBe(0);
+  });
+
+  it('연습에서도 후보 B 리듬 막대가 돈다', () => {
+    const w = createWod({ mode: 'B' });
+    startPractice(w, 'deadlift');
+    for (let i = 0; i < 60; i += 1) stepWod(w, false, DT);
+    expect(w.rhythm.state).toBe('bar');
+    expect(w.rhythm.fill).toBeGreaterThan(0);
   });
 
   it('같은 시드와 같은 봇이면 결과가 같다(결정적)', () => {

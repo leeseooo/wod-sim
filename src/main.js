@@ -6,6 +6,7 @@ import {
   resetWod,
   selectExercise,
   setWodMode,
+  startPractice,
   startWod,
   stepWod,
   timeLeftText,
@@ -87,11 +88,30 @@ function restart() {
   draw();
 }
 
+// 연습: 옆 패널(또는 1, 2, 3 키)로 운동 하나를 점수 없이 해 본다. WOD 도중에는 안 된다.
+const PRACTICE_KEY = { Digit1: 'deadlift', Digit2: 'burpee', Digit3: 'rowing' };
+function practice(ex) {
+  if (!startPractice(wod, ex)) return;
+  game.swallow = game.pull; // 누르고 있던 스페이스는 새 운동의 첫 입력이 아니다
+  draw();
+}
+document.getElementById('side').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  b.blur(); // 포커스가 남으면 스페이스가 버튼을 눌러 버린다
+  if (b.dataset.ex) practice(b.dataset.ex);
+  else restart();
+});
+
 window.addEventListener('keydown', (e) => {
+  if (PRACTICE_KEY[e.code]) {
+    if (!e.repeat) practice(PRACTICE_KEY[e.code]);
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     if (e.repeat) return;
-    if (wod.phase === 'ready' && !wod.free) {
+    if (wod.phase === 'ready' && !wod.free && !wod.practice) {
       startWod(wod);
       game.swallow = true;
     }
@@ -212,6 +232,7 @@ if (DEV) {
       draw();
     },
     restart,
+    practice,
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
     botAdvance: async (kind, sec) => {
       const bots = await import('./sim/bots.js');

@@ -52,6 +52,8 @@ export function hudModel(w) {
   }
   return {
     phase: w.phase,
+    practice: !!w.practice,
+    ex: w.ex,
     mode: w.mode,
     modeLabel: MODE_LABEL[w.mode],
     help: MODE_HELP[w.mode],
