@@ -88,7 +88,7 @@ export function createScene(canvas) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { renderer, scene, camera, resize, env };
+  return { renderer, scene, camera, resize, env, floor };
 }
 
 const loader = new GLTFLoader();

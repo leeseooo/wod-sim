@@ -15,6 +15,7 @@ import {
 import { createRig, applyDeadlift } from './render/pose.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
+import { attachBox } from './render/box.js';
 import { createScene, loadModel } from './render/scene.js';
 import { createHud } from './hud/hud.js';
 
@@ -33,7 +34,8 @@ const game = {
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
-  model: { athlete: null, barbell: null, rowing: null, platform: null },
+  model: { athlete: null, barbell: null, rowing: null, platform: null, box: null },
+  boxFx: null, // attachBox 가 돌려준 타이머 갱신기
   rig: null,
 };
 
@@ -74,6 +76,7 @@ function draw() {
       applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, { time: t });
     else applyDeadlift(game.rig, bar ?? null, wod.dl, { time: t });
   }
+  game.boxFx?.setTimer(timeLeftText(wod));
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -146,16 +149,18 @@ window.addEventListener('blur', () => {
 
 async function boot() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
-  const [athlete, barbell, rowing, platform] = await Promise.all([
+  const [athlete, barbell, rowing, platform, box] = await Promise.all([
     loadModel(url('athlete')),
     loadModel(url('barbell')),
     loadModel(url('rowing')),
     loadModel(url('platform')),
+    loadModel(url('box')),
   ]);
   game.model.athlete = athlete;
   game.model.barbell = barbell;
   game.model.rowing = rowing;
   game.model.platform = platform;
+  game.model.box = box;
   if (athlete) {
     view.scene.add(athlete.scene);
     game.rig = createRig(athlete.scene);
@@ -169,6 +174,11 @@ async function boot() {
   if (platform) {
     platform.scene.position.set(0, 0, 0); // 선수가 서는 자리(원점). 데드리프트에서만 보인다
     view.env.add(platform.scene);
+  }
+  if (box) {
+    // 박스 바닥이 있으니 임시 바닥은 숨겨 겹침(z-fighting)을 막는다
+    view.floor.visible = false;
+    game.boxFx = attachBox(box, view.env);
   }
   draw();
 }
