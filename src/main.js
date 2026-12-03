@@ -25,7 +25,13 @@ import {
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
-import { applyLook, createPlayer, loadPlayerBase } from './render/player/index.js';
+import {
+  applyLook,
+  createPlayer,
+  disposePlayer,
+  loadPlayerBase,
+  playerNeedsRebuild,
+} from './render/player/index.js';
 import { lookFrom } from './core/player-look.js';
 import { createWardrobe } from './hud/wardrobe.js';
 import { createHelp } from './hud/help.js';
@@ -341,11 +347,42 @@ function setWallet(next) {
   applyPlayerLook(); // 입은 옷이 바뀌면 게임 안 선수에 바로 입힌다
 }
 
-// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다. 뼈대는 늘 같아 리그를 다시 만들 일이 없다.
+// 선수를 세운다: 장면에 올리고, 리그를 뜨고, 월드 화면에 알린다. 이미 선수가 있으면(성별이 바뀌어 모델이 다를 때)
+// 새 선수를 먼저 다 만든 뒤에 자리를 넘겨받고 옛 선수를 버린다. 새 선수를 못 만들면 옛 선수를 그대로 둔다.
+function mountPlayer(look, old = null) {
+  let player = null;
+  try {
+    player = createPlayer(look);
+    const rig = createRig(player.scene);
+    if (old) {
+      player.scene.position.copy(old.scene.position);
+      player.scene.rotation.copy(old.scene.rotation);
+      player.scene.visible = old.scene.visible;
+      disposePlayer(old);
+    }
+    view.scene.add(player.scene);
+    game.model.player = player;
+    game.rig = rig;
+    worldView.setAthlete(player.scene, rig);
+    return player;
+  } catch (err) {
+    console.warn('[wod-sim] 선수 모델을 새로 세우지 못함', err);
+    if (player && player !== game.model.player) disposePlayer(player);
+    return old;
+  }
+}
+
+// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다.
+// 같은 모델 안의 바뀜(색, 머리, 옷)은 뼈대를 건드리지 않는다. 성별이 바뀌면 모델이 달라 선수와 리그를 새로 만든다.
 function applyPlayerLook() {
   const player = game.model.player;
   if (!player) return;
-  applyLook(player, lookFrom(game.profile, game.wallet));
+  const look = lookFrom(game.profile, game.wallet);
+  if (playerNeedsRebuild(player, look)) {
+    const next = mountPlayer(look, player);
+    if (next !== player) return;
+  }
+  applyLook(game.model.player, look);
 }
 
 // 옷장(집의 옷장 앞에서 E). 입기와 사기는 지갑을 바꾸고 저장한다.
@@ -979,9 +1016,10 @@ async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
   const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
-  const [base, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] = await Promise.all(
-    [
+  const [base, baseF, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] =
+    await Promise.all([
       loadPlayerBase(url('athlete'), url('hair')),
+      loadPlayerBase(url('athlete-female'), url('hair-female'), 'female'),
       loadModel(url('barbell')),
       loadModel(url('rowing')),
       loadModel(url('platform')),
@@ -990,20 +1028,14 @@ async function load() {
       loadModel(url('home')),
       loadTexture(texUrl('home-floor')),
       loadTexture(texUrl('home-wall')),
-    ],
-  );
+    ]);
   worldView.setHome(home, { floor: homeFloor, wall: homeWall });
-  const player = base ? createPlayer(lookFrom(game.profile, game.wallet)) : null;
-  game.model.player = player;
   game.model.barbell = barbell;
   game.model.rowing = rowing;
   game.model.platform = platform;
   game.model.box = box;
-  if (player) {
-    view.scene.add(player.scene);
-    game.rig = createRig(player.scene);
-    worldView.setAthlete(player.scene, game.rig);
-  }
+  // 여자 모델을 못 읽어도 남자 몸으로 돈다(createPlayer 가 읽힌 틀로 고른다). 둘 다 못 읽으면 선수 없이 돈다.
+  if (base || baseF) mountPlayer(lookFrom(game.profile, game.wallet));
   if (barbell) {
     view.scene.add(barbell.scene);
     // GLB 에 구워진 원판 대신 패널에서 정한 원판을 실제 모양으로 끼운다

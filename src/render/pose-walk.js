@@ -225,7 +225,7 @@ export function applyWalk(rig, state, opts = {}) {
 
   // ---- 발 ----
   const toeYaw = lerp(TOE_OUT_IDLE, TOE_OUT_WALK, wf);
-  const footX = lerp(STANCE_X, WALK_X, wf);
+  const footX = lerp(rig.stanceX ?? STANCE_X, WALK_X, wf);
   const clear = CLEAR * Math.min(1.4, 0.6 + 0.4 * gainOf(speed)); // 빠르면 더 든다
   const half = STANCE / 2;
   const feet = {};

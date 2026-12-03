@@ -3,7 +3,7 @@
 // 게임 장면(main.js 의 렌더러)과 따로라서 만들기 화면이 닫히면 통째로 버린다(dispose).
 //
 // const preview = createPreview(canvas, look)      // WebGL 이 안 되면 null
-// preview.setLook(look)                            // 색, 머리 모양, 성별을 바로 바꾼다
+// preview.setLook(look)                            // 색, 머리 모양, 성별을 바로 바꾼다(성별이 바뀌면 모델과 리그를 새로 만든다)
 // preview.start() / preview.stop()                 // 돌리기를 켜고 끈다
 // preview.resize()                                 // 캔버스 크기가 바뀐 뒤
 // preview.dispose()
@@ -24,6 +24,7 @@ import {
   disposePlayer,
   ensurePlayerBase,
   playerBaseReady,
+  playerNeedsRebuild,
 } from '../render/player/index.js';
 import { applyWalk } from '../render/pose-walk.js';
 import { createRig } from '../render/pose.js';
@@ -70,13 +71,32 @@ export function createPreview(canvas, look) {
   let rig = null;
   let wanted = look;
   let gone = false;
+  // 선수를 세운다. 이미 있으면(성별이 바뀌어 모델이 다를 때) 새 선수를 먼저 다 만든 뒤에 옛 선수를 버린다.
+  // 새 선수를 못 만들면 옛 선수를 그대로 둔다. 돌려주는 값은 새로 세웠는지 여부.
   function mount() {
-    player = createPlayer(wanted);
-    scene.add(player.scene);
-    rig = createRig(player.scene);
-    api.player = player;
-    render();
+    let next = null;
+    try {
+      next = createPlayer(wanted);
+      const nextRig = createRig(next.scene);
+      if (player) disposePlayer(player);
+      player = next;
+      rig = nextRig;
+      scene.add(player.scene);
+      api.player = player;
+      render();
+      return true;
+    } catch (err) {
+      console.warn('[wod-sim] 미리보기 선수를 새로 세우지 못함', err);
+      if (next && next !== player) disposePlayer(next);
+      return false;
+    }
   }
+  const wantedSex = () => (wanted?.sex === 'female' ? 'female' : 'male');
+  // 그 성별 틀을 읽는다. 여자 틀을 못 읽으면 남자 틀로 돈다.
+  const prepare = (sex) =>
+    ensurePlayerBase(sex).then(
+      (base) => base || (sex === 'female' ? ensurePlayerBase('male') : null),
+    );
   let yaw = START_YAW;
   let time = 0;
   let last = 0;
@@ -150,6 +170,14 @@ export function createPreview(canvas, look) {
     setLook(next) {
       wanted = next;
       if (!player) return { rigChanged: false, regenerated: false };
+      if (playerNeedsRebuild(player, next)) {
+        if (mount()) return { rigChanged: true, regenerated: true };
+      } else if (wantedSex() === 'female' && !playerBaseReady('female')) {
+        // 여자 틀을 아직 읽는 중이면 일단 지금 모델로 입히고, 읽히면 모델을 바꾼다
+        prepare('female').then(() => {
+          if (!gone && player && playerNeedsRebuild(player, wanted)) mount();
+        });
+      }
       const r = applyLook(player, next);
       render();
       return r;
@@ -187,9 +215,9 @@ export function createPreview(canvas, look) {
       renderer.forceContextLoss?.();
     },
   };
-  if (playerBaseReady()) mount();
+  if (playerBaseReady(wantedSex())) mount();
   else
-    ensurePlayerBase().then((base) => {
+    prepare(wantedSex()).then((base) => {
       if (base && !gone) mount();
     });
   render();

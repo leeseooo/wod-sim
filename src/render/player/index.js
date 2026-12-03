@@ -1,53 +1,76 @@
-// 선수(플레이어) 모델. athlete.glb(Quaternius Superhero Male, CC0) 위에 피부색, 머리카락, 옷 껍질을 얹는다.
+// 선수(플레이어) 모델. athlete.glb(남자)와 athlete-female.glb(여자)(Quaternius Superhero, CC0) 위에
+// 피부색, 머리카락, 옷 껍질을 얹는다.
 //
-// await loadPlayerBase(url, hairUrl)   // 한 번만 읽는다. 읽은 GLB 를 틀로 두고 선수마다 복제한다
-// const player = createPlayer(look)    // 동기. look 은 look.js 참고. 틀을 읽기 전에 부르면 던진다
-// scene.add(player.scene)              // GLTF 의 scene 과 같은 자리다. createRig(player.scene) 이 그대로 돈다
-// applyLook(player, newLook)           // 색은 덧칠하고, 옷 모양이나 머리 모양이 바뀌면 그 메시만 바꾼다
+// await loadPlayerBase(url, hairUrl, sex)  // 성별마다 한 번만 읽는다(sex 생략은 'male'). 읽은 GLB 를 틀로 두고 선수마다 복제한다
+// const player = createPlayer(look)        // 동기. look 은 look.js 참고. 틀을 읽기 전에 부르면 던진다
+// scene.add(player.scene)                  // GLTF 의 scene 과 같은 자리다. createRig(player.scene) 이 그대로 돈다
+// applyLook(player, newLook)               // 색은 덧칠하고, 옷 모양이나 머리 모양이 바뀌면 그 메시만 바꾼다
+// playerNeedsRebuild(player, newLook)      // 성별이 바뀌어 다른 모델이 필요하면 true. 부르는 쪽이 선수를 새로 만들고 리그를 다시 뜬다
 //
 // 몸은 GLB 의 Body 를 그대로 쓰고(재질만 복제해 피부색 셰이더를 단다, skin.js),
 // 옷은 몸 삼각형을 떠서 부풀린 껍질이라 같은 뼈대에 묶인다(garments.js).
-// 머리카락은 같은 Quaternius 팩의 머리카락 GLB(hair.glb, scripts/blender/prep_hair.py 로 구움)를 Head 뼈의 자식 메시로 붙인다.
-// 여자도 같은 몸에 머리카락과 얼굴 그림자 보정만 다르다. 뼈대는 늘 같아서 applyLook 의 rigChanged 는 항상 false 다.
+// 머리카락은 같은 팩의 머리카락 GLB(hair.glb, hair-female.glb, scripts/blender/prep_hair.py 로 구움)를 Head 뼈의 자식 메시로 붙인다.
+// 남자와 여자 모델은 뼈 65개와 이름이 같다. 하지만 뼈 위치(어깨 폭, 팔다리 길이)가 달라서 성별이 바뀌면 선수를 새로 만들고
+// 리그(createRig)도 다시 떠야 한다. 같은 모델 안에서 look 만 바뀌는 applyLook 은 뼈대를 건드리지 않아 rigChanged 가 항상 false 다.
+// 여자 모델을 못 읽으면 남자 몸에 여자 머리카락과 얼굴 그림자 보정을 얹어 그대로 돌아간다(modelSex 가 'male' 로 남는다).
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { loadModel } from '../scene.js';
 import { ZONE, anatomyOf, buildClothes, cutKey, paintClothes } from './garments.js';
 import { normalizeLook } from './look.js';
-import { setSkin, setupSkinMaterial } from './skin.js';
+import { SKIN_PROFILES, setSkin, setupSkinMaterial } from './skin.js';
 import { smoothNormals } from './shell.js';
 
 export { DEFAULT_LOOK, HAIR_STYLES, SEXES, normalizeLook } from './look.js';
 
-let base = null; // 읽은 틀: { scene, body, source, anatomy, headInverse, hairScene, clothes, hair }
-let loading = null;
+// 읽은 틀(성별마다): { sex, scene, body, source, anatomy, headInverse, hairScene, clothes, hair, skinProfile }
+const bases = { male: null, female: null };
+const loadings = { male: null, female: null };
 
-// 틀을 읽어 둔다. 여러 번 불러도 한 번만 읽는다. 몸을 읽지 못하면 null, 머리카락만 못 읽으면 머리 없이 돈다.
-export function loadPlayerBase(url, hairUrl) {
-  if (!loading) {
-    loading = Promise.all([loadModel(url), hairUrl ? loadModel(hairUrl) : null]).then(
+// 틀을 읽어 둔다. 성별마다 여러 번 불러도 한 번만 읽는다. 몸을 읽지 못하면 null, 머리카락만 못 읽으면 머리 없이 돈다.
+export function loadPlayerBase(url, hairUrl, sex = 'male') {
+  if (!loadings[sex]) {
+    loadings[sex] = Promise.all([loadModel(url), hairUrl ? loadModel(hairUrl) : null]).then(
       ([gltf, hair]) => {
-        if (gltf) base = prepareBase(gltf.scene, hair?.scene ?? null);
-        return base;
+        if (!gltf) return null;
+        try {
+          bases[sex] = prepareBase(sex, gltf.scene, hair?.scene ?? null);
+        } catch (err) {
+          // 읽었지만 쓸 수 없는 모양이면 못 읽은 것으로 친다(여자 모델이면 남자 몸으로 돈다)
+          console.warn(`[wod-sim] 선수 모델을 쓸 수 없음: ${sex}`, err);
+          bases[sex] = null;
+        }
+        return bases[sex];
       },
     );
   }
-  return loading;
+  return loadings[sex];
 }
 
 // 미리보기처럼 main 보다 먼저 틀이 필요한 쪽이 쓴다. 이미 읽는 중이면 그 약속을 같이 기다린다.
-export function ensurePlayerBase() {
+export function ensurePlayerBase(sex = 'male') {
+  const f = sex === 'female';
   return loadPlayerBase(
-    new URL('../../../public/models/athlete.glb', import.meta.url).href,
-    new URL('../../../public/models/hair.glb', import.meta.url).href,
+    new URL(`../../../public/models/${f ? 'athlete-female' : 'athlete'}.glb`, import.meta.url).href,
+    new URL(`../../../public/models/${f ? 'hair-female' : 'hair'}.glb`, import.meta.url).href,
+    sex,
   );
 }
 
-export function playerBaseReady() {
-  return !!base;
+// 틀이 하나라도 읽혔으면 true. sex 를 주면 그 성별 틀만 본다.
+export function playerBaseReady(sex) {
+  return sex ? !!bases[sex] : !!(bases.male || bases.female);
 }
 
-function prepareBase(scene, hairScene) {
+// 이 성별 look 에 실제로 쓸 모델. 읽힌 틀이 없으면 다른 성별 틀로 돈다. 아무 틀도 없으면 null.
+export function modelSexFor(sex) {
+  if (bases[sex]) return sex;
+  if (bases.male) return 'male';
+  if (bases.female) return 'female';
+  return null;
+}
+
+function prepareBase(sex, scene, hairScene) {
   scene.updateMatrixWorld(true);
   let body = null;
   scene.traverse((o) => {
@@ -120,6 +143,8 @@ function prepareBase(scene, hairScene) {
   const headInverse = skeleton.boneInverses[headIdx].clone();
 
   return {
+    sex,
+    skinProfile: SKIN_PROFILES[sex] ?? SKIN_PROFILES.male,
     scene,
     body,
     source,
@@ -132,7 +157,7 @@ function prepareBase(scene, hairScene) {
 }
 
 // ---- 옷 ----
-function clothesKit(cut) {
+function clothesKit(base, cut) {
   const key = cutKey(cut);
   let kit = base.clothes.get(key);
   if (!kit) {
@@ -179,7 +204,7 @@ function makeClothesGeometry(kit, L) {
 
 // ---- 머리카락 ----
 // 머리 모양마다 한 번만 만든다. 꼭짓점은 Head 뼈 로컬로 옮겨 두고 선수끼리 같이 쓴다.
-function hairKit(style) {
+function hairKit(base, style) {
   let kit = base.hair.get(style);
   if (kit !== undefined) return kit;
   kit = null;
@@ -220,7 +245,7 @@ function attachHair(player, style) {
     player.hair.geometry.dispose();
     player.hair = null;
   }
-  const kit = hairKit(style);
+  const kit = hairKit(player.base, style);
   if (!kit) return;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', kit.position);
@@ -237,7 +262,7 @@ function attachHair(player, style) {
 }
 
 function attachClothes(player, L) {
-  const kit = clothesKit(L);
+  const kit = clothesKit(player.base, L);
   const old = player.clothes;
   const mesh = new THREE.SkinnedMesh(makeClothesGeometry(kit, L), player.clothesMaterial);
   mesh.name = 'player-clothes';
@@ -271,10 +296,14 @@ function stats(player) {
 }
 
 export function createPlayer(look) {
-  if (!base) throw new Error('[player] loadPlayerBase 를 먼저 기다려야 한다');
   const L = normalizeLook(look);
+  const modelSex = modelSexFor(L.sex);
+  const base = modelSex && bases[modelSex];
+  if (!base) throw new Error('[player] loadPlayerBase 를 먼저 기다려야 한다');
   const scene = cloneSkinned(base.scene);
   scene.name = 'player';
+  // 포즈 리그가 체형별 값(다리 굵기 등)을 고르는 단서
+  scene.userData.modelSex = modelSex;
   let body = null;
   const bones = {};
   scene.traverse((o) => {
@@ -283,7 +312,7 @@ export function createPlayer(look) {
   });
   // 몸 재질만 복제해 피부색 셰이더를 단다(텍스처는 선수끼리 같이 쓴다)
   const bodyMaterial = body.material.clone();
-  setupSkinMaterial(bodyMaterial);
+  setupSkinMaterial(bodyMaterial, base.skinProfile);
   body.material = bodyMaterial;
   body.frustumCulled = false;
   const clothesMaterial = new THREE.MeshStandardMaterial({
@@ -301,6 +330,8 @@ export function createPlayer(look) {
 
   const player = {
     kind: 'player',
+    base,
+    modelSex,
     scene,
     mesh: body,
     body,
@@ -315,11 +346,22 @@ export function createPlayer(look) {
     triangles: 0,
     vertices: 0,
   };
-  setSkin(bodyMaterial, L.skin, L.sex === 'female');
+  setSkin(bodyMaterial, L.skin, softFaceOf(L.sex, modelSex));
   attachClothes(player, L);
   attachHair(player, L.hair.style);
   stats(player);
   return player;
+}
+
+// 얼굴의 수염 그림자 보정은 남자 몸에 여자 look 을 입힌 경우(여자 모델을 못 읽었을 때)만 쓴다.
+function softFaceOf(sex, modelSex) {
+  return sex === 'female' && modelSex === 'male';
+}
+
+// 이 look 에 지금 선수의 모델이 맞지 않으면 true(성별이 바뀌었고 그 성별 모델이 읽혀 있다).
+// true 면 부르는 쪽이 createPlayer 로 새 선수를 만들고 createRig 를 다시 뜬 뒤 옛 선수를 disposePlayer 로 버린다.
+export function playerNeedsRebuild(player, look) {
+  return modelSexFor(normalizeLook(look).sex) !== player.modelSex;
 }
 
 // look 을 바꾼다. 옷 모양(소매, 바지 길이)이 같으면 정점 색만 덧칠하고, 머리 모양이 바뀌면 머리 메시만 바꾼다.
@@ -329,12 +371,12 @@ export function applyLook(player, look) {
   let regenerated = false;
   player.look = next;
   if (next.sex !== prev.sex || next.skin !== prev.skin)
-    setSkin(player.bodyMaterial, next.skin, next.sex === 'female');
+    setSkin(player.bodyMaterial, next.skin, softFaceOf(next.sex, player.modelSex));
   if (cutKey(next) !== player.clothesKey) {
     attachClothes(player, next);
     regenerated = true;
   } else {
-    const kit = clothesKit(next);
+    const kit = clothesKit(player.base, next);
     const color = player.clothes.geometry.getAttribute('color');
     color.array.set(paintClothes(kit.zone, paletteOf(next)));
     color.needsUpdate = true;
@@ -355,6 +397,9 @@ export function disposePlayer(player) {
   player.bodyMaterial.dispose();
   player.clothesMaterial.dispose();
   player.hairMaterial.dispose();
-  player.body.skeleton?.dispose();
+  // 몸과 눈 메시는 각자 복제된 스켈레톤(뼈 텍스처)을 가진다. 둘 다 버려야 성별을 오갈 때 텍스처가 새지 않는다.
+  player.scene.traverse((o) => {
+    if (o.isSkinnedMesh) o.skeleton?.dispose();
+  });
   player.scene.removeFromParent();
 }

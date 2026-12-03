@@ -1,10 +1,13 @@
 """운동선수 캐릭터 GLB 를 굽는다 (Quaternius Universal Base Characters 무료판, CC0).
 
 실행:
-  /opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_athlete.py -- <입력 gltf> <출력 glb>
+  /opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_athlete.py -- <입력 gltf> <출력 glb> [male|female]
+
+  세 번째 인자(성별)는 생략하면 male 이다. male 은 Superhero_Male_FullBody.gltf 에서 athlete.glb 를,
+  female 은 Superhero_Female_FullBody.gltf 에서 athlete-female.glb 를 만든다. 같은 팩이라 뼈 65개와 이름이 같다.
 
 처리:
-  - 몸(SuperHero_Male)과 눈(Eyes)만 가져온다. 눈썹(머리카락 재질을 쓴다)과 가져오기가 만든 기본 큐브 등은 지운다.
+  - 몸(SuperHero_Male 또는 Superhero_Female)과 눈(Eyes)만 가져온다. 눈썹(머리카락 재질을 쓴다)과 가져오기가 만든 기본 큐브 등은 지운다.
   - 리그(뼈 65개, 이름과 계층 그대로)를 유지한다. 아마추어 오브젝트는 Armature, 메시는 Body, Eyes.
   - 팔(upperarm, lowerarm)을 뼈 길이 방향으로만 ARM_LENGTH_SCALE 배 늘린다. 손과 손가락은 그대로다.
   - 몸 텍스처(basecolor, normal, roughness)를 1024x1024 로 줄이고, 눈은 basecolor 만 쓴다.
@@ -21,14 +24,19 @@ EYE_TEX_SIZE = 256
 # 팔 길이 배율. 어깨(upperarm 머리)에서 손목(hand 머리)까지 원본 0.4945 m 를 약 0.56 m 로 늘린다.
 ARM_LENGTH_SCALE = 1.133
 WEBP_QUALITY = 85
+# 성별별 원본 몸 오브젝트 이름(팩의 이름 표기가 다르다). 팔 배율은 둘 다 같다: 여자 원본 팔은 0.4896 m 라 약 0.555 m 가 된다.
+BODY_OBJECT = {"male": "SuperHero_Male", "female": "Superhero_Female"}
 
 
 def parse_args():
     argv = sys.argv
     if "--" not in argv or len(argv) < argv.index("--") + 3:
-        raise SystemExit("사용법: blender -b --factory-startup -P prep_athlete.py -- <입력 gltf> <출력 glb>")
+        raise SystemExit("사용법: blender -b --factory-startup -P prep_athlete.py -- <입력 gltf> <출력 glb> [male|female]")
     i = argv.index("--")
-    return argv[i + 1], argv[i + 2]
+    sex = argv[i + 3] if len(argv) > i + 3 else "male"
+    if sex not in BODY_OBJECT:
+        raise SystemExit(f"성별은 male 또는 female 이어야 한다: {sex}")
+    return argv[i + 1], argv[i + 2], sex
 
 
 def clear_scene():
@@ -125,12 +133,12 @@ def lengthen_arms(arm, meshes, factor):
 
 
 def main():
-    src, dst = parse_args()
+    src, dst, sex = parse_args()
     clear_scene()
     bpy.ops.import_scene.gltf(filepath=src)
 
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    body = bpy.data.objects["SuperHero_Male"]
+    body = bpy.data.objects[BODY_OBJECT[sex]]
     eyes = bpy.data.objects["Eyes"]
     keep = {arm, body, eyes}
     for o in list(bpy.data.objects):

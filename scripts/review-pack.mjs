@@ -2,7 +2,7 @@
 // 사용: node scripts/review-pack.mjs [url] [male|female]   기본 http://127.0.0.1:5173/index.html male
 // 결과: review-pack/<브랜치>@<커밋>/ 안에 play.mp4, 스크린샷, SUMMARY.md. review-pack/ 은 git 에 올리지 않는다(.gitignore). 사람이 ChatGPT 대화에 직접 첨부한다.
 //
-// 영상은 실제 시간으로 흐른다(건너뛰지 않는다): 집 걷기, 동네 걷기, 연습 3종(데드리프트, 버피, 로잉) 각 12~15초, WOD 앞 25초, 결과 화면.
+// 영상은 실제 시간으로 흐른다(건너뛰지 않는다): 집 걷기, 동네 걷기, 연습 3종(데드리프트, 버피, 로잉) 각 12~15초(스크린샷은 시작, 중간, 끝 무렵), WOD 앞 25초, 결과 화면.
 // 키 입력은 걷기는 진짜 키보드, 운동은 개발 훅의 봇이 실제 시간 속도로 대신 누른다. 사람의 손맛 검수를 대신하지 않는다.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -84,6 +84,12 @@ try {
   await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
   await page.waitForTimeout(2500);
   await shot('01-home', '집 안(시작 장면)');
+  // 캐릭터 만들기 화면: 성별에 맞는 몸이 미리보기에 나온다
+  await hook(() => window.__wodSim.openCreator());
+  await page.waitForTimeout(1500);
+  await shot('01b-creator', '캐릭터 만들기 화면');
+  await hook(() => window.__wodSim.closeCreator());
+  await page.waitForTimeout(500);
   await hold('KeyD', 1500);
   await hold('KeyS', 1500);
   await page.waitForTimeout(500);
@@ -104,9 +110,14 @@ try {
     ['rowing', 12],
   ]) {
     await hook((e) => window.__wodSim.practice(e), ex);
+    await page.waitForTimeout(300);
+    await shot(`04-practice-${ex}-start`, `연습 ${ex} 시작 자세`);
     await realtime('pace', sec / 2);
+    // 옛 이름(04-practice-<운동>)은 중간 자세로 그대로 둔다
     await shot(`04-practice-${ex}`, `연습 ${ex} 중간`);
-    await realtime('pace', sec / 2);
+    await realtime('pace', sec / 2 - 1);
+    await shot(`04-practice-${ex}-end`, `연습 ${ex} 끝 무렵`);
+    await realtime('pace', 1);
   }
 
   // 연습을 끝내고 WOD 시작 화면으로 돌아온 뒤 시작한다(연습 중에는 start 가 무시된다)
