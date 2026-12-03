@@ -118,6 +118,20 @@ import {
 } from './core/day.js';
 import { goalLine, goalProgress, npcContextLines, rivalRecord, myRivalBest } from './core/goals.js';
 import {
+  bestMedal,
+  compLine,
+  compOf,
+  currentStageId,
+  eligibility,
+  loadCareer,
+  resolveRun,
+  resultLine,
+  rowsLine,
+  saveCareer,
+  stageOf,
+} from './core/competition.js';
+import { FIRST_COMP_ID } from './data/competitions.js';
+import {
   bestLine,
   bestOf,
   bestsOf,
@@ -188,6 +202,9 @@ const game = {
   lastRecord: null, // 가장 최근 판의 기록 상태({ kind: 'first' | 'pb' | null, prev })
   athlete: loadAthlete(safeStorage()), // 선수 능력치 { strength, endurance, skill }(core/athlete.js, 저장한다)
   lastGrowth: null, // 가장 최근 판에서 늘어난 능력치 { strength, endurance, skill }
+  career: loadCareer(safeStorage()), // 대회 기록(core/competition.js, 저장한다). 같은 runId 는 순위와 보너스를 두 번 반영하지 않는다
+  comp: null, // 접수판으로 들어온 지금 대회 판 { compId, stageId }(그 판의 결과를 반영하면 비운다. 박스에서 나가도 비운다)
+  lastComp: null, // 가장 최근 대회 결과(resolveRun 의 result)
   day: loadDay(safeStorage()), // 게임 안 날짜와 컨디션 { day, condition, runs }(core/day.js, 저장한다). 잠을 잘 때만 날짜가 넘어간다
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
@@ -331,7 +348,10 @@ function refreshStartLog() {
   const today = dayLine(game.day);
   const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
   const goal = goalLine({ log: game.log, day: game.day });
-  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}|${goal}`;
+  const comp = game.comp
+    ? compLine(game.comp.compId, game.career, { log: game.log, day: game.day })
+    : '';
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}|${goal}|${comp}`;
   if (key === startLogKey) return;
   startLogKey = key;
   const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
@@ -342,6 +362,7 @@ function refreshStartLog() {
     today,
     plan,
     goal,
+    comp,
     `능력치 ${stats}`,
     bestLine(best),
     ...(recent.length ? ['최근 기록', ...recent] : []),
@@ -362,6 +383,7 @@ function settleRunIfDone() {
   const line = document.getElementById('res-reward');
   const bestEl = document.getElementById('res-best');
   const growEl = document.getElementById('res-growth');
+  const compEl = document.getElementById('res-comp');
   if (wod.phase !== 'done') {
     game.settled = false;
     if (wod.phase === 'ready') game.runId = null;
@@ -371,6 +393,10 @@ function settleRunIfDone() {
     if (growEl) {
       growEl.textContent = '';
       growEl.hidden = true;
+    }
+    if (compEl) {
+      compEl.textContent = '';
+      compEl.hidden = true;
     }
     return;
   }
@@ -422,6 +448,32 @@ function settleRunIfDone() {
     bestEl.textContent = text;
     bestEl.hidden = !text;
   }
+  const compText = applyCompetition(r.entry);
+  if (compEl) {
+    compEl.textContent = compText;
+    compEl.hidden = !compText;
+  }
+}
+
+// 접수판으로 들어온 판이면 순위와 메달, 보너스를 반영한다(일지 정산이 처음일 때만 불린다). 결과 글을 돌려준다(없으면 빈 글).
+// 접수판으로 들어오지 않았거나, 들어온 뒤 다른 WOD 로 바꿨으면 그냥 훈련 판이다.
+function applyCompetition(entry) {
+  const comp = game.comp;
+  game.comp = null;
+  if (!comp) return '';
+  const stage = stageOf(comp.compId, comp.stageId);
+  if (!stage || entry.wodId !== stage.wodId) return '';
+  const cr = resolveRun(game.career, game.wallet, comp.compId, comp.stageId, entry);
+  if (!cr.ok) {
+    return cr.reason === 'scaled'
+      ? `${compOf(comp.compId).minLb} lb 이상으로 해야 대회 순위에 든다. 이번 판은 훈련 기록만 남았다.`
+      : '';
+  }
+  game.career = cr.career;
+  saveCareer(safeStorage(), game.career);
+  setWallet(cr.wallet);
+  game.lastComp = cr.result;
+  return `${resultLine(cr.result)}\n${rowsLine(cr.result)}`;
 }
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
@@ -489,7 +541,13 @@ function drawWorld(dt = 0) {
   if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
   worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
   worldHud.update(
-    worldHudModel(game.world, game.scene, skipPlan(game.skip, game.world), worldDayText()),
+    worldHudModel(
+      game.world,
+      game.scene,
+      skipPlan(game.skip, game.world),
+      worldDayText(),
+      game.world.station?.kind === 'competition' ? { competition: compPrompt() } : {},
+    ),
     game.world,
     getPlace(game.world.place),
   );
@@ -580,9 +638,36 @@ function sleepNow(instant = false) {
   return true;
 }
 
+// 대회 접수판 안내 문구: 지금 조건에 따라 다르다. 조건이 모자라면 이유가 나오고 E 는 먹지 않는다.
+function compPrompt() {
+  const ctx = { log: game.log, day: game.day };
+  if (!eligibility(FIRST_COMP_ID, ctx).ok) return compLine(FIRST_COMP_ID, game.career, ctx);
+  const stage = stageOf(FIRST_COMP_ID, currentStageId(game.career, FIRST_COMP_ID));
+  return `E ${compOf(FIRST_COMP_ID).name} ${stage.name} 나가기`;
+}
+
+// 대회 접수: 조건이 되면 지금 차례(예선이나 본선)의 WOD 로 맞추고 135 lb 이상으로 바벨을 채운 뒤 운동 장면으로 들어간다.
+function enterCompetition(instant = false) {
+  if (game.busy || wod.phase === 'run') return false;
+  if (!eligibility(FIRST_COMP_ID, { log: game.log, day: game.day }).ok) return false;
+  const stageId = currentStageId(game.career, FIRST_COMP_ID);
+  const stage = stageOf(FIRST_COMP_ID, stageId);
+  wod.free = false;
+  if (!setWodDef(wod, stage.wodId)) return false;
+  if (totalLb(game.barbell) < compOf(FIRST_COMP_ID).minLb)
+    setBarbell(createBarbell({ barId: 'bar45', plates: ['p45'] }));
+  game.comp = { compId: FIRST_COMP_ID, stageId };
+  game.keys.length = 0;
+  enterGymScene(instant);
+  return true;
+}
+
 // 월드 사건(문 열기)을 화면에 옮긴다
 function handleWorldEvents(events, instant = false) {
   noteTravel(game.skip, events);
+  if (events.some((e) => e.type === 'station' && e.kind === 'competition')) {
+    if (enterCompetition(instant)) return;
+  }
   if (events.some((e) => e.type === 'station' && e.kind === 'wardrobe')) {
     releaseAll(game.winput);
     wardrobe.open();
@@ -605,6 +690,7 @@ function leaveGym(instant = false) {
   if (!r.changed) return false;
   resetWod(wod);
   game.bot = null;
+  game.comp = null; // 박스에서 나가면 접수한 대회 판은 취소된다(다시 접수판에서 E)
   game.keys.length = 0;
   game.pull = false;
   game.swallow = false;
@@ -1187,6 +1273,25 @@ if (DEV) {
         rival: { record: rivalRecord(game.day.day), mine: myRivalBest(game.log) },
       };
     },
+    // 대회(개발용): 기록, 지금 단계, 참가 조건, 가장 좋은 메달, 가장 최근 결과. enterCompetition 은 접수판에서 E 를 누른 것과 같다.
+    career: () => {
+      const ctx = { log: game.log, day: game.day };
+      const e = eligibility(FIRST_COMP_ID, ctx);
+      return {
+        results: game.career.results.map((r) => ({ ...r })),
+        stage: currentStageId(game.career, FIRST_COMP_ID),
+        medal: bestMedal(game.career, FIRST_COMP_ID),
+        eligible: e.ok,
+        reasons: e.reasons,
+        line: compLine(FIRST_COMP_ID, game.career, ctx),
+        prompt: compPrompt(),
+        active: game.comp ? { ...game.comp } : null,
+        last: game.lastComp
+          ? { ...game.lastComp, rows: game.lastComp.rows.map((r) => ({ ...r })) }
+          : null,
+      };
+    },
+    enterCompetition: () => enterCompetition(true),
     // 지금 NPC 가 할 상황 대사(개발용)
     npcLines: (id, phase = 'before') =>
       npcContextLines(id, phase, { log: game.log, day: game.day }),

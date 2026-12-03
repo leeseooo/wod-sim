@@ -3,6 +3,7 @@ import { worldHudModel } from '../hud/world-model.js';
 import { collidersOf, PLACES } from './map.js';
 import { collidesAt, WALKER_R } from './movement.js';
 import { findPath } from './pathfind.js';
+import { CHAEWON, DUO, SANGHYUN, TALK } from '../data/box-npcs.js';
 import { createWorld, nearestStation, stepWorld, teleportWorld } from './world.js';
 
 const DT = 1 / 60;
@@ -162,5 +163,51 @@ describe('집 침대 자리', () => {
     expect(worldHudModel(w, 'world', null, '3일차').day).toBe('3일차');
     expect(worldHudModel(w, 'gym', null, '3일차').day).toBe('');
     expect(worldHudModel(w, 'world').day).toBe('');
+  });
+});
+
+describe('박스 대회 접수판', () => {
+  const boxPlace = PLACES.box;
+  const board = boxPlace.stations.find((s) => s.id === 'competition');
+  const boxClear = (x, z) => !collidesAt(x, z, WALKER_R, collidersOf('box'), boxPlace.bounds);
+
+  it('있고 종류가 competition 이다', () => {
+    expect(board).toBeTruthy();
+    expect(board.kind).toBe('competition');
+    expect(board.prompt).toBe('E 대회 접수');
+  });
+
+  it('걸어 설 수 있는 빈자리이고 두 문과 반경이 겹치지 않는다', () => {
+    expect(boxClear(board.x, board.z)).toBe(true);
+    for (const d of boxPlace.doors)
+      expect(Math.hypot(board.x - d.x, board.z - d.z), d.id).toBeGreaterThan(board.r + d.r);
+  });
+
+  it('스폰에서는 닿지 않는다(들어오자마자 안내가 뜨지 않는다)', () => {
+    for (const s of Object.values(boxPlace.spawns))
+      expect(Math.hypot(s.x - board.x, s.z - board.z)).toBeGreaterThan(board.r);
+    expect(createWorld({ place: 'box' }).station).toBeNull();
+    expect(createWorld({ place: 'box', spawn: 'platform' }).station).toBeNull();
+  });
+
+  it('입구와 플랫폼 앞에서 접수판까지 걸어갈 길이 있다', () => {
+    for (const from of Object.values(boxPlace.spawns))
+      expect(findPath('box', from, board, { goalRadius: 0.2 })).not.toBeNull();
+  });
+
+  it('접수판 앞에서 E 를 누르면 station 이벤트가 나온다', () => {
+    const w = createWorld({ place: 'box', spawn: 'entry' });
+    teleportWorld(w, board.x, board.z);
+    const ev = stepWorld(w, { ...NONE, interact: true }, DT);
+    expect(ev.some((e) => e.type === 'station' && e.kind === 'competition')).toBe(true);
+  });
+
+  it('NPC 가 서는 자리(일하는 곳, 쉬는 곳, 순찰 지점, 의자)에서 말 걸기 반경 밖이다', () => {
+    const spots = [];
+    for (const id of DUO.ids) spots.push([id, DUO.stations[id].work], [id, DUO.stations[id].rest]);
+    for (const s of SANGHYUN.stops) spots.push(['sanghyun', s]);
+    spots.push(['chaewon', CHAEWON.seat]);
+    for (const [id, p] of spots)
+      expect(Math.hypot(board.x - p.x, board.z - p.z), id).toBeGreaterThan(TALK.radius[id] + 0.6);
   });
 });

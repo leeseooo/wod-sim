@@ -19,11 +19,12 @@ export function splitPrompt(prompt) {
 // nav: 실제 동네를 걸을 때만 있는 이정표 모델(guide-model.js), 아니면 null. 있으면 안내 한 줄, 방향 화살표, 지도가 켜진다.
 // skip: 걷기 건너뛰기 계획(walk-skip.js 의 skipPlan 값) 또는 null. 있으면 단추와 안내 문구에 건너뛰기가 붙는다.
 // day: 날짜 글(여러 줄 가능) 또는 빈 글. 월드가 보일 때 칩 아래에 뜬다.
-export function worldHudModel(w, scene, skip = null, day = '') {
+// prompts: 스테이션 id 별로 안내 문구를 바꿔 끼운다(예: 대회 접수판은 지금 조건에 따라 문구가 다르다).
+export function worldHudModel(w, scene, skip = null, day = '', prompts = {}) {
   const visible = scene === 'world';
   // 문이 먼저, 그다음 스테이션(옷장). 둘 다 같은 안내 칸에 뜬다.
   const spot = w.near ?? w.station ?? null;
-  const door = visible && spot ? splitPrompt(spot.prompt) : null;
+  const door = visible && spot ? splitPrompt(prompts[spot.id] ?? spot.prompt) : null;
   const nav = visible && w.guide ? navModel(w.guide) : null;
   // 문 앞에서는 건너뛰기를 숨긴다(문 안내와 자리가 겹치고 이미 문 앞이다)
   const canSkip = visible && !!skip && !door;

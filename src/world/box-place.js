@@ -92,6 +92,10 @@ export const box = {
     { id: 'desk-wing', x: 0.3, z: -3.65, w: 0.2, d: 0.7, h: 1.0, color: '#d8d2c4' },
   ],
   props: [],
+  stations: [
+    // 대회 접수판: 들어오는 길(길1) 위. 진입 자리와 플랫폼 앞 자리, 두 문과 NPC 말 걸기 반경에서 모두 떨어져 있다
+    { id: 'competition', kind: 'competition', x: 2.0, z: 3.0, r: 0.8, prompt: 'E 대회 접수' },
+  ],
   doors: [
     {
       id: 'box-platform',
