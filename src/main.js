@@ -13,6 +13,7 @@ import {
   setWodAthlete,
   setWodCondition,
   isRealtimeRun,
+  nextControlMode,
   resetWod,
   selectExercise,
   setWodDef,
@@ -200,7 +201,6 @@ const PLATFORM_H = 0.05; // 리프팅 플랫폼 두께(public/models/platform.gl
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
-const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
 
 // localStorage 는 막혀 있을 수 있다(접근만 해도 던지는 브라우저가 있다). 못 쓰면 null.
 function realStorage() {
@@ -261,7 +261,8 @@ const game = {
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
-  keys: [], // 조작 C: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
+  keys: [], // 조작 C, C2: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
+  held: new Set(), // 조작 C2: 지금 눌려 있는 방향키(쥐기 판정)
   model: { player: null, barbell: null, rowing: null, platform: null, box: null },
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
@@ -404,7 +405,7 @@ function emit(events) {
 function stepOnce(raw, dt) {
   const before = wod.phase;
   if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
-  emit(stepWod(wod, raw, dt, game.keys.splice(0)));
+  emit(stepWod(wod, raw, dt, game.keys.splice(0), [...game.held]));
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
 }
@@ -1137,6 +1138,7 @@ window.addEventListener('keydown', (e) => {
   if (platesUi.handleKey(e)) return; // 원판 패널 키(방향키 좌우, Enter, Backspace, Delete, B, 4 5 6 7)
   if (ARROWS.has(e.code)) {
     e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
+    game.held.add(e.code); // key repeat 에도 쥔 채로 둔다
     if (!e.repeat) queueKey(e.code);
     return;
   }
@@ -1157,8 +1159,9 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'Tab') {
     e.preventDefault();
     if (e.repeat) return;
-    setWodMode(wod, MODE_NEXT[wod.mode]);
+    setWodMode(wod, nextControlMode(wod.mode));
     game.keys.length = 0; // 이전 조작에서 쌓인 방향키는 버린다
+    game.held.clear();
     if (game.manual) draw();
   } else if (e.code === 'KeyW') {
     if (e.repeat) return;
@@ -1173,6 +1176,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   releaseKey(game.winput, e.code);
+  game.held.delete(e.code);
   if (e.code === 'Space') {
     game.pull = false;
     game.swallow = false;
@@ -1184,6 +1188,7 @@ function releaseEverything() {
   game.pull = false;
   game.swallow = false;
   game.keys.length = 0;
+  game.held.clear();
 }
 window.addEventListener('blur', releaseEverything);
 document.addEventListener('visibilitychange', releaseEverything);

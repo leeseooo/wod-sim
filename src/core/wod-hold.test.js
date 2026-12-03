@@ -4,6 +4,7 @@ import { holdWindow } from './hold.js';
 import {
   cmdTotals,
   createWod,
+  nextControlMode,
   resetWod,
   selectExercise,
   setWodMode,
@@ -105,5 +106,17 @@ describe('wod: 조작 C2(쥐고 갈아 누르기)', () => {
     expect(w.cmd.stats.perfect).toBe(0);
     expect(cmdTotals(w).perfect).toBe(3);
     expect(holdWindow(w.cmd, 'burpee', { windowMul: 1 }).step.id).toBe('down');
+  });
+});
+
+describe('Tab 으로 조작 바꾸기', () => {
+  it('A 와 C2 만 번갈아 돈다', () => {
+    expect(nextControlMode('A')).toBe('C2');
+    expect(nextControlMode('C2')).toBe('A');
+  });
+
+  it('숨긴 B 와 C 에서 Tab 을 누르면 C2 로 간다', () => {
+    expect(nextControlMode('B')).toBe('C2');
+    expect(nextControlMode('C')).toBe('C2');
   });
 });

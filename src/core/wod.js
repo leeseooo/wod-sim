@@ -253,6 +253,11 @@ export function resetWod(w) {
   Object.assign(w, fresh);
 }
 
+// Tab 순환은 A 와 C2 뿐이다(STEP 21). B 와 C 는 코드와 봇을 위해 남기고 순환에서만 뺐다. 숨은 조작에서 누르면 C2 로 간다.
+export function nextControlMode(mode) {
+  return mode === 'C2' ? 'A' : 'C2';
+}
+
 export function setWodMode(w, mode) {
   if (!['A', 'B', 'C', 'C2'].includes(mode)) throw new Error(`알 수 없는 조작: ${mode}`);
   if (w.mode === mode) return;
