@@ -4,13 +4,15 @@
 
 import { CanvasTexture, PointLight, SRGBColorSpace } from 'three';
 
-const BOARD_LINES = [
-  { text: 'TODAY WOD', size: 78, color: '#1f3b8a', y: 120 },
-  { text: 'AMRAP 12:00', size: 92, color: '#111111', y: 250 },
-  { text: '10  DEADLIFT', size: 70, color: '#111111', y: 380 },
-  { text: '10  BURPEE', size: 70, color: '#111111', y: 470 },
-  { text: '200 m  ROW', size: 70, color: '#111111', y: 560 },
+// 화이트보드 글 5줄의 모양(글자 크기, 색, 세로 위치). 글은 WOD 정의에서 와서 setBoard 로 바뀐다.
+const BOARD_STYLE = [
+  { size: 78, color: '#1f3b8a', y: 120 },
+  { size: 92, color: '#111111', y: 250 },
+  { size: 70, color: '#111111', y: 380 },
+  { size: 70, color: '#111111', y: 470 },
+  { size: 70, color: '#111111', y: 560 },
 ];
+const DEFAULT_BOARD = ['TODAY WOD', 'AMRAP 12:00', '10  DEADLIFT', '10  BURPEE', '200 m  ROW'];
 
 // 타이머는 GLB 에서 벽 오른쪽 위 모서리(x 0.7~2.1, y 1.9~2.95)에 달려 있어 HUD(오른쪽 위 운동 이름)에 가려지고 화면 밖으로 잘린다.
 // 조금 줄여서 화이트보드 바로 오른쪽 옆 빈 벽으로 옮긴다. 얼굴 가운데(PIVOT)가 AT 에 오고 벽 면은 그대로다(m).
@@ -33,17 +35,18 @@ function toTexture(canvas) {
   return t;
 }
 
-function drawBoard(canvas) {
+function drawBoard(canvas, lines) {
   const g = canvas.getContext('2d');
   g.fillStyle = '#f4f5f2';
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  for (const l of BOARD_LINES) {
+  BOARD_STYLE.forEach((l, i) => {
+    if (!lines[i]) return;
     g.fillStyle = l.color;
     g.font = `700 ${l.size}px "Helvetica Neue", Arial, sans-serif`;
-    g.fillText(l.text, canvas.width / 2, l.y);
-  }
+    g.fillText(lines[i], canvas.width / 2, l.y);
+  });
   g.strokeStyle = '#1f3b8a';
   g.lineWidth = 6;
   g.beginPath();
@@ -86,11 +89,15 @@ export function attachBox(gltf, env, { lamps = true } = {}) {
   }
 
   const board = root.getObjectByName('BoardFace');
+  let boardCanvas = null;
+  let boardTex = null;
+  let boardKey = DEFAULT_BOARD.join('|');
   if (board) {
-    const c = makeCanvas(1024, 614);
-    drawBoard(c);
+    boardCanvas = makeCanvas(1024, 614);
+    drawBoard(boardCanvas, DEFAULT_BOARD);
+    boardTex = toTexture(boardCanvas);
     board.material = board.material.clone();
-    board.material.map = toTexture(c);
+    board.material.map = boardTex;
     board.material.needsUpdate = true;
   }
 
@@ -122,6 +129,14 @@ export function attachBox(gltf, env, { lamps = true } = {}) {
   }
 
   return {
+    // 화이트보드 글(최대 5줄). 바뀔 때만 다시 그린다.
+    setBoard(lines) {
+      const key = lines.join('|');
+      if (!boardCanvas || key === boardKey) return;
+      boardKey = key;
+      drawBoard(boardCanvas, lines);
+      boardTex.needsUpdate = true;
+    },
     // 타이머 숫자. 바뀔 때만 다시 그린다.
     setTimer(text) {
       if (!timerCanvas || text === timerText) return;

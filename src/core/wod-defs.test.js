@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clockText,
+  createWod,
+  resetWod,
+  ROUND_POINTS,
+  setWodDef,
+  startPractice,
+  startWod,
+  stepWod,
+  TUNE,
+  wodScore,
+} from './wod.js';
+import {
+  DEFAULT_WOD_ID,
+  getWod,
+  isWodId,
+  nextWodId,
+  roundPointsOf,
+  totalPointsOf,
+  WOD_IDS,
+  WODS,
+} from '../data/wods.js';
+import { createBot, DT, simulate } from '../sim/bots.js';
+import { boardLinesOf, hudModel, wodDesc } from '../hud/model.js';
+
+describe('WOD 정의 데이터', () => {
+  it('기본 WOD 는 기존 12분 AMRAP 과 값이 같다(회귀 기준)', () => {
+    const d = WODS[DEFAULT_WOD_ID];
+    expect(d.timeCapSec).toBe(TUNE.timeCapSec);
+    expect(d.movements.map((m) => m.ex)).toEqual(TUNE.order);
+    for (const m of d.movements) expect(m.target).toBe(TUNE.target[m.ex]);
+    expect(d.rowMetersPerPoint).toBe(TUNE.rowMetersPerPoint);
+    expect(roundPointsOf(d)).toBe(ROUND_POINTS);
+  });
+
+  it('정의는 얼려 있고, 모르는 id 는 기본 WOD 로 돌아간다', () => {
+    expect(Object.isFrozen(WODS)).toBe(true);
+    expect(Object.isFrozen(WODS.intro5.movements)).toBe(true);
+    expect(getWod('nope')).toBe(WODS[DEFAULT_WOD_ID]);
+    expect(getWod(undefined)).toBe(WODS[DEFAULT_WOD_ID]);
+    expect(isWodId('intro5')).toBe(true);
+    expect(isWodId('toString')).toBe(false);
+    expect(isWodId(3)).toBe(false);
+  });
+
+  it('입문판은 4~6분이고 포 타임은 라운드가 있다', () => {
+    expect(WODS.intro5.timeCapSec).toBeGreaterThanOrEqual(240);
+    expect(WODS.intro5.timeCapSec).toBeLessThanOrEqual(360);
+    expect(WODS.fortime3.type).toBe('fortime');
+    expect(totalPointsOf(WODS.fortime3)).toBe(roundPointsOf(WODS.fortime3) * 3);
+    expect(totalPointsOf(WODS.amrap12)).toBeNull();
+  });
+
+  it('nextWodId 는 한 바퀴 돈다', () => {
+    let id = WOD_IDS[0];
+    const seen = [];
+    for (let i = 0; i < WOD_IDS.length; i += 1) {
+      seen.push(id);
+      id = nextWodId(id);
+    }
+    expect(id).toBe(WOD_IDS[0]);
+    expect(new Set(seen).size).toBe(WOD_IDS.length);
+  });
+});
+
+describe('기존 12분판 회귀', () => {
+  it('wodId 를 안 줘도 amrap12 를 줘도 점수와 기록이 같다', () => {
+    for (const seed of [1, 2, 3]) {
+      const a = simulate({ bot: 'pace', mode: 'A', seed });
+      const b = simulate({ bot: 'pace', mode: 'A', seed, wodId: 'amrap12' });
+      expect(b.points).toBe(a.points);
+      expect(b.text).toBe(a.text);
+      expect(b.reps).toEqual(a.reps);
+    }
+  });
+
+  it('기준선: pace A seed 1 은 149점(3 + 29)', () => {
+    const r = simulate({ bot: 'pace', mode: 'A', seed: 1 });
+    expect(r.points).toBe(149);
+    expect(r.text).toBe('3 + 29');
+  });
+});
+
+describe('입문 5분 AMRAP', () => {
+  it('5분에 끝나고 한 라운드는 20점이다', () => {
+    const w = createWod({ wodId: 'intro5' });
+    expect(w.clock.timeCapSec).toBe(300);
+    expect(roundPointsOf(w.def)).toBe(20);
+    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'intro5' });
+    expect(r.t).toBe(300);
+    expect(r.points).toBeGreaterThan(20);
+    expect(r.rounds).toBeGreaterThanOrEqual(1);
+    expect(r.completed).toBe(false);
+  });
+
+  it('목표 횟수가 정의를 따른다(데드리프트 5회면 버피로 넘어간다)', () => {
+    const w = createWod({ wodId: 'intro5' });
+    startWod(w);
+    const bot = createBot('rush', { seed: 1 });
+    for (let i = 0; i < 120 / DT && w.reps.deadlift < 5; i += 1) stepWod(w, bot.think(w), DT);
+    expect(w.reps.deadlift).toBe(5);
+    for (let i = 0; i < 5 / DT && !w.trans && w.ex === 'deadlift'; i += 1) {
+      stepWod(w, bot.think(w), DT);
+    }
+    expect(w.trans?.next ?? w.ex).toBe('burpee');
+  });
+});
+
+describe('3라운드 포 타임', () => {
+  const run = (bot = 'rush', seed = 1, mode = 'A') =>
+    simulate({ bot, mode, seed, wodId: 'fortime3' });
+
+  it('봇이 시간 제한 안에 완주하고 완주 시간이 기록된다', () => {
+    const r = run();
+    expect(r.completed).toBe(true);
+    expect(r.rounds).toBe(3);
+    expect(r.points).toBe(60);
+    expect(r.reps.rowM).toBe(300);
+    expect(r.t).toBeLessThan(600);
+    expect(r.text).toMatch(/^\d\d:\d\d$/);
+  });
+
+  it('완주하면 끝 사건을 한 번 내고 그 뒤에는 아무것도 바뀌지 않는다', () => {
+    const w = createWod({ wodId: 'fortime3' });
+    startWod(w);
+    const bot = createBot('rush', { seed: 1 });
+    let ends = 0;
+    for (let i = 0; i < 60 * 600 && w.phase === 'run'; i += 1) {
+      ends += stepWod(w, bot.think(w), DT).filter((e) => e === 'end').length;
+    }
+    expect(w.phase).toBe('done');
+    expect(ends).toBe(1);
+    expect(w.result.completed).toBe(true);
+    const t = w.clock.t;
+    const snap = JSON.stringify([w.points, w.reps, w.rowMeters, w.round]);
+    for (let i = 0; i < 600; i += 1) stepWod(w, bot.think(w), DT);
+    expect(JSON.stringify([w.points, w.reps, w.rowMeters, w.round])).toBe(snap);
+    expect(w.clock.t).toBe(t);
+    expect(wodScore(w).timeSec).toBe(t);
+  });
+
+  it('시간 제한 안에 못 끝내면 CAP 으로 기록한다', () => {
+    const w = createWod({ wodId: 'fortime3' });
+    startWod(w);
+    w.points = 12;
+    stepWod(w, false, 700);
+    expect(w.phase).toBe('done');
+    expect(w.result.completed).toBe(false);
+    expect(wodScore(w).text).toBe('CAP 12점');
+    expect(wodScore(w).completed).toBe(false);
+  });
+
+  it('체력 전략이 완주 시간에 영향을 준다(쉬는 pace 봇과 안 쉬는 rush 봇의 시간이 다르다)', () => {
+    const rush = run('rush');
+    const pace = run('pace');
+    expect(rush.completed && pace.completed).toBe(true);
+    expect(rush.t).not.toBeCloseTo(pace.t, 0);
+    expect(Math.max(rush.t, pace.t)).toBeLessThan(WODS.fortime3.timeCapSec);
+  });
+
+  it('조작 B 로도 완주한다', () => {
+    const r = run('rush', 1, 'B');
+    expect(r.completed).toBe(true);
+    expect(r.points).toBe(60);
+  });
+
+  it('시계는 완주 전에는 지난 시간, AMRAP 은 남은 시간을 보여 준다', () => {
+    const f = createWod({ wodId: 'fortime3' });
+    expect(clockText(f)).toBe('00:00');
+    f.clock.t = 75;
+    expect(clockText(f)).toBe('01:15');
+    const a = createWod();
+    expect(clockText(a)).toBe('12:00');
+    a.clock.t = 75;
+    expect(clockText(a)).toBe('10:45');
+  });
+});
+
+describe('setWodDef', () => {
+  it('시작 대기에서 바꾸면 조작과 중량이 이어진다', () => {
+    const w = createWod({ mode: 'B', loadRel: 0.8 });
+    expect(setWodDef(w, 'intro5')).toBe(true);
+    expect(w.def.id).toBe('intro5');
+    expect(w.mode).toBe('B');
+    expect(w.loadRel).toBe(0.8);
+    expect(w.clock.timeCapSec).toBe(300);
+  });
+
+  it('도는 중에는 거절한다', () => {
+    const w = createWod();
+    startWod(w);
+    expect(setWodDef(w, 'fortime3')).toBe(false);
+    expect(w.def.id).toBe(DEFAULT_WOD_ID);
+  });
+
+  it('재시작과 연습 뒤에도 같은 WOD 다', () => {
+    const w = createWod({ wodId: 'fortime3' });
+    startWod(w);
+    resetWod(w);
+    expect(w.def.id).toBe('fortime3');
+    expect(startPractice(w, 'burpee')).toBe(true);
+    expect(w.def.id).toBe('fortime3');
+  });
+
+  it('끝난 판 뒤에는 바꿀 수 있다', () => {
+    const w = createWod();
+    startWod(w);
+    stepWod(w, false, 800);
+    expect(w.phase).toBe('done');
+    expect(setWodDef(w, 'intro5')).toBe(true);
+    expect(w.phase).toBe('ready');
+  });
+});
+
+describe('HUD 모델', () => {
+  it('포 타임은 ROUND n / N 을 보여 주고 AMRAP 은 ROUND n 이다', () => {
+    expect(hudModel(createWod({ wodId: 'fortime3' })).roundLabel).toBe('ROUND 1 / 3');
+    expect(hudModel(createWod()).roundLabel).toBe('ROUND 1');
+  });
+
+  it('시작 화면 설명이 정의에서 만들어진다', () => {
+    expect(wodDesc(WODS.amrap12)).toBe(
+      '12분 AMRAP: 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다',
+    );
+    expect(wodDesc(WODS.fortime3)).toContain('3라운드 포 타임');
+    expect(hudModel(createWod({ wodId: 'intro5' })).wodName).toBe('입문 5분 AMRAP');
+  });
+
+  it('화이트보드 글: 기본 판은 기존 글과 같고 다른 판은 정의를 따른다', () => {
+    expect(boardLinesOf(WODS.amrap12)).toEqual([
+      'TODAY WOD',
+      'AMRAP 12:00',
+      '10  DEADLIFT',
+      '10  BURPEE',
+      '200 m  ROW',
+    ]);
+    expect(boardLinesOf(WODS.intro5)[1]).toBe('AMRAP 05:00');
+    expect(boardLinesOf(WODS.fortime3)).toEqual([
+      'TODAY WOD',
+      '3 ROUNDS FOR TIME',
+      '5  DEADLIFT',
+      '5  BURPEE',
+      '100 m  ROW',
+    ]);
+  });
+});

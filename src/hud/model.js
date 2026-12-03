@@ -1,6 +1,6 @@
 // HUD 가 그릴 값을 wod 상태에서 뽑는다. DOM 을 모르는 순수 함수라 시험할 수 있다.
 
-import { progressOf, timeLeftText, wodScore, TUNE as WOD } from '../core/wod.js';
+import { clockText, progressOf, wodScore, TUNE as WOD } from '../core/wod.js';
 import { TUNE as STAMINA } from '../core/stamina.js';
 import { COMMAND_EXERCISES, cueWindow, formScore } from '../core/command.js';
 import { COMMANDS, CMD_TUNE } from '../data/commands.js';
@@ -10,6 +10,34 @@ export const MODE_LABEL = {
   B: '후보 B  리듬 막대',
   C: '후보 C  방향키 커맨드',
 };
+
+// 시작 화면의 한 줄 설명. 정의에서 만든다.
+const EX_NAME = { deadlift: '데드리프트', burpee: '버피', rowing: '로잉' };
+export function wodDesc(def) {
+  const moves = def.movements
+    .map((m) => `${EX_NAME[m.ex]} ${m.target}${m.ex === 'rowing' ? 'm' : ''}`)
+    .join(', ');
+  if (def.type === 'fortime') {
+    return `${def.rounds}라운드 포 타임 (${Math.round(def.timeCapSec / 60)}분 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
+  }
+  return `${Math.round(def.timeCapSec / 60)}분 AMRAP: ${moves} 를 한 라운드로 돈다`;
+}
+
+// 박스 벽 화이트보드 5줄(제목, WOD 이름, 운동 3줄). 정의에서 만든다.
+const BOARD_EX = { deadlift: 'DEADLIFT', burpee: 'BURPEE', rowing: 'ROW' };
+export function boardLinesOf(def) {
+  const title =
+    def.type === 'fortime'
+      ? `${def.rounds} ROUNDS FOR TIME`
+      : `AMRAP ${clockLabel(def.timeCapSec)}`;
+  const moves = def.movements.map((m) =>
+    m.ex === 'rowing' ? `${m.target} m  ${BOARD_EX[m.ex]}` : `${m.target}  ${BOARD_EX[m.ex]}`,
+  );
+  return ['TODAY WOD', title, ...moves];
+}
+
+const clockLabel = (sec) =>
+  `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
 export const MODE_HELP = {
   A: '데드리프트: 누르고 있다가 락아웃에서 놓는다. 버피: 누르고 가슴이 닿으면 놓고, 일어나 발을 당긴 뒤 다시 누르면 점프. 로잉: 당기고 놓고를 되풀이.',
@@ -126,8 +154,14 @@ export function hudModel(w, totals = null) {
     mode: w.mode,
     modeLabel: MODE_LABEL[w.mode],
     help: MODE_HELP[w.mode],
-    time: timeLeftText(w),
+    time: clockText(w),
     round: w.round + 1,
+    roundLabel:
+      w.def.type === 'fortime'
+        ? `ROUND ${Math.min(w.round + 1, w.def.rounds)} / ${w.def.rounds}`
+        : `ROUND ${w.round + 1}`,
+    wodName: w.def.name,
+    wodDesc: wodDesc(w.def),
     exLabel: prog.label,
     count: prog.unit
       ? `${prog.done} / ${prog.target} ${prog.unit}`
@@ -143,6 +177,8 @@ export function hudModel(w, totals = null) {
     result: {
       points: sc.points,
       text: sc.text,
+      completed: !!sc.completed,
+      wodName: w.def.name,
       noReps: w.noRepCount,
       deadlift: w.reps.deadlift,
       burpee: w.reps.burpee,

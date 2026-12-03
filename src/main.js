@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frameDt, splitDt } from './core/clock.js';
+import { isWodId, nextWodId } from './data/wods.js';
+import { boardLinesOf } from './hud/model.js';
 import { isMuted, setMuted } from './hud/voice.js';
 import {
   cmdTotals,
@@ -10,12 +12,13 @@ import {
   isRealtimeRun,
   resetWod,
   selectExercise,
+  setWodDef,
   setWodLoad,
   setWodMode,
   startPractice,
   startWod,
   stepWod,
-  timeLeftText,
+  clockText,
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
@@ -324,7 +327,8 @@ function drawGym() {
         restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
       });
   }
-  game.boxFx?.setTimer(timeLeftText(wod));
+  game.boxFx?.setTimer(clockText(wod));
+  game.boxFx?.setBoard(boardLinesOf(wod.def));
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -497,6 +501,14 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// W 키: 시작 대기에서 다음 WOD 로(도는 중이나 연습 중에는 안 바뀐다)
+function chooseNextWod() {
+  if (wod.phase === 'run' || wod.practice) return;
+  setWodDef(wod, nextWodId(wod.def.id));
+  game.keys.length = 0;
+  draw();
+}
+
 function restart() {
   resetWod(wod);
   game.swallow = game.pull; // 누르고 있던 스페이스로 바로 시작하지 않는다
@@ -578,6 +590,9 @@ window.addEventListener('keydown', (e) => {
     setWodMode(wod, MODE_NEXT[wod.mode]);
     game.keys.length = 0; // 이전 조작에서 쌓인 방향키는 버린다
     if (game.manual) draw();
+  } else if (e.code === 'KeyW') {
+    if (e.repeat) return;
+    chooseNextWod();
   } else if (e.code === 'KeyR') {
     if (e.repeat) return;
     restart();
@@ -703,7 +718,9 @@ if (DEV) {
         loadRel: wod.loadRel,
         ex: wod.ex,
         t: wod.clock.t,
-        timeLeft: timeLeftText(wod),
+        timeLeft: clockText(wod),
+        wodId: wod.def.id,
+        result: wod.result ? { ...wod.result } : null,
         points: sc.points,
         text: sc.text,
         round: wod.round,
@@ -742,6 +759,13 @@ if (DEV) {
     setMode: (mode) => {
       setWodMode(wod, mode);
       draw();
+    },
+    // WOD 정의를 바꾼다(시작 대기나 끝난 뒤만). 성공하면 true
+    setWod: (id) => {
+      if (!isWodId(id)) throw new Error(`알 수 없는 WOD: ${id}`);
+      const ok = setWodDef(wod, id);
+      if (ok) draw();
+      return ok;
     },
     restart,
     practice,

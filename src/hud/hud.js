@@ -33,6 +33,8 @@ export function createHud() {
     help: $('help'),
     start: $('start'),
     startMode: $('start-mode'),
+    startDesc: $('start-desc'),
+    startWod: $('start-wod'),
     result: $('result'),
     resScore: $('res-score'),
     resRounds: $('res-rounds'),
@@ -107,7 +109,9 @@ export function createHud() {
       setText(el.resMode, m.modeLabel);
       setText(el.help, m.help);
       setText(el.timer, m.practice ? '연습' : m.time);
-      setText(el.round, m.practice ? '점수 없음' : `ROUND ${m.round}`);
+      setText(el.round, m.practice ? '점수 없음' : m.roundLabel);
+      setText(el.startDesc, m.wodDesc);
+      setText(el.startWod, `WOD: ${m.wodName}`);
       setText(el.exName, m.transition ? 'NEXT...' : m.exLabel);
       setText(el.exCount, m.count);
       setText(el.score, m.practice ? '' : `${m.points} 점`);
