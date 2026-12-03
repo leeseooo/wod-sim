@@ -232,3 +232,8 @@ html.reduce-motion *::after {
   font: inherit;
   cursor: pointer;
 }
+/* 시작할 때 깨진 저장을 알리는 띠: 새로고침 띠와 겹쳐도 둘 다 보이게 조금 아래에 둔다 */
+.rb-notice {
+  top: calc(max(8px, env(safe-area-inset-top)) + 56px);
+  z-index: 59;
+}

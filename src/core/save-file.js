@@ -12,14 +12,15 @@
 //  - 적용은 「덮어쓰기」다: 허용 키는 파일에 있으면 쓰고 없으면 지운다. 다른 판의 지갑과 일지가 섞이지 않게 하려는 것이다.
 //    허용 목록 밖의 키(설정, 음악)는 건드리지 않는다.
 //  - 쓰다가 하나라도 실패하거나 읽어 보니 다르면 쓰기 전 값으로 되돌린다(전부 아니면 전무).
-//  - 모르는 미래 버전은 거절한다. 옛 버전 마이그레이션과 손상 복구는 STEP 17 의 몫이다.
+//  - 모르는 미래 버전은 거절한다. 옛 버전은 core/save-schema.js 의 이전 틀로 읽을 수 있으면 받아들이고(STEP 17), 손상 복구는 core/save-guard.js 가 읽을 때 한다.
 
-import { ATHLETE_KEY, parseAthlete } from './athlete.js';
-import { CAREER_KEY, parseCareer } from './competition.js';
-import { DAY_KEY, parseDay } from './day.js';
+import { ATHLETE_KEY } from './athlete.js';
+import { CAREER_KEY } from './competition.js';
+import { DAY_KEY } from './day.js';
 import { WALLET_KEY, parseWallet } from './economy.js';
-import { parseBarbell } from './plates.js';
 import { STORAGE_KEY as PROFILE_KEY } from './profile.js';
+import { lastGoodKeyOf, quarantineKeyOf } from './save-guard.js';
+import { checkRaw, labelOfKey } from './save-schema.js';
 import { LOG_KEY, parseLog } from './training-log.js';
 import { HISTORY_KEY } from './wod-weights.js';
 // 원판 구성의 저장 키는 그 모델(DOM 을 모르는 순수 파일)이 갖고 있다.
@@ -50,16 +51,10 @@ const KEY_SET = new Set(SAVE_KEYS);
 const K = Object.freeze({ profile: PROFILE_KEY, log: LOG_KEY, wallet: WALLET_KEY });
 
 // 허용 키를 사람이 읽는 이름으로(확인 문구와 오류 글에 쓴다)
-export const KEY_LABELS = Object.freeze({
-  [PROFILE_KEY]: '캐릭터',
-  [ATHLETE_KEY]: '능력치',
-  [LOG_KEY]: '훈련일지',
-  [WALLET_KEY]: '지갑',
-  [DAY_KEY]: '날짜',
-  [CAREER_KEY]: '대회 기록',
-  [HISTORY_KEY]: '들어올린 기록',
-  [BARBELL_KEY]: '원판 구성',
-});
+// 이름은 core/save-schema.js 의 키별 형식 정의가 갖고 있다(STEP 17).
+export const KEY_LABELS = Object.freeze(
+  Object.fromEntries(SAVE_KEYS.map((k) => [k, labelOfKey(k)])),
+);
 const labelOf = (key) => (key === 'pair' ? '지갑과 훈련일지' : (KEY_LABELS[key] ?? key));
 
 // 다른 창의 'storage' 이벤트가 이 게임의 저장을 바꾼 것인지(key 가 null 이면 저장소를 통째로 비운 것)
@@ -81,8 +76,10 @@ export const REJECT_TEXT = Object.freeze({
   'bad-value': '파일 안의 저장 값이 올바르지 않아요',
   'no-data': '파일에 가져올 저장이 없어요',
   broken: '내보낼 수 없어요(깨진 저장)',
+  'broken-future': '내보낼 수 없어요(더 새 버전의 저장)',
   download: '파일을 내려받지 못했어요',
   'bad-content': '파일 안의 저장 내용이 깨져 있어요',
+  'future-key': '더 새 버전에서 만든 저장이 들어 있어서 다룰 수 없어요',
   pair: '파일의 지갑과 훈련일지가 서로 맞지 않아요',
   busy: '지금은 가져올 수 없어요(판이 도는 중이에요)',
   write: '저장하지 못해서 원래대로 되돌렸어요',
@@ -94,7 +91,9 @@ export function rejectMessage(reason, key) {
   const base = REJECT_TEXT[reason] ?? '실패했어요';
   if (!key) return base;
   if (reason === 'broken') return `내보낼 수 없어요(깨진 저장: ${labelOf(key)})`;
-  if (reason === 'bad-content' || reason === 'bad-value') return `${base}(${labelOf(key)})`;
+  if (reason === 'broken-future') return `내보낼 수 없어요(더 새 버전의 저장: ${labelOf(key)})`;
+  if (reason === 'bad-content' || reason === 'bad-value' || reason === 'future-key')
+    return `${base}(${labelOf(key)})`;
   return base;
 }
 
@@ -119,7 +118,8 @@ export function saveFileName(date) {
 // 저장소의 허용 키를 봉투로 만든다. opts.exportedAt 은 부르는 쪽이 넘긴 문자열(ISO 시각 등)이고 없으면 빼 둔다.
 // 만든 글은 가져오기와 같은 검사(parseSaveFile)를 한 번 거친다. 이 기기의 저장이 깨져 있으면 가져올 수 없는 파일을
 // 내려받게 하지 않고 어느 저장이 문제인지 알린다.
-// 돌려주는 값: { ok: true, file, text, count } | { ok: false, reason: 'no-storage' | 'read' | 'empty' | 'too-big' | 'broken', key? }
+// 돌려주는 값: { ok: true, file, text, count } | { ok: false, reason: 'no-storage' | 'read' | 'empty' | 'too-big' | 'broken' | 'broken-future', key? }
+// (broken-future: 이 기기의 저장 중 하나가 더 새 버전에서 만든 것이라 내보내지 않는다. 깨진 것과 구분해 알린다)
 export function buildSaveFile(storage, opts = {}) {
   if (!storage) return { ok: false, reason: 'no-storage' };
   const keys = {};
@@ -143,7 +143,7 @@ export function buildSaveFile(storage, opts = {}) {
   if (!check.ok)
     return {
       ok: false,
-      reason: 'broken',
+      reason: check.reason === 'future-key' ? 'broken-future' : 'broken',
       key: check.key ?? (check.reason === 'pair' ? 'pair' : undefined),
     };
   return { ok: true, file, text, count };
@@ -151,26 +151,9 @@ export function buildSaveFile(storage, opts = {}) {
 
 // ---------- 가져오기: 검증 ----------
 
-// 키마다 「그 모듈이 이 값을 읽을 수 있는가」. 모듈이 깨졌다고 알리는 값(invalid)은 새 값으로 갈아엎기 전에 막는다.
-// 프로필과 지난 중량 기록은 모듈이 너그럽게 고쳐 읽으니 JSON 모양만 본다.
-const VALIDATORS = {
-  [PROFILE_KEY]: (raw) => isPlain(jsonOrNull(raw)),
-  [ATHLETE_KEY]: (raw) => !parseAthlete(raw).invalid,
-  [LOG_KEY]: (raw) => !parseLog(raw).invalid,
-  [WALLET_KEY]: (raw) => !parseWallet(raw).invalid,
-  [DAY_KEY]: (raw) => !parseDay(raw).invalid,
-  [CAREER_KEY]: (raw) => !parseCareer(raw).invalid,
-  [HISTORY_KEY]: (raw) => Array.isArray(jsonOrNull(raw)),
-  [BARBELL_KEY]: (raw) => !parseBarbell(raw).invalid,
-};
-
-function jsonOrNull(raw) {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
+// 키마다 「지금 코드가 이 값을 읽을 수 있는가」(그대로 읽히거나 옛 버전을 올릴 수 있는가)는 core/save-schema.js 의
+// 판정을 쓴다. 읽을 때(core/save-guard.js)와 같은 판정이라 파일 검사와 불러올 때의 검사가 어긋나지 않는다.
+// 올릴 수 있는 옛 값은 원문 그대로 저장소에 쓰고, 다음에 읽을 때 올린다.
 
 // 파일 글자를 검증한다. 하나라도 어긋나면 { ok: false, reason, key? }.
 // 통과하면 { ok: true, keys, ignored, exportedAt }: keys 는 허용 키만 모은 새 객체(원문 그대로), ignored 는 무시한 키 이름.
@@ -206,10 +189,16 @@ export function parseSaveFile(text) {
   for (const name of SAVE_KEYS) if (name in keys) ordered[name] = keys[name];
   if (Object.keys(ordered).length === 0) return { ok: false, reason: 'no-data', ignored };
 
+  // 지갑과 일지 쌍은 지금 형식으로 올린 원문으로 견준다
+  const readable = {};
   for (const [name, raw] of Object.entries(ordered)) {
-    if (!VALIDATORS[name](raw)) return { ok: false, reason: 'bad-content', key: name };
+    const c = checkRaw(name, raw);
+    if (c.status === 'future') return { ok: false, reason: 'future-key', key: name };
+    if (c.status !== 'ok' && c.status !== 'migrated')
+      return { ok: false, reason: 'bad-content', key: name };
+    readable[name] = c.status === 'ok' ? raw : c.raw;
   }
-  const pair = checkPair(ordered);
+  const pair = checkPair(readable);
   if (!pair.ok) return { ok: false, reason: 'pair' };
   return {
     ok: true,
@@ -324,6 +313,17 @@ export function applyImport(storage, parsed) {
       if (next === null) storage.removeItem(key);
       else storage.setItem(key, next);
       if (storage.getItem(key) !== next) throw new Error('verify');
+    }
+    // 성공했으면 건드린 키의 옛 백업(lastGood)과 보관본(quarantine)은 가져오기 전 저장의 것이라 지운다.
+    // 남겨 두면 가져온 저장이 나중에 깨질 때 가져오기 전 상태로 되돌려 버린다. 롤백했을 때는 지우지 않는다.
+    for (const key of touched) {
+      for (const d of [lastGoodKeyOf(key), quarantineKeyOf(key)]) {
+        try {
+          storage.removeItem(d);
+        } catch {
+          // 지우지 못했다
+        }
+      }
     }
     return { ok: true, wrote: touched.length };
   } catch {
