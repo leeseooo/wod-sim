@@ -1,6 +1,6 @@
 // 유튜브 검색(YouTube Data API v3 search.list)과 로컬 키 설정 읽기. 네트워크는 fetch 를 받아서 쓴다(시험은 가짜를 넣는다).
 //
-// 키 파일은 저장소가 공개라 git 에 올리지 않는다: wod-sim/local/music.config.json (.gitignore 의 wod-sim/local/ 에 걸려 있다).
+// 키 파일은 저장소가 공개라 git 에 올리지 않는다: local/music.config.json (.gitignore 의 local/ 에 걸려 있다).
 // 파일 모양(예시):
 //   { "apiKey": "<YouTube Data API v3 키>" }
 // 키는 Google Cloud 콘솔에서 YouTube Data API v3 를 켜고 만든다. 개발 서버(DEV)에서만 읽고 배포 빌드에는 들어가지 않는다.
@@ -45,7 +45,7 @@ export function pickMusicConfig(found) {
   return first === undefined ? null : parseMusicConfig(first);
 }
 
-// 경로는 이 파일 기준이다: src/music/ -> wod-sim/local/music.config.json (없으면 빈 객체)
+// 경로는 이 파일 기준이다: src/music/ -> local/music.config.json (없으면 빈 객체)
 const found = import.meta.env.DEV
   ? import.meta.glob('../../local/music.config.json', { import: 'default' })
   : {};

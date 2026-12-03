@@ -1,10 +1,10 @@
 // 바벨 원판(src/render/barbell-plates.js) 확인 페이지. 헤드리스 점검 스크립트(plates-shots.mjs)가 window.__plates 로 조종한다.
 // 박스와 같은 조명(createScene)에 바벨 GLB 를 놓고 원판을 끼운다. 선수는 필요할 때만 세운다.
 import * as THREE from 'three';
-import { createScene, loadModel, frameCamera } from '/wod-sim/src/render/scene.js';
-import { createRig, applyDeadlift } from '/wod-sim/src/render/pose.js';
-import { createBarbellPlates } from '/wod-sim/src/render/barbell-plates.js';
-import { createBarbell } from '/wod-sim/src/core/plates.js';
+import { createScene, loadModel, frameCamera } from '/src/render/scene.js';
+import { createRig, applyDeadlift } from '/src/render/pose.js';
+import { createBarbellPlates } from '/src/render/barbell-plates.js';
+import { createBarbell } from '/src/core/plates.js';
 
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);

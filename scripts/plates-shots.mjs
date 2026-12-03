@@ -1,5 +1,5 @@
 // 바벨 원판 점검: 개발 서버를 띄우고 원판 구성별 스크린샷을 찍는다.
-// 사용: node wod-sim/scripts/plates-shots.mjs [출력폴더] [접미사]   (호출 위치는 워크트리 루트)
+// 사용: node scripts/plates-shots.mjs [출력폴더] [접미사]   (호출 위치는 워크트리 루트)
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import process from 'node:process';
@@ -14,7 +14,7 @@ const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 mkdirSync(OUT, { recursive: true });
 
 let vite = null;
-const alive = await fetch(`http://127.0.0.1:${PORT}/wod-sim/scripts/plates-view.html`)
+const alive = await fetch(`http://127.0.0.1:${PORT}/scripts/plates-view.html`)
   .then((r) => r.ok)
   .catch(() => false);
 if (!alive) {
@@ -66,7 +66,7 @@ try {
     if (m.type() === 'error' || m.type() === 'warning')
       errors.push(`${m.type()}: ${m.text().slice(0, 300)}`);
   });
-  await page.goto(`http://127.0.0.1:${PORT}/wod-sim/scripts/plates-view.html`);
+  await page.goto(`http://127.0.0.1:${PORT}/scripts/plates-view.html`);
   await page.waitForFunction(() => window.__platesReady, null, { timeout: 120000 });
   await page.evaluate(() => window.__plates.resize(1280, 720));
   const only = process.env.ONLY?.split(',');

@@ -1,6 +1,6 @@
 // 캐릭터 만들기 점검: 처음 실행(저장값 없음)에서 화면이 뜨는지, 키로 조작되는지, 게임 키가 새지 않는지,
 // 끝내면 프로필이 저장되는지 확인하고 스크린샷을 남긴다(데스크톱 1280x720, 폰 390x844).
-// 사용: node wod-sim/scripts/creator-shots.mjs [출력폴더]   (워크트리 루트에서, 개발 서버가 PORT 에 떠 있어야 한다)
+// 사용: node scripts/creator-shots.mjs [출력폴더]   (워크트리 루트에서, 개발 서버가 PORT 에 떠 있어야 한다)
 import { mkdirSync } from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 const OUT = process.argv[2] || '/tmp/wod-sim-creator';
 const PORT = Number(process.env.PORT ?? 5197);
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const url = `http://127.0.0.1:${PORT}/wod-sim/index.html`;
+const url = `http://127.0.0.1:${PORT}/index.html`;
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch({

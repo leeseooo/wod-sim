@@ -1,5 +1,5 @@
 // local/route.config.json 의 bbox 안 OSM 데이터를 Overpass 로 받아 local/osm-raw.json 에 쓴다.
-// 사용: node wod-sim/scripts/fetch-osm.mjs   (한 번 받아 두면 build-town-data.mjs 는 네트워크가 필요 없다)
+// 사용: node scripts/fetch-osm.mjs   (한 번 받아 두면 build-town-data.mjs 는 네트워크가 필요 없다)
 // 개인 정보를 보내지 않는다. 박스 범위와 일반적인 User-Agent 만 간다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';

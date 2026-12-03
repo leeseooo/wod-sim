@@ -3,7 +3,7 @@
 //   face-<id>  한 명씩 얼굴 가까이
 //   walk-<id>  걷는 몇 프레임(옆모습)
 //   dog-<anim> 강아지 서기, 걷기, 앉기
-// 사용: node wod-sim/scripts/people-shots.mjs [출력폴더]   (워크트리 루트에서)
+// 사용: node scripts/people-shots.mjs [출력폴더]   (워크트리 루트에서)
 // 삼각형 수, 드로우콜 수, 키(m)도 출력한다. 이미 개발 서버가 PORT 에 떠 있으면 그것을 쓴다.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -20,7 +20,7 @@ mkdirSync(OUT, { recursive: true });
 
 async function serverUp() {
   try {
-    const r = await fetch(`${URL_BASE}/wod-sim/scripts/people-view.html`);
+    const r = await fetch(`${URL_BASE}/scripts/people-view.html`);
     return r.ok;
   } catch {
     return false;
@@ -53,7 +53,7 @@ try {
     if (m.type() === 'error' || m.type() === 'warning')
       errors.push(`${m.type()}: ${m.text().slice(0, 300)}`);
   });
-  await page.goto(`${URL_BASE}/wod-sim/scripts/people-view.html`);
+  await page.goto(`${URL_BASE}/scripts/people-view.html`);
   await page.waitForFunction(() => window.__peopleReady, null, { timeout: 120000 });
 
   const ids = await page.evaluate(() => window.__people.mods.data.ALL_NPCS.map((n) => n.id));

@@ -1,9 +1,9 @@
 // 사람과 강아지 빌더(src/render/people) 확인 페이지. 헤드리스 점검 스크립트(people-shots.mjs)가 window.__people 로 조종한다.
 // 박스와 같은 조명(createScene)에 6명을 나란히 세우고, 비교용으로 기존 선수 GLB 를 옆에 세울 수 있다.
 import * as THREE from 'three';
-import { createScene, loadModel } from '/wod-sim/src/render/scene.js';
-import { createRig } from '/wod-sim/src/render/pose.js';
-import { applyWalk } from '/wod-sim/src/render/pose-walk.js';
+import { createScene, loadModel } from '/src/render/scene.js';
+import { createRig } from '/src/render/pose.js';
+import { applyWalk } from '/src/render/pose-walk.js';
 
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);
@@ -18,9 +18,9 @@ const mods = {};
 async function loadMods() {
   try {
     const [data, person, dog] = await Promise.all([
-      import('/wod-sim/src/data/people.js'),
-      import('/wod-sim/src/render/people/person.js'),
-      import('/wod-sim/src/render/people/dog.js'),
+      import('/src/data/people.js'),
+      import('/src/render/people/person.js'),
+      import('/src/render/people/dog.js'),
     ]);
     Object.assign(mods, { data, person, dog });
   } catch (e) {

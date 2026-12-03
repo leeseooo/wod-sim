@@ -1,5 +1,5 @@
 // 4단계 프로토타입 화면 점검: 시작 대기, 후보 A 플레이, 후보 B 플레이, 결과 화면을 찍는다.
-// 사용: node wod-sim/scripts/proto-shot.mjs <url> <출력 폴더>
+// 사용: node scripts/proto-shot.mjs <url> <출력 폴더>
 // 봇이 대신 눌러 주는 개발 훅(botAdvance)으로 한 판의 중간과 끝을 만든다. 키보드 쪽(Space, Tab, R)은 실제 키 입력으로 시험한다.
 import process from 'node:process';
 import { mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { skipCreator } from './skip-creator.mjs';
 
 const [url, dir] = process.argv.slice(2);
 if (!url || !dir) {
-  console.error('사용: node wod-sim/scripts/proto-shot.mjs <url> <출력 폴더>');
+  console.error('사용: node scripts/proto-shot.mjs <url> <출력 폴더>');
   process.exit(2);
 }
 mkdirSync(dir, { recursive: true });

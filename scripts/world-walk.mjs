@@ -1,6 +1,6 @@
 // 월드 걷기 봇: 길찾기 봇이 방향키 입력만으로 stepWorld 를 돌려 집 침대에서 박스 문까지, 다시 침대까지 걷는다.
 // 걸린 시뮬레이션 초와 걸은 거리를 찍는다. 성공 기준: 동네 구간 도보 25~60초.
-// 사용: node wod-sim/scripts/world-walk.mjs
+// 사용: node scripts/world-walk.mjs
 import process from 'node:process';
 import { findPath } from '../src/world/pathfind.js';
 import { PLACES } from '../src/world/map.js';

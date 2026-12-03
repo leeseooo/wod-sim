@@ -1,5 +1,5 @@
 // 선수 모델(render/player) 포즈별 스크린샷. f- 로 시작하는 이름은 여자와 다른 색으로 입힌다.
-// 사용: node wod-sim/scripts/player-shots.mjs [출력폴더] [이름 걸러내기(정규식)]   (워크트리 루트에서)
+// 사용: node scripts/player-shots.mjs [출력폴더] [이름 걸러내기(정규식)]   (워크트리 루트에서)
 // 이미 개발 서버가 PORT(기본 5197)에 떠 있으면 그것을 쓴다.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -69,7 +69,7 @@ const LOOKS = {
 
 async function serverUp() {
   try {
-    return (await fetch(`${BASE}/wod-sim/scripts/player-view.html`)).ok;
+    return (await fetch(`${BASE}/scripts/player-view.html`)).ok;
   } catch {
     return false;
   }
@@ -94,7 +94,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`error: ${m.text().slice(0, 300)}`);
   });
-  await page.goto(`${BASE}/wod-sim/scripts/player-view.html`);
+  await page.goto(`${BASE}/scripts/player-view.html`);
   await page.waitForFunction(() => window.__playerReady, null, { timeout: 120000 });
   console.log('stats', await page.evaluate(() => window.__player.stats()));
   await page.evaluate(() => window.__player.resize(640, 640));

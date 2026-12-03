@@ -1,12 +1,12 @@
 // 선수 모델(src/render/player) 확인 페이지. 헤드리스 점검 스크립트(player-shots.mjs)가 window.__player 로 조종한다.
 import * as THREE from 'three';
-import { createScene, loadModel } from '/wod-sim/src/render/scene.js';
-import { createRig, applyDeadlift, resetPose } from '/wod-sim/src/render/pose.js';
-import { applyBurpee } from '/wod-sim/src/render/pose-burpee.js';
-import { applyRowing } from '/wod-sim/src/render/pose-rowing.js';
-import { applyWalk } from '/wod-sim/src/render/pose-walk.js';
-import { bodyAt } from '/wod-sim/src/core/rowing.js';
-import { createPlayer, applyLook, loadPlayerBase } from '/wod-sim/src/render/player/index.js';
+import { createScene, loadModel } from '/src/render/scene.js';
+import { createRig, applyDeadlift, resetPose } from '/src/render/pose.js';
+import { applyBurpee } from '/src/render/pose-burpee.js';
+import { applyRowing } from '/src/render/pose-rowing.js';
+import { applyWalk } from '/src/render/pose-walk.js';
+import { bodyAt } from '/src/core/rowing.js';
+import { createPlayer, applyLook, loadPlayerBase } from '/src/render/player/index.js';
 
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);

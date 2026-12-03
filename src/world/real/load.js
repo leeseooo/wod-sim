@@ -1,4 +1,4 @@
-// 실제 동네 데이터 불러오기. 데이터 파일(wod-sim/local/town-data.json)은 개인 위치 정보라 git 에 올리지 않는다.
+// 실제 동네 데이터 불러오기. 데이터 파일(local/town-data.json)은 개인 위치 정보라 git 에 올리지 않는다.
 // 파일이 없거나 모양이 틀리면 조용히 null 을 돌려주고, 게임은 기존 로우폴리 동네로 돈다(CI 와 새 클론도 그렇다).
 //
 // 번들러 호환: import.meta.glob 은 없는 파일이면 빈 객체를 준다(빌드가 깨지지 않는다).
@@ -45,7 +45,7 @@ export function pickTownData(found, warn = () => {}) {
   return data;
 }
 
-// 경로는 이 파일 기준이다: src/world/real/ -> wod-sim/local/town-data.json
+// 경로는 이 파일 기준이다: src/world/real/ -> local/town-data.json
 const found = import.meta.env.DEV
   ? import.meta.glob('../../../local/town-data.json', { import: 'default' })
   : {};

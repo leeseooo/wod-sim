@@ -1,12 +1,12 @@
 // 바벨 원판 패널을 Chrome 으로 실제로 눌러 본다(개발 서버가 떠 있어야 한다).
-// 사용: node wod-sim/scripts/plates-e2e.mjs [url]   기본 http://127.0.0.1:5173/wod-sim/index.html
+// 사용: node scripts/plates-e2e.mjs [url]   기본 http://127.0.0.1:5173/index.html
 // 마우스, 터치, 키보드로 끼우고 빼고, 새로고침 뒤에도 남는지, 와드 중에 잠기고 결과 화면에 무게가 나오는지 본다.
 import assert from 'node:assert/strict';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
 import { skipCreator } from './skip-creator.mjs';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:5173/wod-sim/index.html';
+const url = process.argv[2] ?? 'http://127.0.0.1:5173/index.html';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({
   executablePath: CHROME,

@@ -1,12 +1,12 @@
 // 개발 서버에 떠 있는 wod-sim 에서 WOD 를 시작하고 프레임 간격을 잰다.
-// 사용: node wod-sim/scripts/fps.mjs [url] [초=8]
+// 사용: node scripts/fps.mjs [url] [초=8]
 // 기준: 평균 55 fps 이상, 최악 1% 프레임 40 ms 이하이면 통과(종료 코드 0), 아니면 1.
 // 헤드리스 소프트웨어 렌더라 실기기보다 느리다. 통과하면 실기기도 충분하다는 뜻이고, 실패는 실기기에서 다시 본다.
 import process from 'node:process';
 import { chromium } from 'playwright-core';
 import { skipCreator } from './skip-creator.mjs';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:5197/wod-sim/index.html';
+const url = process.argv[2] ?? 'http://127.0.0.1:5197/index.html';
 const seconds = Number(process.argv[3] ?? 8);
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 

@@ -1,6 +1,6 @@
 // 조작 후보 C 봇 비교: 정확한 봇부터 연타 봇까지 12분 WOD 의 점수와 데드리프트 렙, 기술 점수를 찍는다(시드 고정, 코어만).
 // 기준: 연타(mash)와 무작위(random)가 정확한 봇의 데드리프트 렙의 절반 이하여야 한다.
-// 사용: node wod-sim/scripts/cmd-compare.mjs
+// 사용: node scripts/cmd-compare.mjs
 import process from 'node:process';
 import { compareCmd, practiceCmd, CMD_BOT_KINDS } from '../src/sim/cmd-bots.js';
 

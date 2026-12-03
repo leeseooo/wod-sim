@@ -1,5 +1,5 @@
 // 동네 소품 묶음(나무, 길가 소품) 점검: 나무 줄을 세워 가까이, 중간, 멀리 단계 모습을 찍는다.
-// 사용: PORT=5203 node wod-sim/scripts/town-kit-shots.mjs <출력폴더> [nokit]
+// 사용: PORT=5203 node scripts/town-kit-shots.mjs <출력폴더> [nokit]
 // 호출 위치는 워크트리 루트(vite 루트). 시험용 가짜 동네에 나무를 더 심어 찍는다(좌표는 출력하지 않는다).
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -52,7 +52,7 @@ try {
     },
     { nokit: NOKIT },
   );
-  await page.goto(`http://127.0.0.1:${PORT}/wod-sim/scripts/real-view.html`);
+  await page.goto(`http://127.0.0.1:${PORT}/scripts/real-view.html`);
   await page.waitForFunction(() => window.__realReady, null, { timeout: 120000 });
   const shots = [
     ['near', -122, 62, 22],

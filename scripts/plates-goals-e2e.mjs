@@ -1,5 +1,5 @@
 // 원판 자동 정렬과 무게 목표 세 선택지를 Chrome 으로 실제로 눌러 본다(개발 서버가 떠 있어야 한다).
-// 사용: node wod-sim/scripts/plates-goals-e2e.mjs [url] [스크린샷 폴더]
+// 사용: node scripts/plates-goals-e2e.mjs [url] [스크린샷 폴더]
 // 박스 안 장면만 찍는다(동네 지도 화면은 찍지 않는다).
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
@@ -7,7 +7,7 @@ import process from 'node:process';
 import { chromium } from 'playwright-core';
 import { skipCreator } from './skip-creator.mjs';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:5197/wod-sim/index.html';
+const url = process.argv[2] ?? 'http://127.0.0.1:5197/index.html';
 const OUT = process.argv[3] ?? '/tmp/wod-sim-goals';
 mkdirSync(OUT, { recursive: true });
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';

@@ -1,14 +1,14 @@
 // 박스 안 NPC 장면 스크린샷(개발 서버가 떠 있어야 한다). 박스 안쪽만 찍는다.
-// 사용: node wod-sim/scripts/npc-shots.mjs <출력 폴더> [url]
+// 사용: node scripts/npc-shots.mjs <출력 폴더> [url]
 //   찍는 것: 입구 전경, 승우와 정아(일하는 쪽과 쉬는 쪽), 상현, 접수대(채원과 캐슈), 말 걸기 안내와 대화창(운동 전과 후), 걷기 건너뛰기 단추(단추만 잘라 찍는다)
 import fs from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
 import { skipCreator } from './skip-creator.mjs';
 
-const [outDir, url = 'http://127.0.0.1:5197/wod-sim/index.html'] = process.argv.slice(2);
+const [outDir, url = 'http://127.0.0.1:5197/index.html'] = process.argv.slice(2);
 if (!outDir) {
-  console.error('사용: node wod-sim/scripts/npc-shots.mjs <출력 폴더> [url]');
+  console.error('사용: node scripts/npc-shots.mjs <출력 폴더> [url]');
   process.exit(2);
 }
 fs.mkdirSync(outDir, { recursive: true });

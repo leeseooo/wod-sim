@@ -1,5 +1,5 @@
 // OSM 원본(local/osm-raw.json) -> 게임용 동네 데이터(local/town-data.json) + 확인용 지도(local/town-map.svg).
-// 개인 위치 정보가 든 local/ 은 git 에 올리지 않는다. 사용: node wod-sim/scripts/build-town-data.mjs
+// 개인 위치 정보가 든 local/ 은 git 에 올리지 않는다. 사용: node scripts/build-town-data.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { buildTown, serializeTown, WALK_SPEED } from '../src/world/real/build.js';

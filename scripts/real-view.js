@@ -1,11 +1,11 @@
 // 실제 동네 렌더러(src/render/real) 시험 페이지. 헤드리스 점검 스크립트(real-shots.mjs)가 window.__real 로 조종한다.
 // 데이터는 local/town-data.json 이 있으면 그것을, 없으면 시험용 가짜 동네를 쓴다.
 import * as THREE from 'three';
-import { CAMERA_CFG, cameraSpec, FOV_DEG } from '/wod-sim/src/render/follow-camera.js';
+import { CAMERA_CFG, cameraSpec, FOV_DEG } from '/src/render/follow-camera.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadTownKit } from '/wod-sim/src/render/real/kit.js';
-import { createRealTown } from '/wod-sim/src/render/real/index.js';
-import { makeFixtureTown } from '/wod-sim/src/world/real/fixture.js';
+import { loadTownKit } from '/src/render/real/kit.js';
+import { createRealTown } from '/src/render/real/index.js';
+import { makeFixtureTown } from '/src/world/real/fixture.js';
 
 const canvas = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -17,7 +17,7 @@ renderer.toneMappingExposure = 1.0;
 
 async function loadData() {
   try {
-    const r = await fetch('/wod-sim/local/town-data.json');
+    const r = await fetch('/local/town-data.json');
     if (r.ok && (r.headers.get('content-type') ?? '').includes('json'))
       return { data: await r.json(), source: 'local' };
   } catch {
@@ -35,8 +35,8 @@ const t0 = performance.now();
 // window.__noKit 이 참이면(점검 스크립트가 미리 넣는다) 외부 모델 묶음 없이 코드로 만든 모양으로 그린다(전후 비교용)
 const kit = !window.__noKit
   ? await loadTownKit(THREE, new GLTFLoader(), {
-      trees: '/wod-sim/public/models/town-trees.glb',
-      props: '/wod-sim/public/models/town-props.glb',
+      trees: '/models/town-trees.glb',
+      props: '/models/town-props.glb',
     })
   : null;
 const town = createRealTown(THREE, data, { kit });

@@ -1,5 +1,5 @@
 // 봇 비교: 후보 A, B 에서 봇 넷이 12분을 돌아 낸 점수 표를 찍는다(시드 고정, 코어만).
-// 사용: node wod-sim/scripts/bot-compare.mjs
+// 사용: node scripts/bot-compare.mjs
 import process from 'node:process';
 import { compare, BOT_KINDS, SEEDS } from '../src/sim/bots.js';
 
