@@ -233,12 +233,15 @@ const sleep = (ms) => page.waitForTimeout(ms);
   await sleep(500);
   assert.equal(await page.evaluate(() => window.__wodSim.gamepadContext()), 'gym');
 
-  // Y 로 조작 바꾸기(Tab): A 와 C2 를 번갈아 돈다(B 와 C 는 STEP 21 에서 순환에서만 뺐다)
+  // Y 로 조작 바꾸기(Tab): A, C2, S 순서로 돈다(B 와 C 는 STEP 21 에서 순환에서만 뺐고, S 는 STEP 21-1 에서 더했다)
   const m0 = (await wod()).mode;
   await inject(pad(['y']));
   await inject(pad());
   const m1 = (await wod()).mode;
   assert.deepEqual([m0, m1], ['A', 'C2'], 'Y 로 조작이 A 에서 C2 로 안 바뀐다');
+  await inject(pad(['y']));
+  await inject(pad());
+  assert.equal((await wod()).mode, 'S', 'Y 를 한 번 더 누르면 S 가 되어야 한다');
   await inject(pad(['y']));
   await inject(pad());
   assert.equal((await wod()).mode, 'A', 'Y 를 한 번 더 누르면 A 로 돌아와야 한다');

@@ -1,6 +1,6 @@
 // 검수 자료 묶음: ChatGPT 검수에 그래픽, 애니메이션, 조작감까지 보이도록 플레이 영상과 스크린샷을 만든다(개발 서버가 떠 있어야 한다).
-// 사용: node scripts/review-pack.mjs [url] [male|female] [A|C2|B|C]   기본 http://127.0.0.1:5173/index.html male A
-// 조작을 주면 박스 연습과 WOD 를 그 조작으로 돌리고(C2 는 쥔 방향키를 봇이 갈아 누른다) 폴더 이름 끝에 조작을 붙인다.
+// 사용: node scripts/review-pack.mjs [url] [male|female] [A|C2|S|B|C]   기본 http://127.0.0.1:5173/index.html male A
+// 조작을 주면 박스 연습과 WOD 를 그 조작으로 돌리고(C2 는 쥔 방향키를 봇이 갈아 누르고, S 는 봇이 막대를 보고 스페이스를 톡 누른다) 폴더 이름 끝에 조작을 붙인다.
 // 결과: review-pack/<브랜치>@<커밋>/ 안에 play.mp4, 스크린샷, SUMMARY.md. review-pack/ 은 git 에 올리지 않는다(.gitignore). 사람이 ChatGPT 대화에 직접 첨부한다.
 //
 // 영상은 실제 시간으로 흐른다(건너뛰지 않는다): 집 걷기, 동네 걷기, 연습 3종(데드리프트, 버피, 로잉) 각 12~15초(스크린샷은 시작, 중간, 끝 무렵), WOD 앞 25초, 결과 화면.
@@ -13,7 +13,7 @@ import { chromium } from 'playwright-core';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/index.html';
 const sex = process.argv[3] === 'female' ? 'female' : 'male';
-const control = ['B', 'C', 'C2'].includes(process.argv[4]) ? process.argv[4] : 'A';
+const control = ['B', 'C', 'C2', 'S'].includes(process.argv[4]) ? process.argv[4] : 'A';
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD').replace(/[^\w.-]+/g, '-');
 const sha = git('rev-parse', '--short', 'HEAD');

@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { BEAT_BOT_KINDS, compareBeat, createBeatBot, practiceBeat, simulateBeat } from './beat-bots.js';
+
+const SEEDS = [1, 2, 3];
+
+describe('beat-bots: 시드 고정', () => {
+  it('같은 봇과 시드는 같은 점수를 낸다', () => {
+    expect(simulateBeat({ bot: 'human', seed: 2 }).points).toBe(simulateBeat({ bot: 'human', seed: 2 }).points);
+  });
+
+  it('연타 봇은 4 걸음마다 한 번 톡 누른다', () => {
+    const bot = createBeatBot('mash', { seed: 1 });
+    const w = { mode: 'S', ex: 'deadlift', phase: 'run', trans: null, clock: { t: 0 }, cmd: { state: 'idle' } };
+    let taps = 0;
+    let prev = false;
+    for (let i = 0; i < 24; i += 1) {
+      const raw = bot.think(w);
+      if (raw && !prev) taps += 1;
+      prev = raw;
+    }
+    expect(taps).toBe(6);
+  });
+
+  it('봇 종류가 다섯이다', () => {
+    expect(BEAT_BOT_KINDS).toEqual(['exact', 'human', 'late', 'random', 'mash']);
+  });
+});
+
+describe('beat-bots: 12분 WOD 기준선 v1.1', () => {
+  const r = compareBeat({ seeds: SEEDS });
+
+  it('정확한 봇은 세 운동을 다 돌고 판정은 모두 PERFECT 다. 노렙은 없다', () => {
+    expect(r.exact.reps.deadlift).toBeGreaterThan(0);
+    expect(r.exact.reps.burpee).toBeGreaterThan(0);
+    expect(r.exact.reps.rowM).toBeGreaterThan(0);
+    expect(r.exact.form).toBe(100);
+    expect(r.exact.noReps).toBe(0);
+  });
+
+  it('어떤 봇도 노렙이 없다(지쳐서 느리게 올라가는 동작도 시간 제한으로 놓지 않는다)', () => {
+    for (const kind of BEAT_BOT_KINDS) expect(r[kind].noReps).toBe(0);
+  });
+
+  it('정확 > 사람 > 늦음 순서로 점수가 난다(타이밍이 실력이다)', () => {
+    expect(r.exact.points).toBeGreaterThan(r.human.points);
+    expect(r.human.points).toBeGreaterThan(r.late.points);
+  });
+
+  it('사람 수준은 정확의 93% 이상이고, 늦게만 눌러도 60% 이상으로 완주한다(85% 미만)', () => {
+    expect(r.human.points).toBeGreaterThanOrEqual(r.exact.points * 0.93);
+    expect(r.late.points).toBeGreaterThanOrEqual(r.exact.points * 0.6);
+    expect(r.late.points).toBeLessThan(r.exact.points * 0.85);
+  });
+
+  it('연타 봇은 한 점도 못 낸다', () => {
+    expect(r.mash.points).toBe(0);
+  });
+
+  it('무작위 봇은 정확한 봇의 90% 이하다(12분은 체력이 한계라 격차가 좁다)', () => {
+    expect(r.random.points).toBeLessThanOrEqual(r.exact.points * 0.9);
+    expect(r.random.points).toBeGreaterThan(0);
+  });
+});
+
+describe('beat-bots: 연습', () => {
+  it('세 운동 모두 정확한 봇이 렙을 낸다', () => {
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      const p = practiceBeat({ bot: 'exact', seed: 1, ex, sec: 60 });
+      expect(p.reps).toBeGreaterThan(0);
+      expect(p.form).toBe(100);
+    }
+  });
+});

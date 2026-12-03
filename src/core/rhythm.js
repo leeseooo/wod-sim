@@ -92,8 +92,8 @@ export function shapeLimits(lim, unit, q) {
   return out;
 }
 
-// 동작을 끝낼(코어 입력을 놓을) 때인가
-function actionOver(r, ex, c) {
+// 동작을 끝낼(코어 입력을 놓을) 때인가. 조작 S(core/beat.js)도 같은 판단을 쓴다.
+export function actionOver(r, ex, c) {
   const weak = r.weak;
   if (r.unit === 'lift') {
     if (c.phase === 'lift' || c.phase === 'lockout') r.seen = true;

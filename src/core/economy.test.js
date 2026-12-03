@@ -162,6 +162,23 @@ describe('운동 결과 요약', () => {
     expect(summarizeWod(w).form).toBe(93);
     expect(summarizeWod(w).mode).toBe('C2');
   });
+
+  it('조작 S 도 판정으로 기술 점수를 계산한다(일찍 누른 것은 세지 않는다)', () => {
+    const w = createWod({ mode: 'S' });
+    w.phase = 'done';
+    w.cmdBank.perfect = 3;
+    w.cmd.stats.good = 1;
+    w.cmd.stats.early = 40;
+    expect(summarizeWod(w).form).toBe(93);
+    expect(summarizeWod(w).mode).toBe('S');
+  });
+
+  it('조작 S 에서 연타만 해서 판정이 하나도 없으면 기술 점수는 없다(null)', () => {
+    const w = createWod({ mode: 'S' });
+    w.phase = 'done';
+    w.cmd.stats.early = 99;
+    expect(summarizeWod(w).form).toBeNull();
+  });
 });
 
 describe('지갑', () => {

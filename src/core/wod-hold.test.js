@@ -110,9 +110,9 @@ describe('wod: 조작 C2(쥐고 갈아 누르기)', () => {
 });
 
 describe('Tab 으로 조작 바꾸기', () => {
-  it('A 와 C2 만 번갈아 돈다', () => {
+  // 순환은 STEP 21-1 에서 A, C2, S 로 늘었다(전체 순서는 wod-beat.test.js)
+  it('A 에서 Tab 을 누르면 C2 로 간다', () => {
     expect(nextControlMode('A')).toBe('C2');
-    expect(nextControlMode('C2')).toBe('A');
   });
 
   it('숨긴 B 와 C 에서 Tab 을 누르면 C2 로 간다', () => {

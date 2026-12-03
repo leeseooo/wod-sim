@@ -398,6 +398,9 @@ function emit(events) {
     else if (e === 'locked') hud.note('locked');
     else if (e === 'miss') hud.note('miss');
     else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C', wod.mode === 'C2' ? wod.cmd.last?.offsetMs : null);
+    else if (e === 'tap') hud.note(wod.cmd.last?.kind, 'S');
+    else if (e === 'tapEarly') hud.note('early', 'S');
+    else if (e === 'tapMiss') hud.note('miss', 'S');
   }
 }
 
@@ -1429,6 +1432,18 @@ if (DEV) {
           stepOnce(raw, dt);
         }
         game.held.clear(); // 봇이 쥐던 키를 놓는다
+        draw();
+        return;
+      }
+      // 조작 S 는 막대를 보고 스페이스를 톡 누른다. 봇 종류를 S 봇으로 옮긴다(pace, rush 는 exact, early 는 human, spam 은 mash).
+      if (wod.mode === 'S') {
+        const beat = await import('./sim/beat-bots.js');
+        const beatKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
+        if (!game.bot || game.bot.kind !== beatKind || game.bot.mode !== 'S') {
+          game.bot = beat.createBeatBot(beatKind, { seed: 1 });
+          game.bot.mode = 'S';
+        }
+        for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
         draw();
         return;
       }

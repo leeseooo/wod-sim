@@ -288,6 +288,12 @@ describe('hud model: 조작 C2', () => {
     expect(hudModel(w).result.form).toBe('기술 73점  PERFECT 2  GOOD 1  BAD 1  MISS 0');
   });
 
+  it('결과 줄: S 도 기술 점수 줄을 낸다', () => {
+    const w = createWod({ mode: 'S' });
+    w.cmd.stats = { perfect: 2, good: 1, bad: 1, miss: 0, wrong: 0, early: 5 };
+    expect(hudModel(w).result.form).toBe('기술 73점  PERFECT 2  GOOD 1  BAD 1  MISS 0');
+  });
+
   it('판정 글에 얼마나 일찍, 늦게 눌렀는지가 붙는다(GOOD 과 BAD 만)', () => {
     expect(noteText('good', 'C', -120)).toBe('GOOD 일찍 120ms');
     expect(noteText('bad', 'C', 250)).toBe('BAD 늦게 250ms');
@@ -313,5 +319,74 @@ describe('callText', () => {
     });
     expect(callText({ kind: 'meter', ex: 'rowing', n: 50 })).toMatchObject({ text: '50m' });
     expect(callText(null)).toBeNull();
+  });
+});
+
+describe('hud model: 조작 S', () => {
+  const dt = 1 / 60;
+  function practiceS(ex = 'deadlift') {
+    const w = createWod({ mode: 'S' });
+    startPractice(w, ex);
+    return w;
+  }
+  function run(w, sec, raw = false) {
+    for (let t = 0; t < sec - 1e-9; t += dt) stepWod(w, raw, dt);
+  }
+
+  it('조작 이름과 도움말이 있다', () => {
+    const m = hudModel(createWod({ mode: 'S' }));
+    expect(m.modeLabel).toBe(MODE_LABEL.S);
+    expect(m.modeLabel).toContain('후보 S');
+    expect(m.help).toContain('한 번');
+  });
+
+  it('세 운동 모두 B 와 같은 막대를 쓰고 cmd 칩은 없다', () => {
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      const w = practiceS(ex);
+      run(w, 0.2);
+      const m = hudModel(w);
+      expect(m.showRhythm).toBe(true);
+      expect(m.cmd).toBeNull();
+      expect(m.rhythm.scheme).toBe('S');
+    }
+  });
+
+  it('막대가 차는 동안 좋음 구간 안에 완벽 구간이 들어 있다', () => {
+    const w = practiceS();
+    run(w, 0.3);
+    const r = hudModel(w).rhythm;
+    expect(r.state).toBe('bar');
+    expect(r.fill).toBeGreaterThan(0);
+    expect(r.winStart).toBeLessThan(r.perfectStart);
+    expect(r.perfectEnd).toBeLessThan(r.winEnd);
+  });
+
+  it('일찍 누르면 막대가 멈추고 남은 시간 비율이 나온다', () => {
+    const w = practiceS();
+    run(w, 0.15);
+    stepWod(w, true, dt); // 너무 일찍
+    stepWod(w, false, dt);
+    const r = hudModel(w).rhythm;
+    expect(r.state).toBe('wait');
+    expect(r.lockRatio).toBeGreaterThan(0);
+    expect(r.lockRatio).toBeLessThanOrEqual(1);
+    expect(r.fill).toBe(0);
+  });
+
+  it('B 막대는 완벽 구간 값이 없다(옛 모양 그대로)', () => {
+    const w = createWod({ mode: 'B' });
+    startPractice(w, 'deadlift');
+    run(w, 0.3);
+    const r = hudModel(w).rhythm;
+    expect(r.scheme).toBe('B');
+    expect(r.perfectStart).toBeNull();
+  });
+
+  it('판정 글: PERFECT, GOOD, 늦음, 너무 빠름, 놓침', () => {
+    expect(noteText('perfect', 'S')).toBe('PERFECT');
+    expect(noteText('good', 'S')).toBe('GOOD');
+    expect(noteText('late', 'S')).toBe('늦음');
+    expect(noteText('early', 'S')).toBe('너무 빠름');
+    expect(noteText('miss', 'S')).toBe('놓침');
   });
 });

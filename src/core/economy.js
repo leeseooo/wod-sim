@@ -4,7 +4,7 @@
 // 지갑은 { v, yen, xp, level, runs, owned, equipped } 다. 바꾸는 함수는 모두 새 지갑을 돌려주고 원본은 건드리지 않는다.
 // 수치(TUNE 값)는 ECON 한 곳에 모았다. 균형은 여기만 고치면 된다.
 
-import { formScore } from './command.js';
+import { formScore, hasFormScore } from './command.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById } from '../data/shop-items.js';
 
 // ---------- 튜닝 값 ----------
@@ -80,7 +80,7 @@ export function summarizeWod(w) {
     burpee: w.reps?.burpee ?? 0,
     rowM: Math.floor(w.rowMeters ?? 0),
     mode: w.mode,
-    form: w.mode === 'C' || w.mode === 'C2' ? formScore(stats) : null, // 조작 C 와 C2 만 기술 점수가 있다(0..100, 없으면 null)
+    form: hasFormScore(w.mode) ? formScore(stats) : null, // 판정을 쌓는 조작(C, C2, S)만 기술 점수가 있다(0..100, 없으면 null)
   };
 }
 

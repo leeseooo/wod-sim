@@ -2,8 +2,9 @@
 
 import { clockText, progressOf, wodScore, TUNE as WOD } from '../core/wod.js';
 import { TUNE as STAMINA } from '../core/stamina.js';
-import { COMMAND_EXERCISES, cueWindow, formScore } from '../core/command.js';
+import { COMMAND_EXERCISES, cueWindow, formScore, hasFormScore } from '../core/command.js';
 import { COMMANDS, CMD_TUNE, HOLD_STEPS } from '../data/commands.js';
+import { BEAT_EXERCISES, BEAT_TUNE } from '../data/beats.js';
 import { HOLD_EXERCISES, holdWindow } from '../core/hold.js';
 import { modeHelpOf, modeLabelOf } from './box-hint-model.js';
 
@@ -12,6 +13,7 @@ export const MODE_LABEL = {
   B: '후보 B  리듬 막대',
   C: '후보 C  방향키 커맨드',
   C2: '후보 C2  방향키 쥐고 갈아 누르기',
+  S: '후보 S  스페이스를 박자에 맞춰 누르기',
 };
 
 // 시작 화면의 한 줄 설명. 정의에서 만든다.
@@ -49,6 +51,7 @@ export const MODE_HELP = {
   A: '데드리프트: 누르고 있다가 락아웃에서 놓는다. 버피: 누르고 가슴이 닿으면 놓고, 일어나 발을 당긴 뒤 다시 누르면 점프. 로잉: 당기고 놓고를 되풀이.',
   B: '막대가 차오를 때 초록 구간에서 스페이스를 한 번 누른다. 너무 일찍 누르면 막대가 잠긴다. 버피는 두 박(내리기, 점프), 로잉은 한 번에 한 박.',
   C2: HELP_C2,
+  S: modeHelpOf('S'),
 };
 
 const KIND_TEXT = {
@@ -56,6 +59,15 @@ const KIND_TEXT = {
   early: '빠름',
   late: '늦음',
   locked: '잠김',
+  miss: '놓침',
+};
+
+// 조작 S 의 판정 글(실패가 없어서 늦음도 「동작은 나갔다」는 뜻이다)
+const BEAT_KIND_TEXT = {
+  perfect: 'PERFECT',
+  good: 'GOOD',
+  late: '늦음',
+  early: '너무 빠름',
   miss: '놓침',
 };
 
@@ -82,6 +94,11 @@ export function staminaTone(ratio, depleted) {
 }
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+// 조작 S 가 도는 운동인가(세 운동 모두. 막대는 B 와 같은 자리에 그린다)
+export function usesBeatHud(w) {
+  return w.mode === 'S' && BEAT_EXERCISES.includes(w.ex);
+}
 
 // 조작 C, C2 가 도는 운동인가(C 는 데드리프트만, 나머지는 B 막대로 돈다. C2 는 세 운동 모두)
 export function usesCommandHud(w) {
@@ -144,16 +161,36 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
   const sc = wodScore(w);
   const r = w.rhythm;
   const cmd = cmdModel(w);
-  const showRhythm = w.mode === 'B' || (w.mode === 'C' && !cmd);
+  const beat = usesBeatHud(w);
+  const showRhythm = w.mode === 'B' || (w.mode === 'C' && !cmd) || beat;
   let rhythm = null;
-  if (showRhythm) {
+  if (beat) {
+    // 조작 S: 같은 막대에 좋음 구간(바깥)과 완벽 구간(안)을 그린다. 일찍 눌러 멈춘 동안은 wait.
+    const b = w.cmd;
+    const bar = b.state === 'bar' && b.win;
+    rhythm = {
+      scheme: 'S',
+      state: b.state,
+      fill: b.state === 'bar' ? b.fill : 0,
+      winStart: bar ? b.win.goodStart : 0,
+      winEnd: bar ? b.win.goodEnd : 0,
+      perfectStart: bar ? b.win.perfectStart : null,
+      perfectEnd: bar ? b.win.perfectEnd : null,
+      lockRatio: b.state === 'wait' ? Math.min(1, Math.max(0, b.wait / BEAT_TUNE.restartSec)) : 0,
+      unit: b.unit,
+      streak: b.streak,
+    };
+  } else if (showRhythm) {
     const lockRatio =
       r.state === 'locked' && r.lockTotal > 0 ? Math.min(1, r.lock / r.lockTotal) : 0;
     rhythm = {
+      scheme: 'B',
       state: r.state,
       fill: r.state === 'bar' ? r.fill : 0,
       winStart: r.state === 'bar' ? r.winStart : 0,
       winEnd: r.state === 'bar' ? r.winEnd : 0,
+      perfectStart: null,
+      perfectEnd: null,
       lockRatio,
       unit: r.unit,
       streak: r.streak,
@@ -196,7 +233,7 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       burpee: w.reps.burpee,
       rowM: Math.floor(w.rowMeters),
       rowPoints: Math.floor(w.rowMeters / WOD.rowMetersPerPoint),
-      form: w.mode === 'C' || w.mode === 'C2' ? formText(totals ?? w.cmd.stats) : null,
+      form: hasFormScore(w.mode) ? formText(totals ?? w.cmd.stats) : null,
     },
   };
 }
@@ -205,7 +242,8 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
 // scheme 'C' 는 조작 C, C2 의 글, 그 밖에는 B 리듬 막대의 글
 // offsetMs: 중심에서 벗어난 시간(음수가 일찍). 주면 GOOD 과 BAD 에 「일찍 120ms」, 「늦게 250ms」를 붙인다.
 export function noteText(kind, scheme = 'B', offsetMs = null) {
-  const text = (scheme === 'C' ? CMD_KIND_TEXT : KIND_TEXT)[kind] ?? '';
+  const table = scheme === 'C' ? CMD_KIND_TEXT : scheme === 'S' ? BEAT_KIND_TEXT : KIND_TEXT;
+  const text = table[kind] ?? '';
   if (scheme !== 'C' || offsetMs === null || (kind !== 'good' && kind !== 'bad')) return text;
   return `${text} ${offsetMs < 0 ? '일찍' : '늦게'} ${Math.abs(offsetMs)}ms`;
 }

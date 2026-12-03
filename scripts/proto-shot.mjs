@@ -50,9 +50,11 @@ const ev = (page, fn, arg) => page.evaluate(fn, arg);
 let page = await open();
 await shot(page, '1-start.png');
 
-// 키 입력 시험: Tab 으로 후보 C2, 다시 Tab 으로 A, Space 로 시작
+// 키 입력 시험: Tab 으로 후보 C2, S, 다시 Tab 으로 A, Space 로 시작
 await page.keyboard.press('Tab');
 console.log('Tab 뒤', (await ev(page, () => window.__wodSim.wodState())).mode);
+await page.keyboard.press('Tab');
+console.log('Tab 두 번 뒤', (await ev(page, () => window.__wodSim.wodState())).mode);
 await page.keyboard.press('Tab');
 await page.keyboard.down('Space');
 await page.waitForTimeout(150);

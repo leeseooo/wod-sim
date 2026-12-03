@@ -28,6 +28,8 @@ import { effectsOf, sanitizeAthlete } from './athlete.js';
 import { applyCondition, sanitizeCondition } from './day.js';
 import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
 import { createHold, HOLD_EXERCISES, stepHold } from './hold.js';
+import { createBeat, stepBeat, takeFatigueMul } from './beat.js';
+import { BEAT_EXERCISES } from '../data/beats.js';
 
 export const TUNE = {
   // 기본 WOD(amrap12)의 값. 실제 판은 w.def(data/wods.js)를 읽는다. 연습과 기존 테스트가 기본값을 본다.
@@ -91,7 +93,7 @@ export function createWod({
   const def = getWod(wodId);
   const w = {
     def, // 이 판의 정의(data/wods.js). 판이 도는 동안 바뀌지 않는다
-    mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다) | 'C2' 쥐고 갈아 누르기(core/hold.js)
+    mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다) | 'C2' 쥐고 갈아 누르기(core/hold.js) | 'S' 스페이스 박자 맞추기(core/beat.js)
     phase: 'ready', // ready(시작 대기) | run | done
     free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
     practice: false, // 연습: 옆 패널에서 운동 하나를 골라 점수 없이 해 본다(조작 A, B 모두 쓴다)
@@ -165,9 +167,11 @@ function renewCommand(w) {
   w.cmd = createCommandState(w.mode);
 }
 
-// 조작에 맞는 커맨드 상태. C2 는 쥐기 상태(core/hold.js)이고, 판정 통계의 모양은 C 와 같다.
+// 조작에 맞는 커맨드 상태. C2 는 쥐기 상태(core/hold.js), S 는 박자 상태(core/beat.js)이고, 판정 통계의 모양은 C 와 같다.
 function createCommandState(mode) {
-  return mode === 'C2' ? createHold() : createCommand();
+  if (mode === 'C2') return createHold();
+  if (mode === 'S') return createBeat();
+  return createCommand();
 }
 
 // 이 판에서 C 로 받은 판정 합(끝난 구간 + 지금 구간)
@@ -253,13 +257,15 @@ export function resetWod(w) {
   Object.assign(w, fresh);
 }
 
-// Tab 순환은 A 와 C2 뿐이다(STEP 21). B 와 C 는 코드와 봇을 위해 남기고 순환에서만 뺐다. 숨은 조작에서 누르면 C2 로 간다.
+// Tab 순환은 A, C2, S 다(STEP 21, 21-1). B 와 C 는 코드와 봇을 위해 남기고 순환에서만 뺐다. 숨은 조작에서 누르면 C2 로 간다.
 export function nextControlMode(mode) {
-  return mode === 'C2' ? 'A' : 'C2';
+  if (mode === 'C2') return 'S';
+  if (mode === 'S') return 'A';
+  return 'C2';
 }
 
 export function setWodMode(w, mode) {
-  if (!['A', 'B', 'C', 'C2'].includes(mode)) throw new Error(`알 수 없는 조작: ${mode}`);
+  if (!['A', 'B', 'C', 'C2', 'S'].includes(mode)) throw new Error(`알 수 없는 조작: ${mode}`);
   if (w.mode === mode) return;
   w.mode = mode;
   w.rhythm = createRhythm();
@@ -276,6 +282,10 @@ function usesCommand(w) {
 // C2 는 세 운동 모두 쥐기 조작이다
 function usesHold(w) {
   return w.mode === 'C2' && HOLD_EXERCISES.includes(w.ex);
+}
+// S 는 쥐기, 커맨드와 달리 스페이스 한 번(박)으로 도는 조작이라 raw 만 쓴다
+function usesBeat(w) {
+  return w.mode === 'S' && BEAT_EXERCISES.includes(w.ex);
 }
 function usesRhythm(w) {
   return w.mode === 'B' || (w.mode === 'C' && !usesCommand(w));
@@ -311,11 +321,13 @@ function handleEvents(w, events) {
   const ex = w.ex;
   const key = STAMINA_KEY[ex];
   const rel = fatigueRelOf(ex, effLoadOf(w)) * w.fx.fatigueMul;
+  // 조작 S: 렙, 스트로크에 든 박의 품질이 피로를 줄이거나 늘린다(잘 맞춘 박은 덜 지친다)
+  const relOf = () => (usesBeat(w) ? rel * takeFatigueMul(w.cmd) : rel);
   for (const e of events) {
     if (e === 'rep') {
       w.reps[ex] += 1;
       addScore(w, 1);
-      addFatigue(w.st, key, rel);
+      addFatigue(w.st, key, relOf());
       logEvent(w, 'rep', { ex });
       // 이번 운동에서 센 횟수는 코어의 reps 다(운동마다 새 코어로 시작한다)
       const n = currentCore(w).reps;
@@ -324,12 +336,12 @@ function handleEvents(w, events) {
     } else if (e === 'noRep') {
       w.noReps[ex] += 1;
       w.noRepCount += 1;
-      addFatigue(w.st, key, rel); // 실패한 시도도 힘은 쓴다
+      addFatigue(w.st, key, relOf()); // 실패한 시도도 힘은 쓴다
       logEvent(w, 'noRep', { ex });
       callOut(w, 'noRep', ex, currentCore(w).reps, targetOf(w, ex));
     } else if (e === 'stroke') {
       w.strokes += 1;
-      addFatigue(w.st, key, rel);
+      addFatigue(w.st, key, relOf());
       logEvent(w, 'stroke', { ex });
     } else if (e === 'done') {
       finished = true;
@@ -421,6 +433,10 @@ function stepFree(w, raw, dt, keys, held) {
     const h = stepHold(w.cmd, w.ex, currentCore(w), { held, keys }, lim, dt);
     out.push(...h.events);
     events = stepCore(w, h.signal, h.limits, dt, h.cap);
+  } else if (w.practice && usesBeat(w)) {
+    const b = stepBeat(w.cmd, w.ex, currentCore(w), !!raw, lim, dt, { loadRel: effLoadOf(w) });
+    out.push(...b.events);
+    events = stepCore(w, b.signal, b.limits, dt);
   } else if (w.practice && usesCommand(w)) {
     const c = stepCommand(w.cmd, w.ex, currentCore(w), keys, lim, dt);
     out.push(...c.events);
@@ -482,6 +498,11 @@ export function stepWod(w, raw, dt, keys = [], held = []) {
     coreLim = h.limits;
     cap = h.cap;
     out.push(...h.events);
+  } else if (usesBeat(w)) {
+    const b = stepBeat(w.cmd, w.ex, core, !!raw, lim, dt, { loadRel: effLoadOf(w) });
+    signal = b.signal;
+    coreLim = b.limits;
+    out.push(...b.events);
   } else if (usesCommand(w)) {
     const c = stepCommand(w.cmd, w.ex, core, keys, lim, dt);
     signal = c.signal;

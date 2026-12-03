@@ -1,0 +1,148 @@
+// 조작 S(스페이스 박자 맞추기) 봇: 렌더 없이 코어만으로 12분을 돌려 점수를 비교한다. 시드 고정, 벽시계 없음.
+// 봇은 막대(w.cmd)를 읽고 스페이스를 톡 누른다(TAP_STEPS 걸음 쥐었다 뗀다).
+//
+//   exact   정확한 봇: 막대가 완벽 구간 가운데에 닿을 때 누른다(상한 기준).
+//   human   사람 봇: 가운데에서 ±60ms 가우시안 잡음. 반응 지연은 미리 예상해 누르는 것으로 상쇄된다고 본다.
+//   late    굼뜬 봇: 늘 좋음 구간의 끝자락에서 누른다(느리지만 동작은 나간다).
+//   random  무작위 봇: 막대를 보지 않고 0.3~1.3 초 사이 아무 때나 한 번 톡 누른다.
+//   mash    연타 봇: 4 걸음마다 톡 누른다(늘 일찍이라 렙이 없다).
+
+import { cmdTotals, createWod, startPractice, startWod, stepWod, wodScore } from '../core/wod.js';
+import { formScore } from '../core/command.js';
+import { DT, mulberry32 } from './bots.js';
+
+export const BEAT_BOT_KINDS = ['exact', 'human', 'late', 'random', 'mash'];
+const TAP_STEPS = 3; // 한 번 톡: 이 걸음 동안 쥔다
+const MASH_EVERY_STEPS = 4;
+const RANDOM_MIN_SEC = 0.3; // 무작위 봇의 누름 간격(고르게 뽑는다)
+const RANDOM_SPAN_SEC = 1.0;
+const HUMAN_SIGMA_SEC = 0.06;
+const LATE_MAX = 0.97; // 늦는 봇이 누르는 막대 위치의 상한(막대 끝에서 놓쳐 miss 가 나지 않게)
+
+function gauss(rng) {
+  let s = 0;
+  for (let i = 0; i < 12; i += 1) s += rng();
+  return s - 6;
+}
+
+export function createBeatBot(kind, { seed = 1 } = {}) {
+  const rng = mulberry32(seed * 104729 + 23);
+  let step = 0;
+  let holdLeft = 0; // 쥐고 있을 남은 걸음
+  let fired = false; // 이번 막대에서 이미 눌렀는가
+  let target = null; // 이번 막대에서 누를 위치(0..1)
+  let prevFill = 0;
+  let nextRandom = 0;
+
+  function pickTarget(b) {
+    if (kind === 'late') return Math.min(LATE_MAX, b.win.goodEnd + 0.01);
+    const off = kind === 'human' ? gauss(rng) * HUMAN_SIGMA_SEC * b.rate : 0;
+    return Math.min(0.99, Math.max(0.1, b.win.center + off));
+  }
+
+  const bot = {
+    kind,
+    think(w) {
+      step += 1;
+      const idle = w.trans || w.phase === 'done' || w.mode !== 'S';
+      let raw = false;
+      if (holdLeft > 0) {
+        holdLeft -= 1;
+        raw = true;
+      } else if (!idle) {
+        if (kind === 'mash') {
+          raw = step % MASH_EVERY_STEPS === 0;
+        } else if (kind === 'random') {
+          if (w.clock.t >= nextRandom) {
+            raw = true;
+            holdLeft = TAP_STEPS - 1;
+            nextRandom = w.clock.t + RANDOM_MIN_SEC + rng() * RANDOM_SPAN_SEC;
+          }
+        } else {
+          const b = w.cmd;
+          if (b.state !== 'bar' || b.fill < prevFill) {
+            fired = false;
+            target = null;
+          }
+          prevFill = b.state === 'bar' ? b.fill : 0;
+          if (b.state === 'bar' && b.win) {
+            if (target === null) target = pickTarget(b);
+            if (!fired && b.fill >= target) {
+              raw = true;
+              holdLeft = TAP_STEPS - 1;
+              fired = true;
+            }
+          }
+        }
+      }
+      return raw;
+    },
+  };
+  return bot;
+}
+
+function finish(w, kind, seed) {
+  const sc = wodScore(w);
+  return {
+    bot: kind,
+    seed,
+    points: sc.points,
+    text: sc.text,
+    reps: { ...w.reps },
+    rowM: Math.floor(w.rowMeters),
+    noReps: w.noRepCount,
+    form: formScore(cmdTotals(w)),
+    stats: cmdTotals(w),
+  };
+}
+
+// 한 판(12분 WOD)을 돌린다.
+export function simulateBeat({ bot: kind, seed = 1, wodId } = {}) {
+  const w = createWod({ mode: 'S', wodId });
+  startWod(w);
+  const bot = createBeatBot(kind, { seed });
+  let guard = 0;
+  while (w.phase === 'run' && guard < 60 * 60 * 20) {
+    stepWod(w, bot.think(w), DT);
+    guard += 1;
+  }
+  return finish(w, kind, seed);
+}
+
+// 연습(체력 없음)에서 일정 시간 동안 한 운동의 렙을 센다. 박자만의 손맛을 본다.
+export function practiceBeat({ bot: kind, seed = 1, ex = 'deadlift', sec = 120 } = {}) {
+  const w = createWod({ mode: 'S' });
+  startPractice(w, ex);
+  const bot = createBeatBot(kind, { seed });
+  let rowTotal = 0; // 로잉 코어는 목표 거리를 채우면 새로 시작하므로 늘어난 스트로크를 따로 쌓는다
+  let rowSeen = 0;
+  for (let i = 0; i < Math.round(sec / DT); i += 1) {
+    stepWod(w, bot.think(w), DT);
+    const n = w.row.strokes;
+    if (n !== rowSeen) rowTotal += n > rowSeen ? n - rowSeen : n;
+    rowSeen = n;
+  }
+  const reps = ex === 'burpee' ? w.burpee.reps : ex === 'rowing' ? rowTotal : w.dl.reps;
+  return { bot: kind, seed, ex, reps, form: formScore(w.cmd.stats), stats: { ...w.cmd.stats } };
+}
+
+export function compareBeat({ seeds = [1, 2, 3, 4, 5], kinds = BEAT_BOT_KINDS } = {}) {
+  const out = {};
+  for (const kind of kinds) {
+    const runs = seeds.map((seed) => simulateBeat({ bot: kind, seed }));
+    const mean = (f) => runs.reduce((a, r) => a + f(r), 0) / runs.length;
+    const forms = runs.map((r) => r.form).filter((f) => f !== null);
+    out[kind] = {
+      points: mean((r) => r.points),
+      reps: {
+        deadlift: mean((r) => r.reps.deadlift ?? 0),
+        burpee: mean((r) => r.reps.burpee ?? 0),
+        rowM: mean((r) => r.rowM),
+      },
+      noReps: mean((r) => r.noReps),
+      form: forms.length ? forms.reduce((a, b) => a + b, 0) / forms.length : null,
+      runs,
+    };
+  }
+  return out;
+}

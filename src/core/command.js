@@ -153,3 +153,7 @@ export function formScore(stats) {
   if (n === 0) return null;
   return Math.round((100 * (stats.perfect + 0.7 * stats.good + 0.2 * stats.bad)) / n);
 }
+
+// 기술 점수가 있는 조작(판정 통계 stats 를 쌓는 조작). 보상과 결과 화면이 같은 판단을 쓴다.
+export const FORM_MODES = ['C', 'C2', 'S'];
+export const hasFormScore = (mode) => FORM_MODES.includes(mode);

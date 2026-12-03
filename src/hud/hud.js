@@ -28,6 +28,7 @@ export function createHud() {
     callout: $('callout'),
     rhythm: $('rhythm'),
     rhythmWin: $('rhythm-win'),
+    rhythmPerfect: $('rhythm-perfect'),
     rhythmFill: $('rhythm-fill'),
     rhythmLock: $('rhythm-lock'),
     rhythmNote: $('rhythm-note'),
@@ -171,10 +172,18 @@ export function createHud() {
       if (m.rhythm) {
         const r = m.rhythm;
         el.rhythm.dataset.state = r.state;
+        el.rhythm.dataset.scheme = r.scheme;
         el.rhythmFill.style.width = `${(r.fill * 100).toFixed(1)}%`;
         el.rhythmWin.style.left = `${(r.winStart * 100).toFixed(1)}%`;
         el.rhythmWin.style.width = `${((r.winEnd - r.winStart) * 100).toFixed(1)}%`;
         el.rhythmWin.hidden = r.state !== 'bar';
+        // 조작 S: 좋음 구간(rhythmWin) 안에 완벽 구간을 한 번 더 그린다
+        const showPerfect = r.perfectStart !== null && r.state === 'bar';
+        el.rhythmPerfect.hidden = !showPerfect;
+        if (showPerfect) {
+          el.rhythmPerfect.style.left = `${(r.perfectStart * 100).toFixed(1)}%`;
+          el.rhythmPerfect.style.width = `${((r.perfectEnd - r.perfectStart) * 100).toFixed(1)}%`;
+        }
         el.rhythmLock.style.width = `${(r.lockRatio * 100).toFixed(1)}%`;
       }
       el.cmd.hidden = !m.cmd;
