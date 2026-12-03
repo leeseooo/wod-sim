@@ -601,16 +601,19 @@ async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
   const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
-  const [base, barbell, rowing, platform, box, home, homeFloor, homeWall] = await Promise.all([
-    loadPlayerBase(url('athlete'), url('hair')),
-    loadModel(url('barbell')),
-    loadModel(url('rowing')),
-    loadModel(url('platform')),
-    loadModel(url('box')),
-    loadModel(url('home')),
-    loadTexture(texUrl('home-floor')),
-    loadTexture(texUrl('home-wall')),
-  ]);
+  const [base, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] = await Promise.all(
+    [
+      loadPlayerBase(url('athlete'), url('hair')),
+      loadModel(url('barbell')),
+      loadModel(url('rowing')),
+      loadModel(url('platform')),
+      loadModel(url('box')),
+      loadModel(url('box-gear')),
+      loadModel(url('home')),
+      loadTexture(texUrl('home-floor')),
+      loadTexture(texUrl('home-wall')),
+    ],
+  );
   worldView.setHome(home, { floor: homeFloor, wall: homeWall });
   const player = base ? createPlayer(lookFrom(game.profile, game.wallet)) : null;
   game.model.player = player;
@@ -642,6 +645,8 @@ async function load() {
     // 박스 바닥이 있으니 임시 바닥은 숨겨 겹침(z-fighting)을 막는다
     view.floor.visible = false;
     game.boxFx = attachBox(box, view.env);
+    // 스쿼트 랙, 플라이오 박스 같은 소품은 박스 장면과 함께 보이고 숨는다(없으면 건너뛴다)
+    if (gear) box.scene.add(gear.scene);
   }
 }
 
