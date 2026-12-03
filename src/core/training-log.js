@@ -5,7 +5,8 @@
 //         timeSec, durationSec, rowM, deadlift, burpee, form, yen, xp, level, athlete, day, condition }
 // athlete 는 그 판을 시작할 때의 능력치(근력, 지구력, 숙련), day 는 게임 안 날짜, condition 은 그 판의 시작 컨디션이다.
 // 옛 항목에는 없어서 능력치는 0, 날짜는 0(모름), 컨디션은 1 로 읽는다.
-// 기록 비교는 같은 WOD, 같은 조작, 같은 바벨 무게끼리만 한다(조건이 다르면 점수를 견주지 않는다).
+// 기록 비교는 같은 WOD, 같은 WOD 정의 버전, 같은 조작, 같은 바벨 무게끼리만 한다(조건이 다르면 점수를 견주지 않는다).
+// wodVersion 이 없는 옛 항목은 처음 버전(1)으로 읽는다. 정의 버전을 올리면 새 버전은 「첫 기록」부터 다시 쌓인다.
 // 저장 키는 새로 만든다(wod-sim.trainingLog). 기존 profile, wallet, liftHistory 는 건드리지 않는다.
 
 import { settleRun } from './economy.js';
@@ -14,7 +15,7 @@ import { sanitizeCondition } from './day.js';
 
 export const LOG_VERSION = 1;
 export const LOG_KEY = 'wod-sim.trainingLog';
-export const LOG_CAP = 300; // 가장 오래된 것부터 버린다
+export const LOG_CAP = 300; // 넘으면 오래된 것부터 버리되, 조건별 최고 기록은 남긴다(capEntries)
 
 const nonNeg = (n) => (Number.isFinite(n) ? Math.max(0, n) : 0);
 const count = (n) => Math.floor(nonNeg(n));
@@ -28,8 +29,11 @@ export const hasRun = (log, runId) =>
 
 // ---------- 기록 비교 ----------
 
-// 같은 조건 열쇠: WOD, 조작, 바벨 무게
-export const recordKey = (e) => `${e.wodId}|${e.mode}|${e.totalLb}`;
+// WOD 정의 버전(없거나 이상하면 처음 버전 1)
+export const versionOf = (e) => count(e?.wodVersion) || 1;
+
+// 같은 조건 열쇠: WOD, WOD 정의 버전, 조작, 바벨 무게
+export const recordKey = (e) => `${e.wodId}|v${versionOf(e)}|${e.mode}|${e.totalLb}`;
 
 // a 가 b 보다 나은 기록인가. 같은 조건끼리만 부른다.
 //  amrap: 점수가 높을수록
@@ -69,6 +73,29 @@ export function recordStatus(log, entry) {
   const prev = bestOf(log, entry);
   if (prev === null) return { kind: 'first', prev: null };
   return isBetter(entry, prev) ? { kind: 'pb', prev } : { kind: null, prev };
+}
+
+// 일지가 cap 개를 넘으면 줄인다. 오래된 것부터 버리되 조건(recordKey)마다 최고 기록 하나는 남긴다
+// (bestOf 와 같은 기준: 같으면 먼저 낸 것). 최고 기록이 오래된 판이어도 300판 뒤에 밀려나지 않게 하려는 것이다.
+// 가장 새 항목(방금 정산한 판)은 최고 기록이 아니어도 늘 남긴다. 조건 수가 cap 이상인 극단에서는
+// 최고 기록끼리 오래된 것부터 버려 한 칸을 비운다. 남은 항목의 순서는 그대로다.
+// 버려진 항목의 runId 는 일지에서 사라진다(hasRun 은 남은 항목으로만 답한다). 그래도 같은 판이 다시 정산될 길은 없다:
+// runId 는 판마다 새로 만들어지고(시각+순번), 정산하는 순간 그 판은 가장 새 항목이라 늘 남으며,
+// 밀려나는 것은 그 뒤로 다른 판이 쌓여 이미 끝난 판의 runId 뿐이다.
+export function capEntries(entries, cap = LOG_CAP) {
+  if (entries.length <= cap) return entries;
+  const last = entries.length - 1;
+  const bestIdx = new Map();
+  entries.forEach((e, i) => {
+    const key = recordKey(e);
+    const cur = bestIdx.get(key);
+    if (cur === undefined || isBetter(e, entries[cur])) bestIdx.set(key, i);
+  });
+  const bests = [...bestIdx.values()].filter((i) => i !== last).sort((a, b) => a - b);
+  const kept = new Set(bests.slice(-(cap - 1)));
+  kept.add(last);
+  for (let i = last - 1; i >= 0 && kept.size < cap; i -= 1) kept.add(i);
+  return entries.filter((_, i) => kept.has(i));
 }
 
 export const recentEntries = (log, n = 5) => log.entries.slice(-n).reverse();
@@ -122,7 +149,7 @@ export function settleOnce(wallet, log, runId, summary, build) {
   const settled = settleRun(wallet, summary);
   const entry = build(settled);
   const record = recordStatus(log, entry);
-  const entries = [...log.entries, entry].slice(-LOG_CAP);
+  const entries = capEntries([...log.entries, entry]);
   return {
     ok: true,
     wallet: settled.wallet,
@@ -192,11 +219,11 @@ export function parseLog(raw) {
     seen.add(e.runId);
     entries.push(e);
   }
-  return { log: { v: LOG_VERSION, entries: entries.slice(-LOG_CAP) }, invalid: false };
+  return { log: { v: LOG_VERSION, entries: capEntries(entries) }, invalid: false };
 }
 
 export const serializeLog = (log) =>
-  JSON.stringify({ v: LOG_VERSION, entries: log.entries.slice(-LOG_CAP) });
+  JSON.stringify({ v: LOG_VERSION, entries: capEntries(log.entries) });
 
 // 저장소(localStorage 꼴)에서 읽는다. 없거나 깨졌거나 접근이 막혀도 빈 일지로 돈다.
 export function loadLog(storage) {

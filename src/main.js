@@ -157,10 +157,10 @@ import {
   loadLog,
   recentEntries,
   recordLine,
-  saveLog,
   scoreText,
   settleOnce,
 } from './core/training-log.js';
+import { commitPair, needsRetry, reconcileWallet, walletIsInvalid } from './core/save-pair.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
@@ -213,6 +213,7 @@ const game = {
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
   settled: false, // 끝난 판의 보상을 이미 지갑에 넣었는가(판이 끝날 때 한 번만)
+  pairDirty: false, // 지갑과 일지를 같이 저장하는 데 실패해 다시 써야 하는가(core/save-pair.js)
   log: loadLog(safeStorage()), // 훈련일지(core/training-log.js, 저장한다). 같은 runId 는 보상을 두 번 주지 않는다
   runId: null, // 지금 판의 id(기록이 걸린 판이 시작되면 생기고, 다시 준비 상태가 되면 비운다)
   runSeq: 0, // 같은 밀리초에 판이 둘 생겨도 id 가 다르게
@@ -238,6 +239,16 @@ const game = {
   skip: createWalkSkip(), // 걷기 건너뛰기: 동네로 어느 문에서 나왔는지 기억한다
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
+// 정산 도중 저장이 끊겨 일지만 한 판 앞서 있으면 지갑에 그 판의 보상을 마저 넣는다(core/save-pair.js)
+{
+  const fixed = reconcileWallet(game.wallet, game.log, {
+    walletInvalid: walletIsInvalid(safeStorage()),
+  });
+  if (fixed.repaired) {
+    game.wallet = fixed.wallet;
+    saveWallet(safeStorage(), game.wallet);
+  }
+}
 setWodAthlete(wod, game.athlete); // 저장돼 있던 능력치를 첫 판에 입힌다
 setWodCondition(wod, game.day.condition); // 저장돼 있던 컨디션을 첫 판에 입힌다
 syncWodLoad(); // 저장돼 있던 원판 구성으로 첫 판의 중량을 정한다
@@ -341,9 +352,11 @@ function stepOnce(raw, dt) {
 }
 
 // 지갑을 바꾸고 저장한다(보상, 개발 훅, 나중의 상점 화면이 같은 길로)
+// 지난 정산의 일지 저장이 밀려 있으면(pairDirty) 일지와 지갑을 같이 다시 쓴다. 평소에는 지갑만 쓴다.
 function setWallet(next) {
   game.wallet = next;
-  saveWallet(safeStorage(), next);
+  if (game.pairDirty) game.pairDirty = needsRetry(commitPair(safeStorage(), game.wallet, game.log));
+  else saveWallet(safeStorage(), next);
   applyPlayerLook(); // 입은 옷이 바뀌면 게임 안 선수에 바로 입힌다
 }
 
@@ -453,10 +466,15 @@ function refreshStartLog() {
   const comp = game.comp
     ? compLine(game.comp.compId, game.career, { log: game.log, day: game.day })
     : '';
-  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}|${ev}|${goal}|${comp}`;
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${game.log.entries.at(-1)?.runId}|${stats}|${today}|${plan}|${ev}|${goal}|${comp}`;
   if (key === startLogKey) return;
   startLogKey = key;
-  const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
+  const best = bestOf(game.log, {
+    wodId: wod.def.id,
+    wodVersion: wod.def.version,
+    mode: wod.mode,
+    totalLb: lb,
+  });
   const recent = recentEntries(game.log, 3).map(
     (e) => `${getWod(e.wodId).short} ${scoreText(e)} (${e.mode}, ${e.totalLb} lb)`,
   );
@@ -521,9 +539,11 @@ function settleRunIfDone() {
     }),
   );
   if (!r.ok) return;
-  setWallet(r.wallet);
+  // 일지와 지갑은 키가 둘이라 한꺼번에 쓰고, 한쪽이 실패하면 둘 다 안 쓴 것으로 되돌린다. 실패하면 다음 저장 때 다시 쓴다.
   game.log = r.log;
-  saveLog(safeStorage(), game.log);
+  game.pairDirty = true;
+  setWallet(r.wallet);
+  const saved = !game.pairDirty;
   game.lastReward = r.reward;
   game.lastRecord = r.record;
   // 능력치는 같은 판에서 한 번만 큰다(일지가 중복 정산을 막으므로 여기는 ok 일 때만 온다)
@@ -545,7 +565,10 @@ function settleRunIfDone() {
     growEl.textContent = text;
     growEl.hidden = !text;
   }
-  if (line) line.textContent = rewardLine(r.reward);
+  if (line)
+    line.textContent =
+      rewardLine(r.reward) +
+      (saved ? '' : ' (저장 공간이 부족해 저장하지 못했다. 다음에 다시 시도한다)');
   if (bestEl) {
     const text = recordLine(r.record, bestOf(game.log, r.entry));
     bestEl.textContent = text;

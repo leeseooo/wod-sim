@@ -3,6 +3,7 @@ import {
   bestLine,
   bestOf,
   bestsOf,
+  capEntries,
   createLog,
   entryFromWod,
   hasRun,
@@ -12,6 +13,7 @@ import {
   loadLog,
   parseLog,
   recentEntries,
+  recordKey,
   recordLine,
   recordStatus,
   saveLog,
@@ -286,7 +288,10 @@ describe('저장', () => {
       log = r.log;
     }
     expect(log.entries).toHaveLength(LOG_CAP);
-    expect(log.entries[0].runId).toBe('r20');
+    // 같은 점수면 먼저 낸 r0 가 그 조건의 최고라서 남고, 그다음 오래된 r1 부터 밀려난다
+    expect(log.entries[0].runId).toBe('r0');
+    expect(log.entries[1].runId).toBe('r21');
+    expect(log.entries.at(-1).runId).toBe(`r${LOG_CAP + 19}`);
     expect(parseLog(serializeLog(log)).log.entries).toHaveLength(LOG_CAP);
   });
 
@@ -320,5 +325,178 @@ describe('화면 문구', () => {
     expect(scoreText({ type: 'fortime', completed: false, points: 42.4, timeSec: null })).toBe(
       'CAP 42점',
     );
+  });
+});
+
+describe('WOD 정의 버전이 기록 비교 조건에 들어간다', () => {
+  const base = { wodId: 'amrap12', mode: 'A', totalLb: 135, type: 'amrap', completed: false };
+  const entry = (runId, points, wodVersion) => ({ ...base, runId, points, wodVersion });
+
+  it('버전이 다르면 열쇠도 다르고 서로 견주지 않는다', () => {
+    expect(recordKey(entry('a', 100, 1))).not.toBe(recordKey(entry('b', 100, 2)));
+    const log = { v: 1, entries: [entry('a', 200, 1)] };
+    expect(bestOf(log, { ...base, wodVersion: 2 })).toBeNull();
+    expect(recordStatus(log, entry('b', 50, 2)).kind).toBe('first');
+    expect(bestOf(log, { ...base, wodVersion: 1 }).runId).toBe('a');
+    expect(bestsOf({ v: 1, entries: [entry('a', 200, 1), entry('b', 50, 2)] })).toHaveLength(2);
+  });
+
+  it('wodVersion 이 없는 옛 항목과 조건은 처음 버전(1)으로 읽는다', () => {
+    const old = { ...base, runId: 'old', points: 120 };
+    expect(recordKey(old)).toBe(recordKey({ ...old, wodVersion: 1 }));
+    const log = { v: 1, entries: [old] };
+    expect(bestOf(log, base).runId).toBe('old'); // 조건에도 버전이 없으면 1
+    expect(bestOf(log, { ...base, wodVersion: 1 }).runId).toBe('old');
+    expect(recordStatus(log, entry('n', 130, 1)).kind).toBe('pb');
+  });
+
+  it('옛 저장 데이터(wodVersion 없음)를 읽으면 같은 조건으로 비교된다', () => {
+    const raw = JSON.stringify({
+      v: 1,
+      entries: [
+        {
+          runId: 'old1',
+          at: 5,
+          wodId: 'amrap12',
+          type: 'amrap',
+          mode: 'A',
+          totalLb: 135,
+          points: 120,
+        },
+      ],
+    });
+    const { log, invalid } = parseLog(raw);
+    expect(invalid).toBe(false);
+    expect(log.entries[0].wodVersion).toBe(1);
+    expect(bestOf(log, { ...base, wodVersion: 1 }).runId).toBe('old1');
+    const st = memStorage();
+    st.setItem(LOG_KEY, raw);
+    expect(loadLog(st).entries[0].points).toBe(120);
+  });
+
+  it('새로 만든 항목은 WOD 정의의 버전을 적는다', () => {
+    const w = playOut();
+    const r = settle(createWallet(), createLog(), 'a', w);
+    expect(r.entry.wodVersion).toBe(w.def.version ?? 1);
+    expect(recordKey(r.entry)).toContain(`|v${r.entry.wodVersion}|`);
+  });
+});
+
+describe('일지가 가득 차도 조건별 최고 기록은 남긴다', () => {
+  const mk = (runId, points, extra = {}) => ({
+    runId,
+    wodId: 'amrap12',
+    wodVersion: 1,
+    type: 'amrap',
+    mode: 'A',
+    totalLb: 135,
+    completed: false,
+    points,
+    ...extra,
+  });
+
+  it('상한 이하면 그대로 돌려준다', () => {
+    const list = [mk('a', 1), mk('b', 2)];
+    expect(capEntries(list)).toBe(list);
+  });
+
+  it('가장 오래된 판이 최고 기록이어도 밀려나지 않는다', () => {
+    const list = [mk('best', 999)];
+    for (let i = 0; i < LOG_CAP + 50; i += 1) list.push(mk(`r${i}`, 10));
+    const out = capEntries(list);
+    expect(out).toHaveLength(LOG_CAP);
+    expect(out[0].runId).toBe('best');
+    expect(out.at(-1).runId).toBe(`r${LOG_CAP + 49}`);
+    // 나머지는 최근 것이 이어진다(순서 유지)
+    expect(out[1].runId).toBe(`r${LOG_CAP + 49 - (LOG_CAP - 2)}`);
+  });
+
+  it('조건마다 최고 하나씩 남고, 최고가 아닌 오래된 것이 먼저 버려진다', () => {
+    const list = [
+      mk('a-best', 500, { totalLb: 135 }),
+      mk('b-best', 300, { totalLb: 225 }),
+      mk('b-older', 100, { totalLb: 225 }),
+    ];
+    for (let i = 0; i < LOG_CAP; i += 1) list.push(mk(`r${i}`, 10, { totalLb: 135 }));
+    const out = capEntries(list);
+    const ids = out.map((e) => e.runId);
+    expect(out).toHaveLength(LOG_CAP);
+    expect(ids).toContain('a-best');
+    expect(ids).toContain('b-best');
+    expect(ids).not.toContain('b-older');
+    expect(bestOf({ v: 1, entries: out }, mk('x', 0, { totalLb: 225 })).runId).toBe('b-best');
+  });
+
+  it('포 타임은 가장 빠른 완주 기록이 남는다', () => {
+    const f = (runId, timeSec) =>
+      mk(runId, 50, { wodId: 'fortime3', type: 'fortime', completed: true, timeSec });
+    const list = [f('fast', 200)];
+    for (let i = 0; i < LOG_CAP + 5; i += 1) list.push(f(`s${i}`, 300));
+    const out = capEntries(list);
+    expect(out[0].runId).toBe('fast');
+  });
+
+  it('조건 수가 상한보다 많으면 최고 기록끼리 오래된 것부터 버린다', () => {
+    const list = [];
+    for (let i = 0; i < LOG_CAP + 10; i += 1) list.push(mk(`r${i}`, 1, { totalLb: 45 + i }));
+    const out = capEntries(list);
+    expect(out).toHaveLength(LOG_CAP);
+    expect(out[0].runId).toBe('r10');
+  });
+
+  it('조건 수가 상한 이상이어도 가장 새 항목은 최고 기록이 아니어도 남는다', () => {
+    const list = [];
+    for (let i = 0; i < LOG_CAP + 10; i += 1) list.push(mk(`r${i}`, 50, { totalLb: 45 + i }));
+    // 가장 새 항목: 첫 조건(45 lb)의 더 낮은 점수라 최고가 아니다
+    list.push(mk('newest', 1, { totalLb: 45 }));
+    const out = capEntries(list);
+    expect(out).toHaveLength(LOG_CAP);
+    expect(out.at(-1).runId).toBe('newest');
+    expect(out.map((e) => e.runId)).not.toContain('r0'); // 최고끼리는 오래된 것이 한 칸 밀린다
+    expect(out.map((e) => e.runId)).toContain(`r${LOG_CAP + 9}`);
+  });
+
+  it('가장 새 항목이 최고 기록이면 칸을 더 비우지 않는다', () => {
+    const list = [];
+    for (let i = 0; i < LOG_CAP; i += 1) list.push(mk(`r${i}`, 50, { totalLb: 45 + i }));
+    list.push(mk('newest', 99, { totalLb: 45 + LOG_CAP })); // 새 조건의 첫 기록 = 그 조건 최고
+    const out = capEntries(list);
+    expect(out).toHaveLength(LOG_CAP);
+    expect(out[0].runId).toBe('r1');
+    expect(out.at(-1).runId).toBe('newest');
+  });
+
+  it('정산을 거듭해도 최고 기록의 runId 는 남아 같은 판이 다시 정산되지 않는다', () => {
+    const w = playOut();
+    let wallet = createWallet();
+    let log = createLog();
+    const first = settle(wallet, log, 'best-run', w); // 이 조건의 최고(먼저 낸 것)
+    wallet = first.wallet;
+    log = first.log;
+    for (let i = 0; i < LOG_CAP + 30; i += 1) {
+      const r = settle(wallet, log, `r${i}`, w);
+      wallet = r.wallet;
+      log = r.log;
+    }
+    expect(log.entries).toHaveLength(LOG_CAP);
+    expect(hasRun(log, 'best-run')).toBe(true);
+    const again = settle(wallet, log, 'best-run', w);
+    expect(again.ok).toBe(false);
+    expect(again.reason).toBe('duplicate');
+    expect(again.wallet.yen).toBe(wallet.yen);
+    // 한계: 최고가 아니라 밀려난 판의 runId 는 일지가 기억하지 못한다. runId 는 판마다 새로 만들어지고
+    // 정산 직후 가장 새 항목이라 그 판이 밀려나기 전에 다시 정산될 길이 없다(main.js 의 settled 표시도 같이 막는다).
+    expect(hasRun(log, 'r0')).toBe(false);
+    expect(hasRun(log, `r${LOG_CAP + 29}`)).toBe(true);
+  });
+
+  it('저장하고 불러와도 최고 기록이 남는다', () => {
+    const list = [mk('best', 999)];
+    for (let i = 0; i < LOG_CAP + 50; i += 1) list.push(mk(`r${i}`, 10));
+    const log = { v: 1, entries: list };
+    const back = parseLog(serializeLog(log)).log;
+    expect(back.entries).toHaveLength(LOG_CAP);
+    expect(back.entries[0].runId).toBe('best');
+    expect(parseLog(JSON.stringify(log)).log.entries[0].runId).toBe('best');
   });
 });

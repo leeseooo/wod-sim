@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { DEFAULT_PROFILE } from '../src/core/profile.js';
 import { skipCreator } from './skip-creator.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5197/index.html';
@@ -44,7 +45,11 @@ try {
   const { ctx, page } = await open({ width: 1280, height: 720 });
 
   step = '프로필 기본값';
-  assert.deepEqual(await page.evaluate(() => window.__wodSim.profile()), { name: '', sex: 'male' });
+  // 프로필은 이름과 성별 말고도 피부, 머리, 만들기 완료 표시를 갖는다(STEP 11 이후). skipCreator 가 만든 것으로 쳤으니 created 만 true 다.
+  const profile0 = await page.evaluate(() => window.__wodSim.profile());
+  // 칸이 늘거나 줄면 여기서 알아챈다(전개만 비교하면 DEFAULT_PROFILE 이 같이 바뀐 것을 못 잡는다)
+  assert.deepEqual(Object.keys(profile0).sort(), ['created', 'hair', 'name', 'sex', 'skin']);
+  assert.deepEqual(profile0, { ...DEFAULT_PROFILE, created: true });
 
   step = '남성 기준 선택지';
   assert.deepEqual(await chips(page), ["Rx'd 225", 'Scaled 155', '추천 190']);
@@ -113,8 +118,10 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
   assert.deepEqual(await page.evaluate(() => window.__wodSim.profile()), {
+    ...DEFAULT_PROFILE,
     name: '시험',
     sex: 'female',
+    created: true,
   });
 
   step = '와드 중에는 선택지가 잠긴다';
