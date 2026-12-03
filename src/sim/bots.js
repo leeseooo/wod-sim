@@ -159,8 +159,8 @@ export function createBot(kind, { seed = 1, mode = 'A', period = 6 } = {}) {
 }
 
 // 한 판을 코어만으로 끝까지 돌린다. 돌려주는 값은 점수와 지표.
-export function simulate({ bot: kind, mode = 'A', seed = 1, dt = DT, period = 6 } = {}) {
-  const w = createWod({ mode });
+export function simulate({ bot: kind, mode = 'A', seed = 1, dt = DT, period = 6, loadRel } = {}) {
+  const w = createWod({ mode, loadRel });
   startWod(w);
   const bot = createBot(kind, { seed, mode, period });
   let guard = 0;

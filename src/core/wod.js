@@ -36,7 +36,26 @@ export const TUNE = {
   rowMetersPerPoint: 10, // TUNE: 로잉 몇 m 에 1점인가
   // 반복(스트로크) 한 번의 피로에 쓰는 rel(선택 중량 대 능력). stamina.addFatigue 로 넘긴다
   rel: { deadlift: 0.6, burpee: 0.35, rowing: 0.35 }, // TUNE
+  // 데드리프트 rel 은 loadRel 에 따라 움직인다: rel = rel.deadlift + (loadRel - loadRel 기본값) * relPerLoad.
+  // loadRel 0.5(기본 135 lb)에서 기존 값 0.6 과 같고, 0 이면 0.2, 1 이면 1.0 이다.
+  relPerLoad: 0.8, // TUNE
+  relMin: 0.05, // 피로 rel 의 바닥(0 이면 아예 안 지친다)
 };
+
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+
+// 상대 중량으로 쓸 수 있는 값으로 고친다. 숫자가 아니면 기본값, 범위 밖은 끝값.
+export function sanitizeLoadRel(x) {
+  return typeof x === 'number' && Number.isFinite(x) ? clamp01(x) : TUNE.loadRel;
+}
+
+// 반복 한 번의 피로 rel. 데드리프트만 중량을 따라가고 나머지 운동은 고정이다.
+// 중량 효과는 속도(deadlift.js)와 피로(여기) 두 곳에만 들어가고, 한 곳에서 두 번 세지 않는다.
+export function fatigueRelOf(ex, loadRel = TUNE.loadRel) {
+  if (ex !== 'deadlift') return TUNE.rel[ex];
+  const rel = TUNE.rel.deadlift + (sanitizeLoadRel(loadRel) - TUNE.loadRel) * TUNE.relPerLoad;
+  return Math.max(TUNE.relMin, rel);
+}
 
 // 한 라운드의 점수(데드리프트 + 버피 + 로잉)
 export const ROUND_POINTS =
@@ -46,6 +65,7 @@ const LOG_CAP = 20000;
 const STAMINA_KEY = { deadlift: 'deadlift', burpee: 'burpee', rowing: 'row' };
 
 export function createWod({ mode = 'A', loadRel = TUNE.loadRel } = {}) {
+  loadRel = sanitizeLoadRel(loadRel);
   const w = {
     mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다)
     phase: 'ready', // ready(시작 대기) | run | done
@@ -145,6 +165,16 @@ export function currentCore(w) {
   return w.ex === 'burpee' ? w.burpee : w.ex === 'rowing' ? w.row : w.dl;
 }
 
+// 바벨 중량(상대 0..1)을 정한다. 판이 도는 중(run)에는 못 바꾼다(false). 시작 대기, 연습, 끝난 뒤에는 바꾼다.
+// 시작한 판의 중량은 w.loadRel 이 그대로 스냅샷이다(운동 전환, 재시작 때도 이 값으로 새 코어를 만든다).
+export function setWodLoad(w, loadRel) {
+  if (w.phase === 'run') return false;
+  const v = sanitizeLoadRel(loadRel);
+  w.loadRel = v;
+  w.dl.loadRel = v;
+  return true;
+}
+
 export function startWod(w) {
   w.phase = 'run';
   w.started = true;
@@ -206,7 +236,7 @@ function handleEvents(w, events) {
   let finished = false;
   const ex = w.ex;
   const key = STAMINA_KEY[ex];
-  const rel = TUNE.rel[ex];
+  const rel = fatigueRelOf(ex, w.loadRel);
   for (const e of events) {
     if (e === 'rep') {
       w.reps[ex] += 1;

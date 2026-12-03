@@ -9,6 +9,7 @@ import {
   currentCore,
   resetWod,
   selectExercise,
+  setWodLoad,
   setWodMode,
   startPractice,
   startWod,
@@ -64,7 +65,7 @@ import { createBoxNpcs } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
 import { createCharacterCreator } from './hud/creator.js';
 import { createHud } from './hud/hud.js';
-import { barRestHeightM } from './core/plates-link.js';
+import { barRestHeightM, loadRelOfTotal } from './core/plates-link.js';
 import { createBarbellPlates } from './render/barbell-plates.js';
 import { createBarbell, totalLb } from './core/plates.js';
 import { loadBarbell, saveBarbell } from './hud/plates-model.js';
@@ -157,12 +158,19 @@ const game = {
   skip: createWalkSkip(), // 걷기 건너뛰기: 동네로 어느 문에서 나왔는지 기억한다
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
+syncWodLoad(); // 저장돼 있던 원판 구성으로 첫 판의 중량을 정한다
 
 // 바벨 원판 구성을 바꾼다(패널과 개발 훅이 같은 길로). 저장하고 3D 에 바로 반영한다.
 function setBarbell(next) {
   game.barbell = next;
   saveBarbell(safeStorage(), next);
+  syncWodLoad();
   draw();
+}
+
+// 바벨 총 무게를 WOD 난이도(loadRel)로 옮긴다. 판이 도는 중에는 코어가 거절해서 시작한 판의 중량이 그대로 남는다.
+function syncWodLoad() {
+  setWodLoad(wod, loadRelOfTotal(totalLb(game.barbell)));
 }
 
 // 프로필을 고친다(개발 훅과 나중의 화면이 같은 길로). 저장하고 새 프로필을 돌려준다.
@@ -682,6 +690,7 @@ if (DEV) {
       return {
         phase: wod.phase,
         mode: wod.mode,
+        loadRel: wod.loadRel,
         ex: wod.ex,
         t: wod.clock.t,
         timeLeft: timeLeftText(wod),
