@@ -27,6 +27,7 @@ import { createRhythm, stepRhythm } from './rhythm.js';
 import { effectsOf, sanitizeAthlete } from './athlete.js';
 import { applyCondition, sanitizeCondition } from './day.js';
 import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
+import { createHold, HOLD_EXERCISES, stepHold } from './hold.js';
 
 export const TUNE = {
   // 기본 WOD(amrap12)의 값. 실제 판은 w.def(data/wods.js)를 읽는다. 연습과 기존 테스트가 기본값을 본다.
@@ -90,7 +91,7 @@ export function createWod({
   const def = getWod(wodId);
   const w = {
     def, // 이 판의 정의(data/wods.js). 판이 도는 동안 바뀌지 않는다
-    mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다)
+    mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다) | 'C2' 쥐고 갈아 누르기(core/hold.js)
     phase: 'ready', // ready(시작 대기) | run | done
     free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
     practice: false, // 연습: 옆 패널에서 운동 하나를 골라 점수 없이 해 본다(조작 A, B 모두 쓴다)
@@ -102,7 +103,7 @@ export function createWod({
     st: applyCondition(createStamina(), condition),
     lim: null,
     rhythm: createRhythm(),
-    cmd: createCommand(),
+    cmd: createCommandState(mode),
     cmdBank: { perfect: 0, good: 0, bad: 0, miss: 0, wrong: 0, early: 0, idle: 0 }, // 이미 끝난 구간의 C 판정 합(운동이 바뀔 때 쌓는다)
     ex: 'deadlift',
     dl: null,
@@ -161,7 +162,12 @@ function enterExercise(w, ex) {
 // C 의 커맨드 상태를 새로 만든다. 지금까지의 판정은 cmdBank 에 쌓아 두어 판 전체 기술 점수에 반영한다.
 function renewCommand(w) {
   for (const k of Object.keys(w.cmdBank)) w.cmdBank[k] += w.cmd.stats[k];
-  w.cmd = createCommand();
+  w.cmd = createCommandState(w.mode);
+}
+
+// 조작에 맞는 커맨드 상태. C2 는 쥐기 상태(core/hold.js)이고, 판정 통계의 모양은 C 와 같다.
+function createCommandState(mode) {
+  return mode === 'C2' ? createHold() : createCommand();
 }
 
 // 이 판에서 C 로 받은 판정 합(끝난 구간 + 지금 구간)
@@ -248,7 +254,7 @@ export function resetWod(w) {
 }
 
 export function setWodMode(w, mode) {
-  if (mode !== 'A' && mode !== 'B' && mode !== 'C') throw new Error(`알 수 없는 조작: ${mode}`);
+  if (!['A', 'B', 'C', 'C2'].includes(mode)) throw new Error(`알 수 없는 조작: ${mode}`);
   if (w.mode === mode) return;
   w.mode = mode;
   w.rhythm = createRhythm();
@@ -261,6 +267,10 @@ export function setWodMode(w, mode) {
 // 이 운동을 지금 조작이 C 커맨드로 도는가, B 리듬 막대로 도는가(C 는 아직 데드리프트만이라 나머지는 B 로 돈다)
 function usesCommand(w) {
   return w.mode === 'C' && COMMAND_EXERCISES.includes(w.ex);
+}
+// C2 는 세 운동 모두 쥐기 조작이다
+function usesHold(w) {
+  return w.mode === 'C2' && HOLD_EXERCISES.includes(w.ex);
 }
 function usesRhythm(w) {
   return w.mode === 'B' || (w.mode === 'C' && !usesCommand(w));
@@ -392,7 +402,7 @@ function callPractice(w, events) {
 
 // 자유 모드와 연습: 시계만 가고 체력, 점수, 이동은 없다(포즈와 코어 확인용).
 // 연습에서는 조작 후보 B 의 리듬 막대도 돈다.
-function stepFree(w, raw, dt, keys) {
+function stepFree(w, raw, dt, keys, held) {
   tickClock(w.clock, dt);
   if (w.clock.done) {
     // 연습과 자유 모드는 끝이 없다. 시간 제한에 닿으면 시계만 처음으로 돌린다(멈춰 버리지 않게).
@@ -402,7 +412,11 @@ function stepFree(w, raw, dt, keys) {
   const lim = { ...staminaLimits(createStamina()), level: 0 };
   let events;
   const out = [];
-  if (w.practice && usesCommand(w)) {
+  if (w.practice && usesHold(w)) {
+    const h = stepHold(w.cmd, w.ex, currentCore(w), { held, keys }, lim, dt);
+    out.push(...h.events);
+    events = stepCore(w, h.signal, h.limits, dt, h.cap);
+  } else if (w.practice && usesCommand(w)) {
     const c = stepCommand(w.cmd, w.ex, currentCore(w), keys, lim, dt);
     out.push(...c.events);
     events = stepCore(w, c.signal, c.limits, dt, c.cap);
@@ -421,10 +435,11 @@ function stepFree(w, raw, dt, keys) {
 }
 
 // 한 걸음. raw: 스페이스를 누르고 있는가. 돌려주는 값은 이번 걸음의 사건 목록(코어 사건, 리듬 사건 포함).
-// keys: 이번 걸음에 새로 눌린 방향키 코드(조작 C 가 쓴다. key repeat 는 바깥에서 거른다)
-export function stepWod(w, raw, dt, keys = []) {
+// keys: 이번 걸음에 새로 눌린 방향키 코드(조작 C 와 C2 가 쓴다. key repeat 는 바깥에서 거른다)
+// held: 지금 눌려 있는 방향키 코드(조작 C2 가 쓴다)
+export function stepWod(w, raw, dt, keys = [], held = []) {
   if (w.phase === 'done') return [];
-  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt, keys) : [];
+  if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt, keys, held) : [];
 
   tickClock(w.clock, dt);
   if (w.clock.done) {
@@ -456,7 +471,13 @@ export function stepWod(w, raw, dt, keys = []) {
   const out = [];
   let cap = 1;
   const extra = []; // 조작 계층이 낸 사건 중 코어 사건처럼 세어야 하는 것(C 의 noRep)
-  if (usesCommand(w)) {
+  if (usesHold(w)) {
+    const h = stepHold(w.cmd, w.ex, core, { held, keys }, lim, dt);
+    signal = h.signal;
+    coreLim = h.limits;
+    cap = h.cap;
+    out.push(...h.events);
+  } else if (usesCommand(w)) {
     const c = stepCommand(w.cmd, w.ex, core, keys, lim, dt);
     signal = c.signal;
     coreLim = c.limits;
