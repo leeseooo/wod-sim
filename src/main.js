@@ -16,7 +16,7 @@ import {
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
-import { applyLook, createPlayer } from './render/player/index.js';
+import { applyLook, createPlayer, loadPlayerBase } from './render/player/index.js';
 import { lookFrom } from './core/player-look.js';
 import { createWardrobe } from './hud/wardrobe.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
@@ -239,14 +239,11 @@ function setWallet(next) {
   applyPlayerLook(); // 입은 옷이 바뀌면 게임 안 선수에 바로 입힌다
 }
 
-// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다. 성별이 바뀌면 뼈대를 다시 잡는다.
+// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다. 뼈대는 늘 같아 리그를 다시 만들 일이 없다.
 function applyPlayerLook() {
   const player = game.model.player;
   if (!player) return;
-  const r = applyLook(player, lookFrom(game.profile, game.wallet));
-  if (!r.rigChanged) return;
-  game.rig = createRig(player.scene);
-  worldView.setAthlete(player.scene, game.rig);
+  applyLook(player, lookFrom(game.profile, game.wallet));
 }
 
 // 옷장(집의 옷장 앞에서 E). 입기와 사기는 지갑을 바꾸고 저장한다.
@@ -602,22 +599,25 @@ async function boot() {
 
 async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
-  // 선수는 GLB 대신 코드로 만든다(render/player). athlete.glb 는 public/models 에 그대로 두었다.
-  const [barbell, rowing, platform, box] = await Promise.all([
+  // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
+  const [base, barbell, rowing, platform, box] = await Promise.all([
+    loadPlayerBase(url('athlete'), url('hair')),
     loadModel(url('barbell')),
     loadModel(url('rowing')),
     loadModel(url('platform')),
     loadModel(url('box')),
   ]);
-  const player = createPlayer(lookFrom(game.profile, game.wallet));
+  const player = base ? createPlayer(lookFrom(game.profile, game.wallet)) : null;
   game.model.player = player;
   game.model.barbell = barbell;
   game.model.rowing = rowing;
   game.model.platform = platform;
   game.model.box = box;
-  view.scene.add(player.scene);
-  game.rig = createRig(player.scene);
-  worldView.setAthlete(player.scene, game.rig);
+  if (player) {
+    view.scene.add(player.scene);
+    game.rig = createRig(player.scene);
+    worldView.setAthlete(player.scene, game.rig);
+  }
   if (barbell) {
     view.scene.add(barbell.scene);
     // GLB 에 구워진 원판 대신 패널에서 정한 원판을 실제 모양으로 끼운다
