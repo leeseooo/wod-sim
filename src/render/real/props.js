@@ -209,7 +209,7 @@ export function treeItem(t, kind, heightAt = () => 0) {
 }
 
 // 나무와 자동차 인스턴스를 만든다. 돌려주는 값: { group, plan, trees(InstSet[]), cars(InstSet[]), refresh, dispose }
-export function createInstancedProps(THREE, plan, mats, heightAt = () => 0) {
+export function createInstancedProps(THREE, plan, mats, heightAt = () => 0, kit = null) {
   const group = new THREE.Group();
   group.name = 'real-instanced';
   const geos = [];
@@ -222,9 +222,16 @@ export function createInstancedProps(THREE, plan, mats, heightAt = () => 0) {
       const variants = lod === 0 ? Array.from({ length: TREE_VARIANTS }, (_, v) => v) : [0];
       for (const v of variants) {
         const items = lod === 0 ? all.filter((it) => it.variant === v) : all;
-        const md = new MeshData();
-        buildTreeLod(md, kind, lod, v);
-        const geo = toGeometry(THREE, md);
+        let geo = kit?.trees?.geometry(kind, lod, v) ?? null;
+        let tris;
+        if (geo) {
+          tris = geo.index.count / 3;
+        } else {
+          const md = new MeshData();
+          buildTreeLod(md, kind, lod, v);
+          geo = toGeometry(THREE, md);
+          tris = md.triangles;
+        }
         geos.push(geo);
         const set = new InstSet(THREE, geo, mats.tree, items, {
           fade: true,
@@ -234,7 +241,7 @@ export function createInstancedProps(THREE, plan, mats, heightAt = () => 0) {
         });
         set.kind = kind;
         set.lod = lod;
-        set.tris = md.triangles;
+        set.tris = tris;
         group.add(set.mesh);
         sets.trees.push(set);
       }

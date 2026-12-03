@@ -2,6 +2,8 @@
 // 데이터는 local/town-data.json 이 있으면 그것을, 없으면 시험용 가짜 동네를 쓴다.
 import * as THREE from 'three';
 import { CAMERA_CFG, cameraSpec, FOV_DEG } from '/wod-sim/src/render/follow-camera.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadTownKit } from '/wod-sim/src/render/real/kit.js';
 import { createRealTown } from '/wod-sim/src/render/real/index.js';
 import { makeFixtureTown } from '/wod-sim/src/world/real/fixture.js';
 
@@ -25,10 +27,16 @@ async function loadData() {
 }
 
 const { data, source } = await loadData();
+// 점검 스크립트가 나무를 더 심고 싶을 때(window.__extraTrees = [[x, z, h], ...])
+if (window.__extraTrees) data.trees = [...(data.trees ?? []), ...window.__extraTrees];
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.5, 1500);
 const t0 = performance.now();
-const town = createRealTown(THREE, data, {});
+// window.__noKit 이 참이면(점검 스크립트가 미리 넣는다) 외부 모델 묶음 없이 코드로 만든 모양으로 그린다(전후 비교용)
+const kit = !window.__noKit
+  ? await loadTownKit(THREE, new GLTFLoader(), { trees: '/wod-sim/public/models/town-trees.glb' })
+  : null;
+const town = createRealTown(THREE, data, { kit });
 const buildMs = performance.now() - t0;
 scene.add(town.group);
 

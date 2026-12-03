@@ -89,7 +89,7 @@ export function createRealTown(THREE, data, opts = {}) {
     chunkList.push(entry);
   }
 
-  const inst = createInstancedProps(THREE, plan, M.mats, heightAt);
+  const inst = createInstancedProps(THREE, plan, M.mats, heightAt, opts.kit);
   group.add(inst.group);
   let lastInst = [Infinity, Infinity];
   const camDir = new THREE.Vector3();
