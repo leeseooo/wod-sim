@@ -1,0 +1,75 @@
+// 도움말 창의 내용과 키 규칙. 순수 모듈이다(DOM, 시계를 모른다). 그리는 일은 help.js 가 한다.
+// 키 설명은 main.js 의 keydown 과 같아야 한다. help-model.test.js 가 코드 이름을 한 번씩 확인한다.
+
+export const HELP_TITLE = '도움말';
+
+// 한 줄: keys 는 누르는 키, text 는 하는 일
+export const HELP_SECTIONS = Object.freeze([
+  {
+    id: 'walk',
+    title: '동네 걷기',
+    lead: '집에서 시작해 박스까지 걸어간다.',
+    rows: [
+      { keys: '방향키', text: '걷기' },
+      { keys: 'Shift', text: '누르고 있으면 달리기' },
+      { keys: 'E', text: '문, 침대, 옷장, 사람 앞에서 누르기' },
+      { keys: 'N', text: '지도 크게 보기와 작게 보기' },
+      { keys: 'T', text: '걷기 건너뛰고 박스 앞으로 가기' },
+    ],
+  },
+  {
+    id: 'gym',
+    title: '박스 안 운동',
+    lead: '와드는 시작하면 도중에 멈출 수 없다.',
+    rows: [
+      { keys: 'Space', text: '와드 시작, 누르고 있는 동안 당기기' },
+      { keys: '방향키', text: '조작 C 에서 화면에 뜬 방향 입력' },
+      { keys: 'Tab', text: '조작 A, B, C 바꾸기' },
+      { keys: 'W', text: '다음 WOD 고르기' },
+      { keys: '1 2 3', text: '데드리프트, 버피, 로잉 연습' },
+      { keys: 'R', text: '다시 준비하기' },
+      { keys: 'Esc', text: '박스에서 나가기' },
+      { keys: 'M', text: '소리 켜고 끄기' },
+    ],
+  },
+  {
+    id: 'week',
+    title: '하루와 일주일',
+    lead: '침대에서 자야 다음 날이 된다.',
+    rows: [
+      { keys: '컨디션', text: '판을 할수록 닳고, 자면 돌아온다. 낮으면 쉬는 편이 좋다.' },
+      { keys: '요일', text: '요일마다 오늘의 훈련이 다르고 일요일은 쉬는 날이다.' },
+      { keys: '코치', text: '박스의 코치에게 말을 걸면 이번 주 목표를 알려 준다.' },
+      { keys: '대회', text: '7일째에 박스 접수판에서 첫 대회 박스 오픈에 나갈 수 있다.' },
+    ],
+  },
+]);
+
+// 창 안에서 누르는 키
+export const HELP_KEY_HINTS = Object.freeze([
+  { keys: '1', text: '소리' },
+  { keys: '2', text: '움직임 줄이기' },
+  { keys: 'H, Esc, Enter', text: '닫기' },
+]);
+
+export const HELP_CLOSE_CODES = Object.freeze(['KeyH', 'Escape', 'Enter']);
+
+// 창이 열려 있을 때 키 하나가 뜻하는 것: 'close' | 'sound' | 'motion' | null
+export function helpIntent(code) {
+  if (HELP_CLOSE_CODES.includes(code)) return 'close';
+  if (code === 'Digit1' || code === 'Numpad1') return 'sound';
+  if (code === 'Digit2' || code === 'Numpad2') return 'motion';
+  return null;
+}
+
+// H 로 도움말을 열 수 있는 때인가. 판이 도는 중, 장면 전환 중, 다른 창이 떠 있을 때는 안 된다.
+export function canOpenHelp({ phase, busy, otherOpen, helpOpen }) {
+  if (helpOpen) return false;
+  if (busy || otherOpen) return false;
+  return phase !== 'run';
+}
+
+// 첫 방문 안내: 프로필이 없던(진짜 처음인) 사람에게, 아직 안 봤을 때만 자동으로 띄운다
+export function shouldAutoOpenIntro({ wasNewPlayer, introSeen }) {
+  return wasNewPlayer === true && introSeen !== true;
+}

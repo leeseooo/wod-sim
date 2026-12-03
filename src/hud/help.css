@@ -1,0 +1,150 @@
+/* 도움말: 화면 전체를 덮는 창. 톤은 옷장과 같다: 어두운 판, 하늘색 테두리(#9fd4ff), 노란 강조(#ffd166). */
+.hp {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(8, 10, 14, 0.78);
+  color: #f2f2f2;
+  font-family: system-ui, sans-serif;
+  overflow-y: auto;
+}
+.hp-panel {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-radius: 18px;
+  background: rgba(24, 28, 36, 0.94);
+  border: 2px solid #9fd4ff;
+}
+.hp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hp-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #9fd4ff;
+}
+.hp-sub {
+  font-size: 13px;
+  color: #b9c2d0;
+}
+.hp-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px 18px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.hp-sec {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.hp-sec-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffd166;
+}
+.hp-lead {
+  margin: 0;
+  font-size: 13px;
+  color: #b9c2d0;
+}
+.hp-rows {
+  display: grid;
+  gap: 5px;
+}
+.hp-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.hp-keys {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(159, 212, 255, 0.6);
+  background: rgba(255, 255, 255, 0.08);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.hp-set {
+  grid-column: 1 / -1;
+  grid-auto-flow: column;
+  grid-template-columns: auto;
+  justify-content: start;
+  align-items: center;
+  gap: 10px;
+}
+.hp-set .hp-sec-title {
+  margin-right: 4px;
+}
+.hp-toggle,
+.hp-close {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 2px solid #9fd4ff;
+  background: rgba(159, 212, 255, 0.12);
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.hp-toggle:hover,
+.hp-close:hover {
+  background: rgba(159, 212, 255, 0.26);
+}
+.hp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hp-hints {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #b9c2d0;
+}
+.hp-hint b {
+  color: #ffd166;
+}
+@media (max-width: 560px) {
+  .hp-set {
+    grid-auto-flow: row;
+  }
+}
+
+/* 움직임 줄이기: 모든 애니메이션과 전환을 사실상 즉시로 만든다(막이 걷히는 깜빡임, 페이드, 맥박 효과 등) */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

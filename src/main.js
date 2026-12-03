@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frameDt, splitDt } from './core/clock.js';
 import { getWod, isWodId, nextWodId } from './data/wods.js';
 import { boardLinesOf } from './hud/model.js';
-import { isMuted, setMuted } from './hud/voice.js';
+import { setMuted } from './hud/voice.js';
 import {
   cmdTotals,
   createWod,
@@ -28,6 +28,8 @@ import { createRig, applyDeadlift } from './render/pose.js';
 import { applyLook, createPlayer, loadPlayerBase } from './render/player/index.js';
 import { lookFrom } from './core/player-look.js';
 import { createWardrobe } from './hud/wardrobe.js';
+import { createHelp } from './hud/help.js';
+import { canOpenHelp, shouldAutoOpenIntro } from './hud/help-model.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
 import { worldHudModel } from './hud/world-model.js';
 import {
@@ -79,6 +81,15 @@ import { loadBarbell, saveBarbell } from './hud/plates-model.js';
 import { createPlatesPanel } from './hud/plates-panel.js';
 import { createMusic } from './music/music.js';
 import { loadProfile, saveProfile, updateProfile } from './core/profile.js';
+import {
+  loadSettings,
+  motionLabel,
+  motionReduced,
+  nextReduceMotion,
+  patchSettings,
+  saveSettings,
+  soundLabel,
+} from './core/settings.js';
 import {
   appendLift,
   goalOptions,
@@ -208,6 +219,7 @@ const game = {
   lastComp: null, // 가장 최근 대회 결과(resolveRun 의 result)
   day: loadDay(safeStorage()), // 게임 안 날짜와 컨디션 { day, condition, runs }(core/day.js, 저장한다). 잠을 잘 때만 날짜가 넘어간다
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
+  settings: loadSettings(safeStorage()), // 설정 { reduceMotion, muted, introSeen }(core/settings.js, 저장한다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
@@ -249,9 +261,14 @@ function setProfile(patch) {
 }
 
 // 캐릭터 만들기 화면(이름, 성별, 머리, 피부). 끝내면 setProfile 로 저장한다. 게임 안 선수에 입히는 일은 따로 이어 붙인다.
+const wasNewPlayer = !game.profile.created; // 이 방문이 진짜 처음인가(첫 도움말 자동 열기)
 const characterCreator = createCharacterCreator({
   get: () => game.profile,
   set: setProfile,
+  onDone: () => {
+    // 처음 캐릭터를 만든 직후, 안 본 사람에게만 도움말을 한 번 띄운다
+    if (shouldAutoOpenIntro({ wasNewPlayer, introSeen: game.settings.introSeen })) help.open();
+  },
   outfit: () => {
     const { top, bottom, shoes } = lookFrom(game.profile, game.wallet); // 미리보기에도 입은 옷을 입힌다
     return { top, bottom, shoes };
@@ -338,6 +355,52 @@ const wardrobe = createWardrobe({
   getProfile: () => game.profile,
   onRecreate: () => openCharacterCreator(),
 });
+
+// 설정(소리, 움직임 줄이기, 첫 안내). 바꾸면 저장하고 바로 반영한다. 못 저장해도 이번 방문에는 그대로 적용된다.
+const motionQuery =
+  typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+const osPrefersReduced = () => motionQuery?.matches === true;
+const reducedNow = () => motionReduced(game.settings, osPrefersReduced());
+function applySettings() {
+  setMuted(game.settings.muted);
+  document.documentElement.classList.toggle('reduce-motion', reducedNow());
+}
+function setSettings(patch) {
+  game.settings = patchSettings(game.settings, patch);
+  saveSettings(safeStorage(), game.settings);
+  applySettings();
+  help.refresh();
+  return game.settings;
+}
+motionQuery?.addEventListener?.('change', applySettings); // OS 설정이 바뀌면 따라간다(직접 정하지 않았을 때)
+applySettings();
+
+// 도움말(H). 조작 키, 하루 흐름, 소리와 움직임 줄이기. 첫 방문에는 캐릭터를 만든 직후 한 번 자동으로 뜬다.
+const help = createHelp({
+  getView: () => ({
+    sound: soundLabel(game.settings),
+    motion: motionLabel(game.settings, osPrefersReduced()),
+  }),
+  onToggle: (what) => {
+    if (what === 'sound') setSettings({ muted: !game.settings.muted });
+    else setSettings({ reduceMotion: nextReduceMotion(game.settings, osPrefersReduced()) });
+  },
+  onClose: () => {
+    if (!game.settings.introSeen) setSettings({ introSeen: true });
+  },
+});
+function tryOpenHelp() {
+  const ok = canOpenHelp({
+    phase: game.scene === SCENE_GYM ? wod.phase : 'ready',
+    busy: game.busy,
+    otherOpen: wardrobe.isOpen() || characterCreator.isOpen() || game.box.talk.open,
+    helpOpen: help.isOpen(),
+  });
+  if (ok) help.open();
+  return ok;
+}
 
 // 시작 화면의 훈련일지 글: 지금 조건(WOD, 조작, 바벨 무게)의 내 최고와 최근 세 판. 바뀔 때만 DOM 을 만진다.
 let startLogKey = '';
@@ -601,7 +664,7 @@ function applyScene(next) {
 
 // 바꾸는 일(apply)을 검은 막 사이에 한다. instant 이면 바로 바꾸고 막이 걷히는 모양만 남긴다(개발 훅).
 function changeView(apply, instant = false) {
-  if (instant || game.busy) {
+  if (instant || game.busy || reducedNow()) {
     apply();
     worldHud.flash();
     return;
@@ -735,7 +798,15 @@ function stepWorldFrame(dt) {
 }
 
 let last = performance.now();
+// 프레임 시간 집계(개발 훅 perf 가 읽는다). 탭이 가려져 1초 넘게 벌어진 프레임은 세지 않는다.
+const perfStat = { frames: 0, sumMs: 0, maxMs: 0 };
 function frame(now) {
+  const ms = now - last;
+  if (last > 0 && ms > 0 && ms < 1000) {
+    perfStat.frames += 1;
+    perfStat.sumMs += ms;
+    perfStat.maxMs = Math.max(perfStat.maxMs, ms);
+  }
   if (!game.manual) {
     const elapsed = (now - last) / 1000;
     if (game.scene === SCENE_WORLD) {
@@ -792,6 +863,13 @@ function queueKey(code) {
   if (game.keys.length < MAX_QUEUED_KEYS) game.keys.push(code);
 }
 
+// 글을 치는 칸(음악 검색 등)에서는 H 가 글자다
+function isTypingTarget(t) {
+  return (
+    t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+  );
+}
+
 // 월드에서의 키: 방향키는 누르고 있는 동안 걷고, E 는 한 번 눌림이다.
 // 운동 키(스페이스, Tab, 1 2 3, R, M)는 박스 입력으로 새지 않게 여기서 끝낸다.
 function onWorldKey(e) {
@@ -810,6 +888,10 @@ function onWorldKey(e) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)) {
+    if (!e.repeat && tryOpenHelp()) e.preventDefault();
+    return; // H 는 다른 곳에서 쓰지 않는다
+  }
   if (game.scene === SCENE_WORLD) {
     onWorldKey(e);
     return;
@@ -852,7 +934,7 @@ window.addEventListener('keydown', (e) => {
     restart();
   } else if (e.code === 'KeyM') {
     if (e.repeat) return;
-    setMuted(!isMuted()); // 렙 외침 소리 켜고 끄기
+    setSettings({ muted: !game.settings.muted }); // 렙 외침 소리 켜고 끄기(저장한다)
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -1325,6 +1407,27 @@ if (DEV) {
     walletBuy: (id) => walletResult(purchase(game.wallet, id)),
     walletEquip: (id) => walletResult(equip(game.wallet, id)),
     walletUnequip: (slot) => walletResult(unequip(game.wallet, slot)),
+    // 도움말과 설정(개발용). setSettings 는 저장하고 바로 반영한다.
+    openHelp: () => tryOpenHelp(),
+    closeHelp: () => help.close(),
+    helpOpen: () => help.isOpen(),
+    settings: () => ({ ...game.settings, reduced: reducedNow() }),
+    setSettings: (patch) => ({ ...setSettings(patch), reduced: reducedNow() }),
+    // 그리기 부담(개발용): 마지막 그리기의 호출 수와 삼각형, 메모리에 올라간 것, 프레임 시간. reset 이면 집계를 비운다.
+    perf: (reset = false) => {
+      const info = view.renderer.info;
+      const out = {
+        calls: info.render.calls,
+        triangles: info.render.triangles,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        frames: perfStat.frames,
+        avgMs: perfStat.frames ? perfStat.sumMs / perfStat.frames : 0,
+        maxMs: perfStat.maxMs,
+      };
+      if (reset) Object.assign(perfStat, { frames: 0, sumMs: 0, maxMs: 0 });
+      return out;
+    },
     // 옷장(개발용): 열고 닫고, 열려 있는지 본다. playerLook 은 지금 선수에 입힌 look.
     openWardrobe: () => wardrobe.open(),
     closeWardrobe: () => wardrobe.close(),
