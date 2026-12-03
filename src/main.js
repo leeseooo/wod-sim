@@ -56,7 +56,7 @@ import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
 import { attachBox } from './render/box.js';
-import { createScene, frameCamera, loadModel } from './render/scene.js';
+import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
 import { createWorldView } from './render/world-view.js';
 import { createBoxNpcs } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
@@ -600,13 +600,18 @@ async function boot() {
 async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
-  const [base, barbell, rowing, platform, box] = await Promise.all([
+  const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
+  const [base, barbell, rowing, platform, box, home, homeFloor, homeWall] = await Promise.all([
     loadPlayerBase(url('athlete'), url('hair')),
     loadModel(url('barbell')),
     loadModel(url('rowing')),
     loadModel(url('platform')),
     loadModel(url('box')),
+    loadModel(url('home')),
+    loadTexture(texUrl('home-floor')),
+    loadTexture(texUrl('home-wall')),
   ]);
+  worldView.setHome(home, { floor: homeFloor, wall: homeWall });
   const player = base ? createPlayer(lookFrom(game.profile, game.wallet)) : null;
   game.model.player = player;
   game.model.barbell = barbell;
