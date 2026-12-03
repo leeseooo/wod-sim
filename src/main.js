@@ -603,11 +603,12 @@ async function boot() {
 async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 GLB 대신 코드로 만든다(render/player). athlete.glb 는 public/models 에 그대로 두었다.
-  const [barbell, rowing, platform, box] = await Promise.all([
+  const [barbell, rowing, platform, box, gear] = await Promise.all([
     loadModel(url('barbell')),
     loadModel(url('rowing')),
     loadModel(url('platform')),
     loadModel(url('box')),
+    loadModel(url('box-gear')),
   ]);
   const player = createPlayer(lookFrom(game.profile, game.wallet));
   game.model.player = player;
@@ -637,6 +638,8 @@ async function load() {
     // 박스 바닥이 있으니 임시 바닥은 숨겨 겹침(z-fighting)을 막는다
     view.floor.visible = false;
     game.boxFx = attachBox(box, view.env);
+    // 스쿼트 랙, 플라이오 박스 같은 소품은 박스 장면과 함께 보이고 숨는다(없으면 건너뛴다)
+    if (gear) box.scene.add(gear.scene);
   }
 }
 
