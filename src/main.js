@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { splitDt } from './core/clock.js';
 import { isMuted, setMuted } from './hud/voice.js';
 import {
@@ -57,6 +58,7 @@ import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
 import { attachBox } from './render/box.js';
 import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
+import { loadTownKit } from './render/real/kit.js';
 import { createWorldView } from './render/world-view.js';
 import { createBoxNpcs } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
@@ -113,11 +115,18 @@ const hud = createHud();
 const worldHud = createWorldHud();
 const talkHud = createTalkHud();
 // 실제 동네 데이터(local/town-data.json, 개발 서버에서만)가 있으면 월드 뷰를 만들기 전에 동네로 건다. 없으면 로우폴리 동네.
+let townKit = null;
 {
   const data = await loadTownData();
-  if (data) installTownData(data);
+  if (data) {
+    installTownData(data);
+    townKit = await loadTownKit(THREE, new GLTFLoader(), {
+      trees: new URL('../public/models/town-trees.glb', import.meta.url).href,
+      props: new URL('../public/models/town-props.glb', import.meta.url).href,
+    });
+  }
 }
-const worldView = createWorldView(view);
+const worldView = createWorldView(view, { kit: townKit });
 const boxNpcs = createBoxNpcs(view.scene);
 const tagV = new Vector3();
 const tagPx = { x: 0, y: 0 };

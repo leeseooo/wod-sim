@@ -92,13 +92,13 @@ function makeMarkers(place) {
   return { group, list };
 }
 
-export function createWorldView(view) {
+export function createWorldView(view, { kit = null } = {}) {
   const { scene, camera } = view;
   const gymBackground = scene.background;
   const gymFog = scene.fog;
   const gymFar = camera.far;
 
-  const real = PLACES.town.real ? createRealTown(THREE, PLACES.town.real) : null;
+  const real = PLACES.town.real ? createRealTown(THREE, PLACES.town.real, { kit }) : null;
   const town = real ? { group: real.group, occluders: [] } : buildTown(PLACES.town);
   const lookOf = (id) => (id === 'town' && real ? LOOK.realTown : LOOK[id]);
   const home = buildHome();
