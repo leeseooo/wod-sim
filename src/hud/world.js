@@ -12,6 +12,7 @@ export function createWorldHud() {
   const el = {
     root: $('world-hud'),
     place: $('w-place'),
+    day: $('w-day'),
     hint: $('w-hint'),
     door: $('w-door'),
     doorKey: $('w-door-key'),
@@ -121,6 +122,10 @@ export function createWorldHud() {
       el.root.hidden = !m.visible;
       if (!m.visible) return;
       setText(el.place, m.place);
+      if (el.day) {
+        setText(el.day, m.day ?? '');
+        el.day.hidden = !m.day;
+      }
       setText(el.hint, m.hint);
       el.hint.classList.toggle('dim', m.hintDim);
       el.door.hidden = !m.door;

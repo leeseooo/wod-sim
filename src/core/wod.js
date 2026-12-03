@@ -25,6 +25,7 @@ import {
 } from './stamina.js';
 import { createRhythm, stepRhythm } from './rhythm.js';
 import { effectsOf, sanitizeAthlete } from './athlete.js';
+import { applyCondition, sanitizeCondition } from './day.js';
 import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
 
 export const TUNE = {
@@ -83,6 +84,7 @@ export function createWod({
   loadRel = TUNE.loadRel,
   wodId = DEFAULT_WOD_ID,
   athlete = null,
+  condition = 1,
 } = {}) {
   loadRel = sanitizeLoadRel(loadRel);
   const def = getWod(wodId);
@@ -95,8 +97,9 @@ export function createWod({
     loadRel, // 바벨의 절대 상대 중량(포즈와 HUD 가 읽는다). 코어와 피로는 능력치를 뺀 effLoad 를 쓴다
     athlete: sanitizeAthlete(athlete), // 선수 능력치(판이 도는 동안 바뀌지 않는다)
     fx: effectsOf(athlete), // 능력치가 판에 주는 배율(core/athlete.js)
+    condition: sanitizeCondition(condition), // 오늘의 컨디션 0.3..1(core/day.js). 시작 체력에 반영한다
     clock: createClock(def.timeCapSec),
-    st: createStamina(),
+    st: applyCondition(createStamina(), condition),
     lim: null,
     rhythm: createRhythm(),
     cmd: createCommand(),
@@ -202,6 +205,15 @@ export function setWodLoad(w, loadRel) {
   return true;
 }
 
+// 오늘의 컨디션을 바꾼다. 판이 도는 중(run)에는 못 바꾼다(false). 체력을 새로 만들어 컨디션을 입힌다.
+export function setWodCondition(w, condition) {
+  if (w.phase === 'run') return false;
+  w.condition = sanitizeCondition(condition);
+  // 끝난 판의 체력은 결과 화면이 읽으니 건드리지 않는다. 다음 reset 이 새 컨디션을 입힌다.
+  if (w.phase !== 'done') w.st = applyCondition(createStamina(), w.condition);
+  return true;
+}
+
 // 선수 능력치를 바꾼다. 판이 도는 중(run)에는 못 바꾼다(false).
 export function setWodAthlete(w, athlete) {
   if (w.phase === 'run') return false;
@@ -229,6 +241,7 @@ export function resetWod(w) {
     loadRel: w.loadRel,
     wodId: w.def.id,
     athlete: w.athlete,
+    condition: w.condition,
   });
   fresh.free = w.free;
   Object.assign(w, fresh);
@@ -502,7 +515,13 @@ export const roundPointsOfWod = (w) => roundPointsOf(w.def);
 // 판이 정해진 WOD 로 바꾼다. 도는 중에는 못 바꾼다(false). 조작과 중량은 그대로 둔다.
 export function setWodDef(w, wodId) {
   if (w.phase === 'run') return false;
-  const fresh = createWod({ mode: w.mode, loadRel: w.loadRel, wodId, athlete: w.athlete });
+  const fresh = createWod({
+    mode: w.mode,
+    loadRel: w.loadRel,
+    wodId,
+    athlete: w.athlete,
+    condition: w.condition,
+  });
   fresh.free = w.free;
   Object.assign(w, fresh);
   return true;

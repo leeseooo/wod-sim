@@ -168,8 +168,9 @@ export function simulate({
   loadRel,
   wodId,
   athlete,
+  condition,
 } = {}) {
-  const w = createWod({ mode, loadRel, wodId, athlete });
+  const w = createWod({ mode, loadRel, wodId, athlete, condition });
   startWod(w);
   const bot = createBot(kind, { seed, mode, period });
   let guard = 0;

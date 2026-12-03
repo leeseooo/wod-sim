@@ -24,6 +24,18 @@ body[data-scene='gym'] #world-hud {
   font-weight: 800;
   letter-spacing: 0.04em;
 }
+.w-day {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 46px);
+  left: max(16px, env(safe-area-inset-left));
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgba(24, 28, 36, 0.55);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: pre-line;
+}
 .w-hint {
   position: absolute;
   left: 50%;

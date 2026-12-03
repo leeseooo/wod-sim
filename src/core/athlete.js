@@ -88,14 +88,15 @@ export function stimuliOf(entry, athlete = createAthlete()) {
 }
 
 // 판 하나의 성장. 돌려주는 값: { athlete, gain }(둘 다 새 객체, 원본은 안 바꾼다)
-export function growFromEntry(athlete, entry, { pb = false } = {}) {
+// mul: 그 판의 성장 배율(피곤하면 줄인다, 기본 1)
+export function growFromEntry(athlete, entry, { pb = false, mul = 1 } = {}) {
   const a = sanitizeAthlete(athlete);
   const stim = stimuliOf(entry, a);
   const next = createAthlete();
   const gain = createAthlete();
   for (const k of AXES) {
     const left = 1 - a[k] / MAX_STAT;
-    let g = TUNE.base[k] * stim[k] * left ** TUNE.falloff * (pb ? TUNE.prBonus : 1);
+    let g = TUNE.base[k] * stim[k] * left ** TUNE.falloff * (pb ? TUNE.prBonus : 1) * num(mul);
     g = clamp(g, 0, TUNE.maxGainPerRun);
     next[k] = Math.min(MAX_STAT, a[k] + g);
     gain[k] = next[k] - a[k];

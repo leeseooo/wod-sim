@@ -159,6 +159,8 @@ const home = {
   stations: [
     // 옷장 앞(남쪽). 침대 옆 스폰(-0.7, -0.9)은 반경 밖이다
     { id: 'wardrobe', kind: 'wardrobe', x: -0.31, z: -1.7, r: 0.72, prompt: 'E 옷장 열기' },
+    // 침대 발치(남쪽). 스폰 두 곳과 문, 옷장 자리에서 모두 반경 밖이다
+    { id: 'bed', kind: 'bed', x: -1.5, z: 0.15, r: 0.8, prompt: 'E 자고 다음 날로' },
   ],
   doors: [
     {

@@ -181,6 +181,36 @@ describe('항목 내용', () => {
     expect(e.level).toBe(r.wallet.level);
   });
 
+  it('게임 안 날짜와 그 판의 시작 컨디션을 담고, 저장했다 읽어도 같다', () => {
+    const w = createWod({ condition: 0.6 });
+    startWod(w);
+    const b = createBot('pace', { seed: 1 });
+    for (let i = 0; i < 60 * 900 && w.phase === 'run'; i += 1) stepWod(w, b.think(w), DT);
+    const r = settleOnce(createWallet(), createLog(), 'd1', summarizeWod(w), ({ wallet, reward }) =>
+      entryFromWod(w, { runId: 'd1', at: 1, totalLb: 135, reward, level: wallet.level, day: 4 }),
+    );
+    expect(r.entry.day).toBe(4);
+    expect(r.entry.condition).toBe(0.6);
+    const st = memStorage();
+    saveLog(st, r.log);
+    const back = loadLog(st).entries[0];
+    expect(back.day).toBe(4);
+    expect(back.condition).toBe(0.6);
+  });
+
+  it('날짜와 컨디션이 없는 옛 항목은 날짜 0, 컨디션 1 로 읽는다', () => {
+    const w = playOut();
+    const e = settle(createWallet(), createLog(), 'old', w).entry;
+    const legacy = { ...e };
+    delete legacy.day;
+    delete legacy.condition;
+    const st = memStorage();
+    st.setItem('wod-sim.trainingLog', JSON.stringify({ v: 1, entries: [legacy] }));
+    const back = loadLog(st).entries[0];
+    expect(back.day).toBe(0);
+    expect(back.condition).toBe(1);
+  });
+
   it('포 타임 완주 항목은 시간이 있다', () => {
     const w = playOut({ wodId: 'fortime3', bot: 'rush' });
     const e = settle(createWallet(), createLog(), 'ft', w).entry;

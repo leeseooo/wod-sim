@@ -11,6 +11,7 @@ import {
   currentCore,
   effLoadOf,
   setWodAthlete,
+  setWodCondition,
   isRealtimeRun,
   resetWod,
   selectExercise,
@@ -105,6 +106,17 @@ import {
   saveAthlete,
 } from './core/athlete.js';
 import {
+  afterRun,
+  dayLine,
+  growthMulOf,
+  loadDay,
+  planLine,
+  saveDay,
+  sleep,
+  sanitizeDay,
+  todayPlan,
+} from './core/day.js';
+import {
   bestLine,
   bestOf,
   bestsOf,
@@ -175,6 +187,7 @@ const game = {
   lastRecord: null, // 가장 최근 판의 기록 상태({ kind: 'first' | 'pb' | null, prev })
   athlete: loadAthlete(safeStorage()), // 선수 능력치 { strength, endurance, skill }(core/athlete.js, 저장한다)
   lastGrowth: null, // 가장 최근 판에서 늘어난 능력치 { strength, endurance, skill }
+  day: loadDay(safeStorage()), // 게임 안 날짜와 컨디션 { day, condition, runs }(core/day.js, 저장한다). 잠을 잘 때만 날짜가 넘어간다
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
@@ -189,6 +202,7 @@ const game = {
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
 setWodAthlete(wod, game.athlete); // 저장돼 있던 능력치를 첫 판에 입힌다
+setWodCondition(wod, game.day.condition); // 저장돼 있던 컨디션을 첫 판에 입힌다
 syncWodLoad(); // 저장돼 있던 원판 구성으로 첫 판의 중량을 정한다
 
 // 바벨 원판 구성을 바꾼다(패널과 개발 훅이 같은 길로). 저장하고 3D 에 바로 반영한다.
@@ -310,7 +324,9 @@ function refreshStartLog() {
   if (!el || wod.phase !== 'ready' || wod.practice) return;
   const lb = totalLb(game.barbell);
   const stats = athleteLine(game.athlete);
-  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}`;
+  const today = dayLine(game.day);
+  const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}`;
   if (key === startLogKey) return;
   startLogKey = key;
   const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
@@ -318,6 +334,8 @@ function refreshStartLog() {
     (e) => `${getWod(e.wodId).short} ${scoreText(e)} (${e.mode}, ${e.totalLb} lb)`,
   );
   const lines = [
+    today,
+    plan,
     `능력치 ${stats}`,
     bestLine(best),
     ...(recent.length ? ['최근 기록', ...recent] : []),
@@ -361,6 +379,7 @@ function settleRunIfDone() {
       runId,
       at: Date.now(),
       totalLb: totalLb(game.barbell),
+      day: game.day.day,
       reward,
       level: wallet.level,
       form: summary.form,
@@ -373,11 +392,19 @@ function settleRunIfDone() {
   game.lastReward = r.reward;
   game.lastRecord = r.record;
   // 능력치는 같은 판에서 한 번만 큰다(일지가 중복 정산을 막으므로 여기는 ok 일 때만 온다)
-  const grown = growFromEntry(game.athlete, r.entry, { pb: r.record.kind === 'pb' });
+  // 피곤한 채로 한 훈련은 덜 큰다(그 판을 시작할 때의 컨디션으로 정한다)
+  const grown = growFromEntry(game.athlete, r.entry, {
+    pb: r.record.kind === 'pb',
+    mul: growthMulOf(r.entry.condition),
+  });
   game.athlete = grown.athlete;
   game.lastGrowth = grown.gain;
   saveAthlete(safeStorage(), game.athlete);
   setWodAthlete(wod, game.athlete);
+  // 기록 판을 하나 끝냈으니 오늘 컨디션이 닳는다(다음 판의 시작 체력에 반영된다)
+  game.day = afterRun(game.day, r.entry);
+  saveDay(safeStorage(), game.day);
+  setWodCondition(wod, game.day.condition);
   if (growEl) {
     const text = growthLine(grown.gain);
     growEl.textContent = text;
@@ -441,12 +468,19 @@ function projectTag(id) {
   return tagPx;
 }
 
+// 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련 줄이 한 줄 더 붙는다
+function worldDayText() {
+  const line = dayLine(game.day);
+  if (game.world.place !== 'home') return line;
+  return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}`;
+}
+
 // 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
 function drawWorld(dt = 0) {
   if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
   worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
   worldHud.update(
-    worldHudModel(game.world, game.scene, skipPlan(game.skip, game.world)),
+    worldHudModel(game.world, game.scene, skipPlan(game.skip, game.world), worldDayText()),
     game.world,
     getPlace(game.world.place),
   );
@@ -519,6 +553,24 @@ function enterGymScene(instant) {
   changeView(() => applyScene(SCENE_GYM), instant);
 }
 
+// 침대에서 잔다: 검은 막 사이에 다음 날이 된다. 컨디션이 돌아오고 오늘의 훈련이 정해진다.
+// 판이 도는 중이거나 연습, 자유 훈련 중이면 WOD 는 그대로 둔다(날짜와 컨디션만 넘어간다).
+function sleepNow(instant = false) {
+  if (game.busy || wod.phase === 'run') return false;
+  releaseAll(game.winput);
+  changeView(() => {
+    game.day = sleep(game.day);
+    saveDay(safeStorage(), game.day);
+    setWodCondition(wod, game.day.condition);
+    const plan = todayPlan(game.day);
+    if (plan.wodId && wod.phase === 'ready' && !wod.practice && !wod.free) {
+      setWodDef(wod, plan.wodId);
+      game.keys.length = 0;
+    }
+  }, instant);
+  return true;
+}
+
 // 월드 사건(문 열기)을 화면에 옮긴다
 function handleWorldEvents(events, instant = false) {
   noteTravel(game.skip, events);
@@ -526,6 +578,7 @@ function handleWorldEvents(events, instant = false) {
     releaseAll(game.winput);
     wardrobe.open();
   }
+  if (events.some((e) => e.type === 'station' && e.kind === 'bed')) sleepNow(instant);
   const next = sceneAfterEvents(game.scene, events);
   if (next.changed) {
     enterGymScene(instant);
@@ -1106,6 +1159,16 @@ if (DEV) {
       lastRecord: game.lastRecord ? { kind: game.lastRecord.kind } : null,
       runId: game.runId,
     }),
+    // 하루(개발용): 지금 날짜, 컨디션, 오늘 한 판 수와 오늘의 훈련. setDay 는 직접 정한다(시험용, 도는 중에는 못 바꾼다). sleep 은 침대에서 자는 것과 같다.
+    day: () => ({ ...game.day, plan: todayPlan(game.day), line: dayLine(game.day) }),
+    setDay: (d) => {
+      if (wod.phase === 'run') return null;
+      game.day = sanitizeDay({ ...game.day, ...d });
+      saveDay(safeStorage(), game.day);
+      setWodCondition(wod, game.day.condition);
+      return { ...game.day };
+    },
+    sleep: () => sleepNow(true),
     athlete: () => ({ ...game.athlete, last: game.lastGrowth ? { ...game.lastGrowth } : null }),
     // 능력치를 직접 정한다(시험용). 판이 도는 중에는 못 바꾼다.
     setAthlete: (a) => {

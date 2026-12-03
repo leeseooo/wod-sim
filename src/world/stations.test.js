@@ -123,3 +123,44 @@ describe('월드 HUD 안내', () => {
     expect(worldHudModel(w, 'world').door).toBeNull();
   });
 });
+
+describe('집 침대 자리', () => {
+  const bed = home.stations.find((s) => s.id === 'bed');
+
+  it('침대 스테이션이 있고 종류는 bed 다', () => {
+    expect(bed).toBeTruthy();
+    expect(bed.kind).toBe('bed');
+    expect(bed.prompt).toBe('E 자고 다음 날로');
+  });
+
+  it('중심은 걸어 설 수 있는 빈자리이고 문, 옷장 자리와 반경이 겹치지 않는다', () => {
+    expect(clear(bed.x, bed.z)).toBe(true);
+    expect(Math.hypot(bed.x - door.x, bed.z - door.z)).toBeGreaterThan(bed.r + door.r);
+    expect(Math.hypot(bed.x - wardrobe.x, bed.z - wardrobe.z)).toBeGreaterThan(bed.r + wardrobe.r);
+  });
+
+  it('스폰에서는 닿지 않고 스폰에서 걸어갈 길이 있다', () => {
+    for (const s of Object.values(home.spawns)) {
+      expect(Math.hypot(s.x - bed.x, s.z - bed.z)).toBeGreaterThan(bed.r);
+      expect(findPath('home', s, bed, { goalRadius: 0.2 })).not.toBeNull();
+    }
+    expect(createWorld({ place: 'home' }).station).toBeNull();
+  });
+
+  it('침대 앞에서 E 를 누르면 bed 사건이 나고 HUD 에 안내가 뜬다', () => {
+    const w = createWorld({ place: 'home' });
+    teleportWorld(w, bed.x, bed.z);
+    const m = worldHudModel(w, 'world');
+    expect(m.door).toEqual({ key: 'E', text: '자고 다음 날로' });
+    expect(stepWorld(w, { ...NONE, interact: true }, DT)).toEqual([
+      { type: 'station', id: 'bed', kind: 'bed' },
+    ]);
+  });
+
+  it('월드 HUD 는 날짜 글을 보이는 동안만 내보낸다', () => {
+    const w = createWorld({ place: 'home' });
+    expect(worldHudModel(w, 'world', null, '3일차').day).toBe('3일차');
+    expect(worldHudModel(w, 'gym', null, '3일차').day).toBe('');
+    expect(worldHudModel(w, 'world').day).toBe('');
+  });
+});

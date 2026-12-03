@@ -18,7 +18,8 @@ export function splitPrompt(prompt) {
 // scene: 'world' | 'gym'. w: 월드 상태(place, near, guide). 월드가 아니면 HUD 를 숨긴다.
 // nav: 실제 동네를 걸을 때만 있는 이정표 모델(guide-model.js), 아니면 null. 있으면 안내 한 줄, 방향 화살표, 지도가 켜진다.
 // skip: 걷기 건너뛰기 계획(walk-skip.js 의 skipPlan 값) 또는 null. 있으면 단추와 안내 문구에 건너뛰기가 붙는다.
-export function worldHudModel(w, scene, skip = null) {
+// day: 날짜 글(여러 줄 가능) 또는 빈 글. 월드가 보일 때 칩 아래에 뜬다.
+export function worldHudModel(w, scene, skip = null, day = '') {
   const visible = scene === 'world';
   // 문이 먼저, 그다음 스테이션(옷장). 둘 다 같은 안내 칸에 뜬다.
   const spot = w.near ?? w.station ?? null;
@@ -29,6 +30,7 @@ export function worldHudModel(w, scene, skip = null) {
   return {
     visible,
     place: PLACE_CHIP[w.place] ?? w.place,
+    day: visible ? day : '',
     hint: (nav ? MAP_HINT : WALK_HINT) + (canSkip ? SKIP_HINT : ''),
     skip: canSkip ? { key: SKIP_KEY, text: skip.text } : null,
     door,
