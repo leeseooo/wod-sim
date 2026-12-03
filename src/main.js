@@ -67,6 +67,7 @@ import {
   takeBoxTalk,
 } from './world/box-flow.js';
 import { getPlace } from './world/map.js';
+import { createGamepadBridge } from './gamepad-bridge.js';
 import { SKIP_CODE, applySkip, createWalkSkip, noteTravel, skipPlan } from './world/walk-skip.js';
 import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
@@ -861,6 +862,7 @@ let last = performance.now();
 // 프레임 시간 집계(개발 훅 perf 가 읽는다). 탭이 가려져 1초 넘게 벌어진 프레임은 세지 않는다.
 const perfStat = { frames: 0, sumMs: 0, maxMs: 0 };
 function frame(now) {
+  gamepad.poll(); // 패드 눌림은 키 이벤트로 바뀌어 이번 프레임 계산에 들어간다
   const ms = now - last;
   if (last > 0 && ms > 0 && ms < 1000) {
     perfStat.frames += 1;
@@ -1013,6 +1015,46 @@ function releaseEverything() {
 }
 window.addEventListener('blur', releaseEverything);
 document.addEventListener('visibilitychange', releaseEverything);
+
+// 컨트롤러: 패드 입력을 같은 keydown, keyup 으로 만들어 위의 키 처리로 합류시킨다(처리는 한 군데뿐).
+// 글 치는 칸이나 슬라이더에 포커스가 있으면(키보드의 H 와 같은 isTypingTarget) 패드는 막힌다.
+function padContext() {
+  if (document.visibilityState === 'hidden' || !document.hasFocus()) return null;
+  if (isTypingTarget(document.activeElement)) return null;
+  if (help.isOpen() || wardrobe.isOpen() || characterCreator.isOpen()) return 'menu';
+  return game.scene === SCENE_WORLD ? 'world' : 'gym';
+}
+const gamepad = createGamepadBridge({
+  getPads: () => navigator.getGamepads?.() ?? [],
+  context: padContext,
+  // 진짜 키처럼 body 에서 올려 보낸다(window 에 바로 쏘면 캡처 단계 메뉴가 먼저 못 가로챈다)
+  emit: ({ type, code, repeat }) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent(type === 'down' ? 'keydown' : 'keyup', {
+        code,
+        repeat: !!repeat,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  // 칸에 포커스가 있는 동안 패드가 막히므로, B 로 칸에서 빠져나온다(키보드 Esc 가 칸을 blur 하는 것과 같다)
+  onBackWhileBlocked: () => {
+    if (isTypingTarget(document.activeElement)) document.activeElement.blur();
+  },
+});
+const padRelease = () => gamepad.releaseAll();
+window.addEventListener('blur', padRelease);
+document.addEventListener('visibilitychange', padRelease);
+// 페이지를 떠날 때 리스너를 걷고 눌린 것을 뗀다(뒤로가기 캐시로 남는 경우는 떼기만 한다)
+window.addEventListener('pagehide', (e) => {
+  if (e.persisted) {
+    gamepad.releaseAll();
+    return;
+  }
+  window.removeEventListener('blur', padRelease);
+  document.removeEventListener('visibilitychange', padRelease);
+  gamepad.dispose();
+});
 
 async function boot() {
   try {
@@ -1463,6 +1505,12 @@ if (DEV) {
     walletEquip: (id) => walletResult(equip(game.wallet, id)),
     walletUnequip: (slot) => walletResult(unequip(game.wallet, slot)),
     // 도움말과 설정(개발용). setSettings 는 저장하고 바로 반영한다.
+    // 컨트롤러(개발용): 스냅샷 { buttons, axes } 을 패드 입력으로 넣고 바로 읽는다. null 은 패드가 뽑힘.
+    // 끝낼 때는 gamepadClear 로 진짜 패드 읽기로 돌아간다. gamepadHeld 는 지금 눌려 있는 키 코드들.
+    gamepadInject: (snapshot) => gamepad.inject(snapshot),
+    gamepadClear: () => gamepad.clearInject(),
+    gamepadHeld: () => gamepad.heldCodes(),
+    gamepadContext: () => padContext(),
     openHelp: () => tryOpenHelp(),
     closeHelp: () => help.close(),
     helpOpen: () => help.isOpen(),
