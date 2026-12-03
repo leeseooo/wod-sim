@@ -56,7 +56,7 @@ import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
 import { attachBox } from './render/box.js';
-import { createScene, frameCamera, loadModel } from './render/scene.js';
+import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
 import { createWorldView } from './render/world-view.js';
 import { createBoxNpcs } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
@@ -603,12 +603,17 @@ async function boot() {
 async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 GLB 대신 코드로 만든다(render/player). athlete.glb 는 public/models 에 그대로 두었다.
-  const [barbell, rowing, platform, box] = await Promise.all([
+  const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
+  const [barbell, rowing, platform, box, home, homeFloor, homeWall] = await Promise.all([
     loadModel(url('barbell')),
     loadModel(url('rowing')),
     loadModel(url('platform')),
     loadModel(url('box')),
+    loadModel(url('home')),
+    loadTexture(texUrl('home-floor')),
+    loadTexture(texUrl('home-wall')),
   ]);
+  worldView.setHome(home, { floor: homeFloor, wall: homeWall });
   const player = createPlayer(lookFrom(game.profile, game.wallet));
   game.model.player = player;
   game.model.barbell = barbell;
