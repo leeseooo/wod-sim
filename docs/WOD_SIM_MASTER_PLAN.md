@@ -165,6 +165,7 @@
 - 결과: 140점(3라운드 + 20), 데드리프트 40, 버피 40, 로잉 602m(60점), 노렙 0, 바벨 135 lb.
 - 보상: +9,800원, +460 xp, 레벨 1 → 2, 해금 「코튼 베이직 반팔」. 지갑에 runs 1, 기록 `{ ex: deadlift, lb: 135, done: true }` 한 줄.
 - 화면 캡처 `wod-sim/docs/assets/baseline-step0/`: 01-home, 02-town, 03-box-ready, 04-wod-20s, 05-wod-140s, 06-wod-740s, 07-result, 08-after-leave, 09-home-after, 10-wardrobe.
+  - 02-town 은 처음에 실제 동네 데이터(`local/town-data.json`)가 켜진 채 찍혀 실제 지도와 거리가 보였다. 개인 위치 정보라 `local/` 없이 기본 로우폴리 동네로 다시 찍어 바꿨다(2026-12-03).
 - 녹화 1개(WebM 약 4.6MB)는 레포 밖 `~/Downloads/wod-sim-baseline-video/`에 뒀다. 개발 훅으로 이동과 봇 진행을 건너뛴 영상이라 실제 손맛 검수용은 아니다.
 
 **기존 결함 / 확인 사항 목록 (STEP 0에서 고치지 않음)**
