@@ -740,8 +740,10 @@ if (DEV) {
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
     botAdvance: async (kind, sec) => {
       const bots = await import('./sim/bots.js');
-      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== wod.mode)
-        game.bot = bots.createBot(kind, { seed: 1, mode: wod.mode });
+      // 조작 C 에서 버피와 로잉은 B 리듬 막대로 돈다. 그래서 봇도 B 방식으로 누른다.
+      const botMode = wod.mode === 'C' ? 'B' : wod.mode;
+      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== botMode)
+        game.bot = bots.createBot(kind, { seed: 1, mode: botMode });
       for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
       draw();
     },
