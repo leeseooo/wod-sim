@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { splitDt } from './core/clock.js';
+import { frameDt, splitDt } from './core/clock.js';
 import { isMuted, setMuted } from './hud/voice.js';
 import {
   cmdTotals,
   createWod,
   currentCore,
+  isRealtimeRun,
   resetWod,
   selectExercise,
   setWodLoad,
@@ -95,7 +96,6 @@ import {
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
 const PLATFORM_H = 0.05; // 리프팅 플랫폼 두께(public/models/platform.glb 윗면 높이)
-const MAX_FRAME_SEC = 0.25; // 탭이 가려졌다 돌아와도 한 프레임에 이만큼만 간다(밀린 시간으로 이득과 손해를 보지 않게)
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
@@ -291,7 +291,10 @@ function settleRunIfDone() {
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
 function advance(sec, rawOverride = null) {
-  for (const dt of splitDt(sec)) stepOnce(rawOverride ?? rawInput(), dt);
+  for (const dt of splitDt(sec)) {
+    stepOnce(rawOverride ?? rawInput(), dt);
+    if (wod.phase === 'done') break; // 끝난 판에 남은 시간을 더 넣지 않는다
+  }
 }
 
 // 박스 장면 그리기(기존 그대로)
@@ -478,10 +481,17 @@ function stepWorldFrame(dt) {
 let last = performance.now();
 function frame(now) {
   if (!game.manual) {
-    const dt = Math.min((now - last) / 1000, MAX_FRAME_SEC);
-    if (game.scene === SCENE_WORLD) stepWorldFrame(dt);
-    else advance(dt);
-    draw(dt);
+    const elapsed = (now - last) / 1000;
+    if (game.scene === SCENE_WORLD) {
+      const dt = frameDt(elapsed);
+      stepWorldFrame(dt);
+      draw(dt);
+    } else {
+      // 기록이 걸린 판은 탭이 가려졌거나 프레임이 밀려도 실제 경과 시간만큼 간다(시계가 느려지지 않게). 그 밖은 한 프레임에 조금만.
+      const realtime = isRealtimeRun(wod);
+      advance(frameDt(elapsed, { realtime, remainingSec: wod.clock.timeCapSec - wod.clock.t }));
+      draw(frameDt(elapsed));
+    }
   }
   last = now;
   requestAnimationFrame(frame);

@@ -175,6 +175,11 @@ export function setWodLoad(w, loadRel) {
   return true;
 }
 
+// 기록이 걸린 판이 돌고 있는가(연습과 자유 모드는 아니다). 이때만 시계가 실제 경과 시간을 따라간다.
+export function isRealtimeRun(w) {
+  return w.phase === 'run' && !w.practice && !w.free;
+}
+
 export function startWod(w) {
   w.phase = 'run';
   w.started = true;
@@ -327,7 +332,11 @@ function callPractice(w, events) {
 // 연습에서는 조작 후보 B 의 리듬 막대도 돈다.
 function stepFree(w, raw, dt, keys) {
   tickClock(w.clock, dt);
-  if (w.clock.done) return [];
+  if (w.clock.done) {
+    // 연습과 자유 모드는 끝이 없다. 시간 제한에 닿으면 시계만 처음으로 돌린다(멈춰 버리지 않게).
+    w.clock = createClock(TUNE.timeCapSec);
+    return [];
+  }
   const lim = { ...staminaLimits(createStamina()), level: 0 };
   let events;
   const out = [];

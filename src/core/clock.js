@@ -11,6 +11,16 @@ export function splitDt(dt, maxStep = MAX_STEP) {
   return out;
 }
 
+// 한 프레임에 시뮬레이션할 시간. 경쟁 판(realtime)은 실제 경과 시간을 그대로 따라가고(남은 시간 이상은 의미 없어 거기까지만),
+// 연습과 자유 모드는 가려졌다 돌아와도 한 프레임에 maxFrame 만 간다. 입력이 끊긴 사이는 쉬는 것으로 센다.
+export const MAX_FRAME_SEC = 0.25;
+
+export function frameDt(elapsedSec, { realtime = false, remainingSec = Infinity } = {}) {
+  if (!(elapsedSec > 0)) return 0;
+  if (!realtime) return Math.min(elapsedSec, MAX_FRAME_SEC);
+  return Math.min(elapsedSec, Math.max(0, remainingSec) + MAX_STEP);
+}
+
 // 한 판의 시계. 시간 제한을 넘으면 done 이 된다. 일시정지는 따로 두지 않는다(실시간 판).
 export function createClock(timeCapSec) {
   return { t: 0, timeCapSec, done: false };
