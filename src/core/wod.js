@@ -24,6 +24,7 @@ import {
   TUNE as STAMINA_TUNE,
 } from './stamina.js';
 import { createRhythm, stepRhythm } from './rhythm.js';
+import { effectsOf, sanitizeAthlete } from './athlete.js';
 import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
 
 export const TUNE = {
@@ -77,7 +78,12 @@ function orderOf(w) {
 const LOG_CAP = 20000;
 const STAMINA_KEY = { deadlift: 'deadlift', burpee: 'burpee', rowing: 'row' };
 
-export function createWod({ mode = 'A', loadRel = TUNE.loadRel, wodId = DEFAULT_WOD_ID } = {}) {
+export function createWod({
+  mode = 'A',
+  loadRel = TUNE.loadRel,
+  wodId = DEFAULT_WOD_ID,
+  athlete = null,
+} = {}) {
   loadRel = sanitizeLoadRel(loadRel);
   const def = getWod(wodId);
   const w = {
@@ -86,7 +92,9 @@ export function createWod({ mode = 'A', loadRel = TUNE.loadRel, wodId = DEFAULT_
     phase: 'ready', // ready(시작 대기) | run | done
     free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
     practice: false, // 연습: 옆 패널에서 운동 하나를 골라 점수 없이 해 본다(조작 A, B 모두 쓴다)
-    loadRel,
+    loadRel, // 바벨의 절대 상대 중량(포즈와 HUD 가 읽는다). 코어와 피로는 능력치를 뺀 effLoad 를 쓴다
+    athlete: sanitizeAthlete(athlete), // 선수 능력치(판이 도는 동안 바뀌지 않는다)
+    fx: effectsOf(athlete), // 능력치가 판에 주는 배율(core/athlete.js)
     clock: createClock(def.timeCapSec),
     st: createStamina(),
     lim: null,
@@ -126,8 +134,11 @@ function logEvent(w, type, extra = {}) {
   if (w.log.length < LOG_CAP) w.log.push({ t: w.clock.t, type, ...extra });
 }
 
+// 선수가 실제로 느끼는 중량: 근력이 늘수록 같은 바벨이 가벼워진다(능력치 0 이면 w.loadRel 그대로)
+export const effLoadOf = (w) => w.loadRel * w.fx.loadMul;
+
 function freshCore(w, ex) {
-  if (ex === 'deadlift') w.dl = createDeadlift({ loadRel: w.loadRel });
+  if (ex === 'deadlift') w.dl = createDeadlift({ loadRel: effLoadOf(w) });
   else if (ex === 'burpee') w.burpee = createBurpee();
   else {
     w.row = createRowing({ targetM: targetOf(w, 'rowing') });
@@ -187,7 +198,16 @@ export function setWodLoad(w, loadRel) {
   if (w.phase === 'run') return false;
   const v = sanitizeLoadRel(loadRel);
   w.loadRel = v;
-  w.dl.loadRel = v;
+  w.dl.loadRel = effLoadOf(w);
+  return true;
+}
+
+// 선수 능력치를 바꾼다. 판이 도는 중(run)에는 못 바꾼다(false).
+export function setWodAthlete(w, athlete) {
+  if (w.phase === 'run') return false;
+  w.athlete = sanitizeAthlete(athlete);
+  w.fx = effectsOf(w.athlete);
+  w.dl.loadRel = effLoadOf(w);
   return true;
 }
 
@@ -204,7 +224,12 @@ export function startWod(w) {
 
 // 처음 상태로(R 키). 조작 후보는 그대로 둔다.
 export function resetWod(w) {
-  const fresh = createWod({ mode: w.mode, loadRel: w.loadRel, wodId: w.def.id });
+  const fresh = createWod({
+    mode: w.mode,
+    loadRel: w.loadRel,
+    wodId: w.def.id,
+    athlete: w.athlete,
+  });
   fresh.free = w.free;
   Object.assign(w, fresh);
 }
@@ -237,7 +262,7 @@ function stepCore(w, signal, lim, dt, cap = 1) {
 
 function spendStamina(w, power, dt) {
   if (power <= TUNE.restPower) restStep(w.st, dt);
-  else spend(w.st, power * TUNE.powerMul, dt);
+  else spend(w.st, power * TUNE.powerMul * w.fx.powerMul, dt);
 }
 
 function addScore(w, n) {
@@ -257,7 +282,7 @@ function handleEvents(w, events) {
   let finished = false;
   const ex = w.ex;
   const key = STAMINA_KEY[ex];
-  const rel = fatigueRelOf(ex, w.loadRel);
+  const rel = fatigueRelOf(ex, effLoadOf(w)) * w.fx.fatigueMul;
   for (const e of events) {
     if (e === 'rep') {
       w.reps[ex] += 1;
@@ -477,7 +502,7 @@ export const roundPointsOfWod = (w) => roundPointsOf(w.def);
 // 판이 정해진 WOD 로 바꾼다. 도는 중에는 못 바꾼다(false). 조작과 중량은 그대로 둔다.
 export function setWodDef(w, wodId) {
   if (w.phase === 'run') return false;
-  const fresh = createWod({ mode: w.mode, loadRel: w.loadRel, wodId });
+  const fresh = createWod({ mode: w.mode, loadRel: w.loadRel, wodId, athlete: w.athlete });
   fresh.free = w.free;
   Object.assign(w, fresh);
   return true;

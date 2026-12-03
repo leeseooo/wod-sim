@@ -9,6 +9,8 @@ import {
   cmdTotals,
   createWod,
   currentCore,
+  effLoadOf,
+  setWodAthlete,
   isRealtimeRun,
   resetWod,
   selectExercise,
@@ -95,6 +97,14 @@ import {
   unequip,
 } from './core/economy.js';
 import {
+  athleteLine,
+  growFromEntry,
+  growthLine,
+  loadAthlete,
+  sanitizeAthlete,
+  saveAthlete,
+} from './core/athlete.js';
+import {
   bestLine,
   bestOf,
   bestsOf,
@@ -163,6 +173,8 @@ const game = {
   runSeq: 0, // 같은 밀리초에 판이 둘 생겨도 id 가 다르게
   lastReward: null, // 가장 최근 판에서 받은 보상(원, 경험치, 레벨 오름)
   lastRecord: null, // 가장 최근 판의 기록 상태({ kind: 'first' | 'pb' | null, prev })
+  athlete: loadAthlete(safeStorage()), // 선수 능력치 { strength, endurance, skill }(core/athlete.js, 저장한다)
+  lastGrowth: null, // 가장 최근 판에서 늘어난 능력치 { strength, endurance, skill }
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
@@ -176,6 +188,7 @@ const game = {
   skip: createWalkSkip(), // 걷기 건너뛰기: 동네로 어느 문에서 나왔는지 기억한다
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
+setWodAthlete(wod, game.athlete); // 저장돼 있던 능력치를 첫 판에 입힌다
 syncWodLoad(); // 저장돼 있던 원판 구성으로 첫 판의 중량을 정한다
 
 // 바벨 원판 구성을 바꾼다(패널과 개발 훅이 같은 길로). 저장하고 3D 에 바로 반영한다.
@@ -296,16 +309,19 @@ function refreshStartLog() {
   const el = document.getElementById('start-log');
   if (!el || wod.phase !== 'ready' || wod.practice) return;
   const lb = totalLb(game.barbell);
-  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}`;
+  const stats = athleteLine(game.athlete);
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}`;
   if (key === startLogKey) return;
   startLogKey = key;
   const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
   const recent = recentEntries(game.log, 3).map(
     (e) => `${getWod(e.wodId).short} ${scoreText(e)} (${e.mode}, ${e.totalLb} lb)`,
   );
-  const lines = [bestLine(best), ...(recent.length ? ['최근 기록', ...recent] : [])].filter(
-    Boolean,
-  );
+  const lines = [
+    `능력치 ${stats}`,
+    bestLine(best),
+    ...(recent.length ? ['최근 기록', ...recent] : []),
+  ].filter(Boolean);
   el.textContent = lines.join('\n');
   el.hidden = lines.length === 0;
 }
@@ -321,12 +337,17 @@ function newRunId() {
 function settleRunIfDone() {
   const line = document.getElementById('res-reward');
   const bestEl = document.getElementById('res-best');
+  const growEl = document.getElementById('res-growth');
   if (wod.phase !== 'done') {
     game.settled = false;
     if (wod.phase === 'ready') game.runId = null;
     if (line && line.textContent) line.textContent = '';
     if (bestEl && bestEl.textContent) bestEl.textContent = '';
     if (bestEl) bestEl.hidden = true;
+    if (growEl) {
+      growEl.textContent = '';
+      growEl.hidden = true;
+    }
     return;
   }
   if (game.settled) return;
@@ -351,6 +372,17 @@ function settleRunIfDone() {
   saveLog(safeStorage(), game.log);
   game.lastReward = r.reward;
   game.lastRecord = r.record;
+  // 능력치는 같은 판에서 한 번만 큰다(일지가 중복 정산을 막으므로 여기는 ok 일 때만 온다)
+  const grown = growFromEntry(game.athlete, r.entry, { pb: r.record.kind === 'pb' });
+  game.athlete = grown.athlete;
+  game.lastGrowth = grown.gain;
+  saveAthlete(safeStorage(), game.athlete);
+  setWodAthlete(wod, game.athlete);
+  if (growEl) {
+    const text = growthLine(grown.gain);
+    growEl.textContent = text;
+    growEl.hidden = !text;
+  }
   if (line) line.textContent = rewardLine(r.reward);
   if (bestEl) {
     const text = recordLine(r.record, bestOf(game.log, r.entry));
@@ -936,7 +968,7 @@ if (DEV) {
     lifts: () => game.lifts.map((h) => ({ ...h })),
     setLoad: (loadRel) => {
       wod.loadRel = loadRel;
-      wod.dl.loadRel = loadRel;
+      wod.dl.loadRel = effLoadOf(wod);
     },
     // 모델이 읽혔는지(null 이면 로드 실패)
     loaded: () => Object.fromEntries(Object.entries(game.model).map(([k, v]) => [k, !!v])),
@@ -1074,6 +1106,15 @@ if (DEV) {
       lastRecord: game.lastRecord ? { kind: game.lastRecord.kind } : null,
       runId: game.runId,
     }),
+    athlete: () => ({ ...game.athlete, last: game.lastGrowth ? { ...game.lastGrowth } : null }),
+    // 능력치를 직접 정한다(시험용). 판이 도는 중에는 못 바꾼다.
+    setAthlete: (a) => {
+      if (wod.phase === 'run') return null;
+      game.athlete = sanitizeAthlete(a);
+      saveAthlete(safeStorage(), game.athlete);
+      setWodAthlete(wod, game.athlete);
+      return { ...game.athlete };
+    },
     retrySettle: () => {
       game.settled = false;
       settleRunIfDone();

@@ -2,11 +2,13 @@
 // DOM, three.js, 시계, Math.random 을 모른다. runId 와 시각(at)은 부르는 쪽(main.js)이 만들어 넘긴다.
 //
 // 항목: { runId, at, wodId, wodVersion, type, mode, totalLb, points, rounds, noReps, completed,
-//         timeSec, rowM, deadlift, burpee, form, yen, xp, level }
+//         timeSec, durationSec, rowM, deadlift, burpee, form, yen, xp, level, athlete }
+// athlete 는 그 판을 시작할 때의 능력치(근력, 지구력, 숙련). 옛 항목에는 없어서 0 으로 읽는다.
 // 기록 비교는 같은 WOD, 같은 조작, 같은 바벨 무게끼리만 한다(조건이 다르면 점수를 견주지 않는다).
 // 저장 키는 새로 만든다(wod-sim.trainingLog). 기존 profile, wallet, liftHistory 는 건드리지 않는다.
 
 import { settleRun } from './economy.js';
+import { createAthlete, sanitizeAthlete } from './athlete.js';
 
 export const LOG_VERSION = 1;
 export const LOG_KEY = 'wod-sim.trainingLog';
@@ -90,6 +92,7 @@ export function entryFromWod(w, meta) {
     noReps: w.noRepCount,
     completed: done,
     timeSec,
+    durationSec: Math.round(w.result?.timeSec ?? w.clock.t),
     rowM: Math.floor(w.rowMeters ?? 0),
     deadlift: w.reps?.deadlift ?? 0,
     burpee: w.reps?.burpee ?? 0,
@@ -97,6 +100,7 @@ export function entryFromWod(w, meta) {
     yen: meta.reward?.yen ?? 0,
     xp: meta.reward?.xp ?? 0,
     level: meta.level ?? 1,
+    athlete: sanitizeAthlete(w.athlete),
   };
 }
 
@@ -149,6 +153,7 @@ function cleanEntry(e) {
     noReps: count(e.noReps),
     completed,
     timeSec: e.type === 'fortime' && completed ? timeSec : null,
+    durationSec: count(e.durationSec),
     rowM: count(e.rowM),
     deadlift: count(e.deadlift),
     burpee: count(e.burpee),
@@ -156,6 +161,7 @@ function cleanEntry(e) {
     yen: count(e.yen),
     xp: count(e.xp),
     level: Math.max(1, count(e.level)),
+    athlete: e.athlete ? sanitizeAthlete(e.athlete) : createAthlete(),
   };
 }
 

@@ -186,6 +186,8 @@ let afterFirst;
 
   await page.evaluate(() => window.__wodSim.restart());
   await page.evaluate(() => window.__wodSim.setWod('amrap12'));
+  // 능력치가 자라면 같은 조건이어도 점수가 달라지니(STEP 6), 같은 점수 시험은 능력치를 0 으로 고정한다
+  await page.evaluate(() => window.__wodSim.setAthlete({ strength: 0, endurance: 0, skill: 0 }));
   await page.evaluate(() => window.__wodSim.start());
   await playOut();
   l = await log();
