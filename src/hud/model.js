@@ -4,6 +4,7 @@ import { clockText, progressOf, wodScore, TUNE as WOD } from '../core/wod.js';
 import { TUNE as STAMINA } from '../core/stamina.js';
 import { COMMAND_EXERCISES, cueWindow, formScore } from '../core/command.js';
 import { COMMANDS, CMD_TUNE } from '../data/commands.js';
+import { modeHelpOf, modeLabelOf } from './box-hint-model.js';
 
 export const MODE_LABEL = {
   A: '후보 A  스페이스를 누르고 있기',
@@ -126,7 +127,8 @@ export function formText(stats) {
 }
 
 // totals: 운동이 바뀔 때 w.cmd 가 새로 만들어지므로, 바깥이 한 판 동안 센 판정 합계를 넘길 수 있다(없으면 w.cmd.stats)
-export function hudModel(w, totals = null) {
+// mode: 안내 글자 표기('keyboard' 기본 | 'pad'). 조작 후보 이름과 설명의 키 글자가 바뀐다.
+export function hudModel(w, totals = null, mode = 'keyboard') {
   const prog = progressOf(w);
   const ratio = Math.max(0, Math.min(1, w.st.W / STAMINA.wMax));
   const sc = wodScore(w);
@@ -152,8 +154,8 @@ export function hudModel(w, totals = null) {
     practice: !!w.practice,
     ex: w.ex,
     mode: w.mode,
-    modeLabel: MODE_LABEL[w.mode],
-    help: MODE_HELP[w.mode],
+    modeLabel: mode === 'keyboard' ? MODE_LABEL[w.mode] : modeLabelOf(w.mode, mode),
+    help: mode === 'keyboard' ? MODE_HELP[w.mode] : modeHelpOf(w.mode, mode),
     time: clockText(w),
     round: w.round + 1,
     roundLabel:

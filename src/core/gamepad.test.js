@@ -15,6 +15,8 @@ import {
   REPEAT_CODES,
   STICK_OFF,
   STICK_ON,
+  STICK_TUNE,
+  stickTuneOf,
   TRIGGER_OFF,
   TRIGGER_ON,
   createPadState,
@@ -357,6 +359,9 @@ describe('컨트롤러: 매핑 코드는 기존 키 처리가 아는 코드다',
       Tab: { creator: 'row', help: 'none', wardrobe: 'nav' },
       Digit1: { creator: 'none', help: 'sound', wardrobe: 'none' },
       Digit2: { creator: 'none', help: 'motion', wardrobe: 'none' },
+      Digit3: { creator: 'none', help: 'hint', wardrobe: 'none' },
+      Digit4: { creator: 'none', help: 'pad', wardrobe: 'none' },
+      Digit5: { creator: 'none', help: 'deadzone', wardrobe: 'none' },
       KeyH: { creator: 'none', help: 'close', wardrobe: 'none' },
     };
     // 메뉴 맵이 쓰는 코드는 이 표와 정확히 같다(빠지거나 늘면 여기서 걸린다)
@@ -430,4 +435,81 @@ describe('컨트롤러: 문서의 버튼 표와 PAD_MAPS 가 같다', () => {
       for (const name of Object.keys(PAD_MAPS[ctx])) expect(inDoc.has(name), name).toBe(true);
     });
   }
+});
+
+describe('도움말 컨트롤러 설정을 패드로 누른다(STEP 18)', () => {
+  it('메뉴: LT 는 3, Back 은 4, RT 는 5', () => {
+    const r = run('menu', [analog('lt', 1), snap(['back']), analog('rt', 1)]);
+    expect(r.events).toEqual([d('Digit3'), u('Digit3'), d('Digit4'), u('Digit4'), d('Digit5')]);
+    expect(helpIntent('Digit3')).toBe('hint');
+    expect(helpIntent('Digit4')).toBe('pad');
+    expect(helpIntent('Digit5')).toBe('deadzone');
+  });
+});
+
+describe('스틱 데드존(STEP 18)', () => {
+  it('보통은 지금까지의 문턱과 같다', () => {
+    expect(STICK_TUNE.normal).toEqual({ on: STICK_ON, off: STICK_OFF });
+    expect(stickTuneOf('normal')).toBe(STICK_TUNE.normal);
+    expect(stickTuneOf('nope')).toBe(STICK_TUNE.normal);
+    expect(stickTuneOf(undefined)).toBe(STICK_TUNE.normal);
+  });
+  it('작게는 더 쉽게, 크게는 더 어렵게 눌린다', () => {
+    expect(STICK_TUNE.small.on).toBeLessThan(STICK_ON);
+    expect(STICK_TUNE.large.on).toBeGreaterThan(STICK_ON);
+    for (const t of Object.values(STICK_TUNE)) expect(t.off).toBeLessThan(t.on);
+  });
+  it('크게의 문턱은 둥근 게이트 패드의 대각선(0.68, 0.68)을 죽이지 않는다', () => {
+    expect(STICK_TUNE.large.on).toBeLessThan(0.65);
+    const r = padStep(createPadState(), snap([], 0.68, -0.68), 'world', STICK_TUNE.large);
+    expect(r.events).toEqual([d('ArrowUp'), d('ArrowRight')]);
+    const g = padStep(createPadState(), snap([], 0.68, -0.68), 'gym', STICK_TUNE.large);
+    expect(g.events).toHaveLength(1); // 박스는 대각선에서 한 축만 낸다(그래도 죽지 않는다)
+  });
+  it('tune.off: 한 번 눌린 스틱은 작게 0.25, 보통 0.35, 크게 0.45 밑으로 내려와야 뗀다', () => {
+    const hold = (tune, press, mid, low) => {
+      const r = run1(tune, [press, mid]);
+      const held = r.events.every((e) => e.type === 'down');
+      const r2 = run1(tune, [press, mid, low]);
+      return { held, released: r2.events.some((e) => e.type === 'up') };
+    };
+    const run1 = (tune, frames) => {
+      let st = createPadState();
+      const events = [];
+      for (const f of frames) {
+        const r = padStep(st, snap([], 0, f), 'world', tune);
+        st = r.state;
+        events.push(...r.events);
+      }
+      return { events };
+    };
+    // 위로 민다(ly 음수가 위)
+    expect(hold(STICK_TUNE.small, -0.45, -0.3, -0.2)).toEqual({ held: true, released: true });
+    expect(hold(STICK_TUNE.small, -0.45, -0.2, -0.2)).toEqual({ held: false, released: true });
+    expect(hold(STICK_TUNE.large, -0.7, -0.5, -0.4)).toEqual({ held: true, released: true });
+    expect(hold(STICK_TUNE.large, -0.7, -0.4, -0.4)).toEqual({ held: false, released: true });
+    expect(hold(STICK_TUNE.normal, -0.7, -0.4, -0.3)).toEqual({ held: true, released: true });
+  });
+  it('대각선 필터와 막힘 해제도 튜닝의 문턱을 쓴다', () => {
+    const large = STICK_TUNE.large;
+    // 크게: 위 0.9 + 오른쪽 0.7 은 위만 눌리고 오른쪽은 막힌다
+    let st = padStep(createPadState(), snap([], 0.7, -0.9), 'gym', large).state;
+    expect(st.blocked.right).toBe(true);
+    // 오른쪽이 0.5(크게의 off 0.45 위)면 막힘이 유지된다. 보통의 off 0.35 로 봐도 위라 같지만
+    st = padStep(st, snap([], 0.5, 0), 'gym', large).state;
+    expect(st.blocked.right).toBe(true);
+    // 0.4 는 크게의 off(0.45) 밑이라 풀린다. 보통에서는 0.4 가 off(0.35) 위라 계속 막힌다
+    const freed = padStep(st, snap([], 0.4, 0), 'gym', large).state;
+    expect(freed.blocked.right).toBeFalsy();
+    const still = padStep(st, snap([], 0.4, 0), 'gym', STICK_TUNE.normal).state;
+    expect(still.blocked.right).toBe(true);
+  });
+  it('같은 기울기가 작게에서는 걷고(0.5), 크게에서는 안 걷는다(0.6, 보통은 걷는다)', () => {
+    const small = padStep(createPadState(), snap([], 0, -0.5), 'world', STICK_TUNE.small);
+    expect(small.events.some((e) => e.type === 'down' && e.code === 'ArrowUp')).toBe(true);
+    const large = padStep(createPadState(), snap([], 0, -0.6), 'world', STICK_TUNE.large);
+    expect(large.events).toEqual([]);
+    const normal = padStep(createPadState(), snap([], 0, -0.6), 'world', STICK_TUNE.normal);
+    expect(normal.events.some((e) => e.type === 'down' && e.code === 'ArrowUp')).toBe(true);
+  });
 });

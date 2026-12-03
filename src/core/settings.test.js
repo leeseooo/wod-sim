@@ -12,6 +12,16 @@ import {
   serializeSettings,
   SETTINGS_KEY,
   soundLabel,
+  DEADZONES,
+  HINT_PREFS,
+  deadzoneLabel,
+  deadzoneOf,
+  hintPrefLabel,
+  hintPrefOf,
+  nextDeadzone,
+  nextHintPref,
+  padEnabledLabel,
+  padEnabledOf,
 } from './settings.js';
 
 const memStorage = () => {
@@ -106,5 +116,89 @@ describe('움직임 줄이기', () => {
     expect(motionLabel({ reduceMotion: false }, true)).toBe('그대로');
     expect(soundLabel({ muted: true })).toBe('끔');
     expect(soundLabel(createSettings())).toBe('켬');
+  });
+});
+
+describe('컨트롤러 설정(STEP 18)', () => {
+  const OLD = '{"v":1,"reduceMotion":null,"muted":false,"introSeen":false}';
+  it('기본값이면 저장 바이트가 옛날과 똑같다(새 칸이 안 붙는다)', () => {
+    expect(serializeSettings(createSettings())).toBe(OLD);
+    expect(
+      serializeSettings({
+        ...createSettings(),
+        hintMode: 'auto',
+        padEnabled: true,
+        deadzone: 'normal',
+      }),
+    ).toBe(OLD);
+    expect(serializeSettings({ v: 1, reduceMotion: true, muted: true, introSeen: true })).toBe(
+      '{"v":1,"reduceMotion":true,"muted":true,"introSeen":true}',
+    );
+  });
+  it('옛 저장은 그대로 읽히고 컨트롤러 값은 기본이다', () => {
+    const s = loadSettings({ getItem: () => OLD });
+    expect(s).toEqual(createSettings());
+    expect(hintPrefOf(s)).toBe('auto');
+    expect(padEnabledOf(s)).toBe(true);
+    expect(deadzoneOf(s)).toBe('normal');
+    const kept = loadSettings({
+      getItem: () => '{"v":1,"reduceMotion":true,"muted":true,"introSeen":true}',
+    });
+    expect(kept).toEqual({ v: 1, reduceMotion: true, muted: true, introSeen: true });
+  });
+  it('바꾼 값만 새 칸으로 저장되고 되읽힌다', () => {
+    const s = patchSettings(createSettings(), {
+      hintMode: 'pad',
+      padEnabled: false,
+      deadzone: 'large',
+    });
+    expect(JSON.parse(serializeSettings(s))).toEqual({
+      v: 1,
+      reduceMotion: null,
+      muted: false,
+      introSeen: false,
+      hintMode: 'pad',
+      padEnabled: false,
+      deadzone: 'large',
+    });
+    const m = memStorage();
+    expect(saveSettings(m, s)).toBe(true);
+    const back = loadSettings(m);
+    expect(hintPrefOf(back)).toBe('pad');
+    expect(padEnabledOf(back)).toBe(false);
+    expect(deadzoneOf(back)).toBe('large');
+    expect(back.introSeen).toBe(false);
+  });
+  it('기존 칸을 바꿔도 컨트롤러 값이 남고, 반대도 같다', () => {
+    let s = patchSettings(createSettings(), { deadzone: 'small' });
+    s = patchSettings(s, { muted: true });
+    expect(deadzoneOf(s)).toBe('small');
+    expect(s.muted).toBe(true);
+    s = patchSettings(s, { deadzone: 'normal' });
+    expect('deadzone' in s).toBe(false);
+  });
+  it('이상한 값은 기본으로 돌아간다', () => {
+    const s = sanitizeSettings({ hintMode: 'x', padEnabled: 'no', deadzone: 3 });
+    expect(hintPrefOf(s)).toBe('auto');
+    expect(padEnabledOf(s)).toBe(true);
+    expect(deadzoneOf(s)).toBe('normal');
+  });
+  it('돌려 가며 고르기와 문구', () => {
+    expect(HINT_PREFS).toEqual(['auto', 'keyboard', 'pad']);
+    expect(DEADZONES).toEqual(['small', 'normal', 'large']);
+    expect(nextHintPref(createSettings())).toBe('keyboard');
+    expect(nextHintPref({ hintMode: 'keyboard' })).toBe('pad');
+    expect(nextHintPref({ hintMode: 'pad' })).toBe('auto');
+    expect(nextDeadzone(createSettings())).toBe('large');
+    expect(nextDeadzone({ deadzone: 'large' })).toBe('small');
+    expect(nextDeadzone({ deadzone: 'small' })).toBe('normal');
+    expect(hintPrefLabel(createSettings())).toBe('자동');
+    expect(hintPrefLabel({ hintMode: 'keyboard' })).toBe('항상 키보드');
+    expect(hintPrefLabel({ hintMode: 'pad' })).toBe('항상 패드');
+    expect(padEnabledLabel(createSettings())).toBe('켬');
+    expect(padEnabledLabel({ padEnabled: false })).toBe('끔');
+    expect(deadzoneLabel({ deadzone: 'small' })).toBe('작게');
+    expect(deadzoneLabel(createSettings())).toBe('보통');
+    expect(deadzoneLabel({ deadzone: 'large' })).toBe('크게');
   });
 });

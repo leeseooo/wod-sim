@@ -250,3 +250,138 @@ describe('패드 연결 계층', () => {
     expect(out).toHaveLength(2);
   });
 });
+
+describe('패드 켜기와 끄기, 데드존, 활동 알림(STEP 18)', () => {
+  function make2(opts = {}) {
+    const out = [];
+    let activity = 0;
+    const bridge = createGamepadBridge({
+      context: () => opts.ctx ?? 'world',
+      emit: (e) => out.push(`${e.type}:${e.code}`),
+      isEnabled: opts.isEnabled,
+      getTune: opts.getTune,
+      onActivity: () => (activity += 1),
+    });
+    return { bridge, out, activity: () => activity };
+  }
+  it('끄면 주입한 패드도 없는 것으로 친다', () => {
+    let on = false;
+    const { bridge, out, activity } = make2({ isEnabled: () => on });
+    bridge.inject(snap(['a']));
+    expect(out).toEqual([]);
+    expect(activity()).toBe(0);
+    on = true;
+    bridge.inject(snap([]));
+    bridge.inject(snap(['a']));
+    expect(out).toEqual(['down:KeyE']);
+  });
+  it('켜져 있던 중에 끄면 눌린 것을 뗀다', () => {
+    let on = true;
+    const { bridge, out } = make2({ isEnabled: () => on });
+    bridge.inject(snap(['b']));
+    expect(out).toEqual(['down:ShiftLeft']);
+    on = false;
+    bridge.poll();
+    expect(out).toContain('up:ShiftLeft');
+  });
+  it('isEnabled 가 던져도 켜진 것으로 본다', () => {
+    const { bridge, out } = make2({
+      isEnabled: () => {
+        throw new Error('x');
+      },
+    });
+    bridge.inject(snap(['a']));
+    expect(out).toEqual(['down:KeyE']);
+  });
+  it('새 버튼이 눌릴 때만 onActivity 를 부른다(매핑 없는 버튼도 센다)', () => {
+    const { bridge, activity } = make2();
+    bridge.inject(snap(['a']));
+    expect(activity()).toBe(1);
+    bridge.inject(snap(['a'])); // 계속 누름
+    expect(activity()).toBe(1);
+    bridge.inject(snap([]));
+    expect(activity()).toBe(1);
+    bridge.inject(snap(['lb'])); // world 에는 lb 매핑이 없지만 패드를 쓴 것은 맞다
+    expect(activity()).toBe(2);
+    bridge.inject(snap(['x']));
+    expect(activity()).toBe(3);
+  });
+  // 진짜 패드(getPads)를 읽는 경로: 처음 잡힌 읽기에 이미 눌려 있던 버튼은 입력으로 안 치지만 패드를 쓴 신호는 준다
+  function makeReal(opts = {}) {
+    let pad = opts.pad ?? null;
+    let on = true;
+    const out = [];
+    let activity = 0;
+    const bridge = createGamepadBridge({
+      getPads: () => (pad ? [{ connected: true, mapping: 'standard', ...pad }] : []),
+      context: () => 'world',
+      emit: (e) => out.push(`${e.type}:${e.code}`),
+      isEnabled: () => on,
+      onActivity: () => (activity += 1),
+    });
+    return {
+      bridge,
+      out,
+      activity: () => activity,
+      setPad: (p) => (pad = p),
+      setOn: (v) => (on = v),
+    };
+  }
+  it('패드를 깨우는 첫 버튼은 키는 안 보내지만 패드를 쓴 신호는 준다', () => {
+    const r = makeReal({ pad: snap(['x']) });
+    r.bridge.poll();
+    expect(r.out).toEqual([]);
+    expect(r.activity()).toBe(1);
+    r.bridge.poll(); // 계속 쥐고 있어도 또 알리지 않는다
+    expect(r.activity()).toBe(1);
+    r.setPad(snap([]));
+    r.bridge.poll();
+    r.setPad(snap(['x']));
+    r.bridge.poll();
+    expect(r.out).toEqual(['down:KeyT']);
+    expect(r.activity()).toBe(2);
+  });
+  it('깨울 때 문턱 밑의 스틱 떨림은 신호가 아니고 문턱을 넘은 스틱은 신호다', () => {
+    const drift = makeReal({ pad: snap([], 0.3, -0.2) });
+    drift.bridge.poll();
+    expect(drift.activity()).toBe(0);
+    const push = makeReal({ pad: snap([], 0, -0.9) });
+    push.bridge.poll();
+    expect(push.activity()).toBe(1);
+    expect(push.out).toEqual([]); // 깨우는 눌림이라 걷지는 않는다
+  });
+  it('패드를 뽑았다 다시 꽂으며 쥔 버튼도 신호가 된다', () => {
+    const r = makeReal({ pad: snap([]) });
+    r.bridge.poll();
+    r.setPad(null);
+    r.bridge.poll();
+    r.setPad(snap(['y']));
+    r.bridge.poll();
+    expect(r.activity()).toBe(1);
+    expect(r.out).toEqual([]);
+  });
+  it('끈 채로 누른 버튼을 다시 켜도 입력으로 안 치고, 떼었다 눌러야 먹는다', () => {
+    const r = makeReal({ pad: snap([]) });
+    r.bridge.poll();
+    r.setOn(false);
+    r.setPad(snap(['a']));
+    r.bridge.poll();
+    expect(r.activity()).toBe(0);
+    r.setOn(true);
+    r.bridge.poll();
+    expect(r.out).toEqual([]);
+    r.setPad(snap([]));
+    r.bridge.poll();
+    r.setPad(snap(['a']));
+    r.bridge.poll();
+    expect(r.out).toEqual(['down:KeyE']);
+  });
+  it('스틱 데드존: 같은 기울기가 작게에서는 걷고 보통에서는 안 걷는다', () => {
+    const small = make2({ getTune: () => ({ on: 0.4, off: 0.25 }) });
+    small.bridge.inject(snap([], 0, -0.5));
+    expect(small.out).toEqual(['down:ArrowUp']);
+    const normal = make2();
+    normal.bridge.inject(snap([], 0, -0.5));
+    expect(normal.out).toEqual([]);
+  });
+});

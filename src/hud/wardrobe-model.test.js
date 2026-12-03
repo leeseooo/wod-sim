@@ -223,3 +223,21 @@ describe('입어 보기와 머리글', () => {
     expect(wornSummary(dressed)[0].name).toBe('드라이핏 기능성 반팔');
   });
 });
+
+import { KEY_HINTS as WARDROBE_HINTS, keyHints as wardrobeKeyHints } from './wardrobe-model.js';
+
+describe('옷장 키 안내 표기(STEP 18)', () => {
+  it('키보드 표기는 옛 글자 그대로', () => {
+    expect(WARDROBE_HINTS).toEqual([
+      { keys: '위 아래', text: '고르기' },
+      { keys: '왼쪽 오른쪽', text: '상의, 하의, 신발' },
+      { keys: 'Tab', text: '입기와 상점' },
+      { keys: 'Enter', text: '입기, 벗기, 사기' },
+      { keys: 'Esc', text: '닫기' },
+    ]);
+  });
+  it('패드 표기는 메뉴 장면의 버튼 이름', () => {
+    const k = wardrobeKeyHints('pad').map((h) => h.keys);
+    expect(k.slice(2)).toEqual(['LB', 'A', 'B']);
+  });
+});

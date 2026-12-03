@@ -136,3 +136,15 @@ describe('결과', () => {
     expect(v.find((r) => r.id === 'style').text).toBe('짧은 머리');
   });
 });
+
+import { creatorHint } from './creator-model.js';
+
+describe('캐릭터 만들기 안내 표기(STEP 18)', () => {
+  it('키보드 표기는 옛 문구 그대로', () => {
+    expect(creatorHint()).toBe('위아래로 칸을 옮기고 좌우로 바꾼다. Enter 로 끝낸다.');
+    expect(creatorHint('keyboard')).toBe(creatorHint());
+  });
+  it('패드 표기는 확인 버튼 이름', () => {
+    expect(creatorHint('pad')).toBe('위아래로 칸을 옮기고 좌우로 바꾼다. A 로 끝낸다.');
+  });
+});

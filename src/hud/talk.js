@@ -2,6 +2,7 @@
 // 이름표는 NPC 머리 위 월드 좌표를 화면 좌표로 바꿔 따라다닌다(project 를 main 이 준다).
 
 import { tagName, talkHudModel } from './talk-model.js';
+import { getHintMode } from './hint-mode.js';
 
 export function createTalkHud() {
   const $ = (id) => document.getElementById(id);
@@ -25,7 +26,9 @@ export function createTalkHud() {
   return {
     // t: npc-talk 상태, active: 박스 안인가, project(id) -> { x, y } 화면 좌표 또는 null
     update(t, active, project) {
-      const m = active ? talkHudModel(t) : { prompt: null, tagId: null, dialog: null };
+      const m = active
+        ? talkHudModel(t, getHintMode())
+        : { prompt: null, tagId: null, dialog: null };
       el.prompt.hidden = !m.prompt;
       if (m.prompt) {
         setText(el.key, m.prompt.key);

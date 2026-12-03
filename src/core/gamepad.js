@@ -11,10 +11,11 @@
 //   - 새로 누른 keydown 은 한 번이다. 다만 월드 장면에서 눌려 있는 걷기와 달리기 키는 키보드의 키 반복처럼
 //     프레임마다 repeat:true 로 다시 보낸다. 수면, 걷기 건너뛰기, 박스 드나들기가 걷기 키를 한 번 지워도
 //     스틱을 민 채로 멈추지 않고 이어 걷게 하려는 것이다(키보드도 OS 키 반복이 같은 일을 한다).
-//   - 왼쪽 스틱과 트리거는 히스테리시스를 둔다: 스틱은 STICK_ON 을 넘으면 눌림, STICK_OFF 밑으로 내려와야 뗌.
+//   - 왼쪽 스틱과 트리거는 히스테리시스를 둔다: 스틱은 STICK_ON 을 넘으면 눌림, STICK_OFF 밑으로 내려와야 뗌
+//     (보통일 때. 설정의 스틱 데드존에 따라 STICK_TUNE 의 값을 쓴다).
 //     트리거(LT, RT)는 TRIGGER_ON, TRIGGER_OFF.
 //   - 박스와 메뉴의 방향 입력은 한 번 치는 입력(탭)이라 스틱이 대각선이면 한 축만 낸다. 버려진 축은 그 방향이
-//     STICK_OFF 밑으로 내려갈 때까지 다시 켜지지 않는다(고른 축을 먼저 놓아도 새 입력으로 튀어나오지 않는다).
+//     STICK_OFF(설정에 따라 다름) 밑으로 내려갈 때까지 다시 켜지지 않는다(고른 축을 먼저 놓아도 새 입력으로 튀어나오지 않는다).
 //   - 포커스를 잃거나(blur) 장면이 없어(글 치는 중, 탭이 가려짐) 모두 뗄 때, 그때 눌려 있던 입력은 떼었다
 //     다시 눌러야 먹는다. 메뉴가 열릴 때는 메뉴가 window 에 blur 를 보내 이 규칙이 걸린다. 닫힐 때는 아무 일도 없다.
 //   - 패드가 여러 개면 표준 패드를 모두 합친다(버튼은 OR, 축은 절댓값이 큰 쪽).
@@ -42,6 +43,16 @@ export const STICK_ON = 0.55; // 이 값을 넘으면 눌림
 export const STICK_OFF = 0.35; // 이 값 밑으로 내려와야 뗌(데드존 겸 히스테리시스)
 export const TRIGGER_ON = 0.6; // LT, RT 는 아날로그라 따로 문턱을 둔다
 export const TRIGGER_OFF = 0.4;
+
+// 스틱 데드존 크기(설정). normal 이 기존 값(STICK_ON, STICK_OFF)이라, 고르지 않으면 동작이 그대로다.
+// small 은 살짝만 밀어도, large 는 스틱이 떨리는 패드라도 세게 밀어야 눌림. 트리거 문턱은 따로 둔다.
+// large.on 은 둥근 게이트 패드의 45도 대각선(축마다 0.67~0.71)이 죽지 않게 0.65 아래로 둔다.
+export const STICK_TUNE = Object.freeze({
+  small: Object.freeze({ on: 0.4, off: 0.25 }),
+  normal: Object.freeze({ on: STICK_ON, off: STICK_OFF }),
+  large: Object.freeze({ on: 0.62, off: 0.45 }),
+});
+export const stickTuneOf = (name) => STICK_TUNE[name] ?? STICK_TUNE.normal;
 // 월드에서 눌려 있는 동안 프레임마다 repeat 로 다시 보내는 키: 걷기(방향키)와 달리기(Shift). input.js 의 WALK, RUN 코드와 같다.
 export const REPEAT_CODES = Object.freeze([
   'ArrowUp',
@@ -99,6 +110,9 @@ export const PAD_MAPS = Object.freeze({
     y: 'Digit2', // 도움말의 움직임 줄이기
     lb: 'Tab',
     rb: 'Tab',
+    lt: 'Digit3', // 도움말의 안내 글자(STEP 18). 옷장과 캐릭터 만들기는 3, 4, 5 를 아무 일 없이 삼킨다
+    back: 'Digit4', // 도움말의 패드 켜기와 끄기(트리거보다 일부러 눌러야 하는 버튼)
+    rt: 'Digit5', // 도움말의 스틱 데드존
     start: 'KeyH',
   }),
 });
@@ -135,7 +149,8 @@ function axisOf(snap, i) {
 
 // 지금 스냅샷에서 눌린 입력 이름들: 'a', 'stick:up', 'dpad:left' 같은 것. 스틱과 트리거는 히스테리시스를 거친다.
 // prev 는 지난 상태(stick, trig, blocked, tapDir). 돌려주는 값의 stick, trig, blocked, tapDir 이 다음 상태가 된다.
-function readSources(snap, prev, tap) {
+// tune: 스틱 문턱 { on, off }(데드존 설정). 없으면 기존 값.
+function readSources(snap, prev, tap, tune = STICK_TUNE.normal) {
   const prevStick = prev.stick ?? {};
   const prevTrig = prev.trig ?? {};
   const prevBlocked = prev.blocked ?? {};
@@ -147,11 +162,11 @@ function readSources(snap, prev, tap) {
   const ly = axisOf(snap, 1);
   const level = { up: -ly, down: ly, left: -lx, right: lx };
   for (const d of DIRS) {
-    if (prevBlocked[d] && level[d] > STICK_OFF) {
+    if (prevBlocked[d] && level[d] > tune.off) {
       blocked[d] = true; // 대각선에서 버려진 방향: STICK_OFF 밑으로 내려갈 때까지 켜지 않는다
       stick[d] = false;
     } else {
-      stick[d] = prevStick[d] ? level[d] > STICK_OFF : level[d] > STICK_ON;
+      stick[d] = prevStick[d] ? level[d] > tune.off : level[d] > tune.on;
     }
   }
   // 반대 방향이 함께 켜지면(극단 값 떨림) 센 쪽만 남긴다
@@ -213,12 +228,13 @@ function diff(before, after) {
 }
 
 // 한 번 읽기. snap 이 없거나 ctx 가 없으면 모두 뗀 것으로 친다(패드가 뽑힘, 글 치는 중, 창이 가려짐).
+// tune: 스틱 문턱 { on, off }. 생략하면 기존 값(normal)이다.
 // 돌려주는 값: { state, events: [{ type: 'down' | 'up', code, repeat? }] }
-export function padStep(state, snap, ctx) {
+export function padStep(state, snap, ctx, tune = STICK_TUNE.normal) {
   const map = PAD_MAPS[ctx];
-  if (!snap || !map) return padReleaseAll(state, snap);
+  if (!snap || !map) return padReleaseAll(state, snap, tune);
   const tap = TAP_CTX.has(ctx);
-  const { pressed, stick, trig, blocked, tapDir } = readSources(snap, state, tap);
+  const { pressed, stick, trig, blocked, tapDir } = readSources(snap, state, tap, tune);
 
   const suppress = state.suppress.filter((s) => pressed.includes(s));
   const held = {};
@@ -240,9 +256,9 @@ export function padStep(state, snap, ctx) {
 }
 
 // 눌린 것을 모두 뗀다. 그 순간 눌려 있던 입력은 한 번 떼기 전까지 다시 먹지 않는다.
-export function padReleaseAll(state, snap) {
+export function padReleaseAll(state, snap, tune = STICK_TUNE.normal) {
   if (!snap) return { state: createPadState(), events: diff(state.held, {}) };
-  const { pressed, stick, trig, blocked } = readSources(snap, state, false);
+  const { pressed, stick, trig, blocked } = readSources(snap, state, false, tune);
   return {
     state: { held: {}, stick, trig, blocked, tapDir: null, suppress: pressed },
     events: diff(state.held, {}),

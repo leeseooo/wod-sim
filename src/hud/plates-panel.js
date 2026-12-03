@@ -6,7 +6,7 @@
 //   active(): 지금 패널을 보이고 바꿀 수 있는 때인가(박스 장면의 와드 시작 대기)
 
 import {
-  KEY_HINTS,
+  keyHints,
   PLATES_UI_TEXT,
   applyAction,
   createPanelState,
@@ -16,6 +16,7 @@ import {
   weightText,
   weightTextFull,
 } from './plates-model.js';
+import { getHintMode } from './hint-mode.js';
 
 const $ = (id) => document.getElementById(id);
 const MESSAGE_MS = 3000; // 안 된 이유를 띄워 두는 시간
@@ -117,9 +118,12 @@ export function createPlatesPanel({
   barRow.append(clearBtn);
 
   const keys = el('div', 'pl-keys');
-  for (const h of KEY_HINTS) {
+  const keyEls = []; // 표기가 바뀔 때 글자만 바꿀 칸
+  for (const h of keyHints()) {
     const s = el('span', 'pl-key');
-    s.append(el('kbd', '', h.keys), document.createTextNode(` ${h.text}`));
+    const kbd = el('kbd', '', h.keys);
+    keyEls.push(kbd);
+    s.append(kbd, document.createTextNode(` ${h.text}`));
     keys.append(s);
   }
 
@@ -176,6 +180,8 @@ export function createPlatesPanel({
   }
 
   function render(barbell, isActive) {
+    const hs = keyHints(getHintMode());
+    keyEls.forEach((kbd, i) => setText(kbd, hs[i].keys));
     const panel = createPanelState(barbell, sel);
     const v = panelView(panel, { locked: !isActive, goals: goals() });
     renderGoals(v);
@@ -216,7 +222,7 @@ export function createPlatesPanel({
     const isActive = !!active();
     const barbell = get();
     const goalKey = JSON.stringify(goals());
-    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}`;
+    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}|${getHintMode()}`;
     if (key === lastKey) return;
     lastKey = key;
     root.hidden = !isActive;

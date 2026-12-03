@@ -10,8 +10,11 @@
 // 열려 있는 동안 키는 모두 여기서 끝낸다: window 캡처 단계에서 가로채 게임의 keydown 으로 새지 않는다.
 // 열 때 window 에 blur 를 한 번 보내 눌려 있던 게임 키를 놓게 한다(main 의 releaseEverything 이 듣는다).
 
+import { keyLabel } from '../core/hints.js';
+import { getHintMode, onHintMode } from './hint-mode.js';
 import {
   CREATOR_TEXT,
+  creatorHint,
   creatorLook,
   creatorPatch,
   creatorView,
@@ -42,6 +45,7 @@ const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
 export function createCharacterCreator({ get, set, outfit, onDone }) {
   let root = null;
+  let unsubHint = null;
   let state = null;
   let preview = null;
   let canCancel = false;
@@ -99,19 +103,27 @@ export function createCharacterCreator({ get, set, outfit, onDone }) {
     const actions = el('div', 'cr-actions');
     const close = button('cr-close', CREATOR_TEXT.close);
     const go = button('cr-go', '');
-    go.append(el('span', 'cr-go-text'), el('kbd', '', 'Enter'));
+    const goKey = el('kbd', '', 'Enter');
+    go.append(el('span', 'cr-go-text'), goKey);
     actions.append(close, go);
-    form.append(actions, el('div', 'cr-hint', CREATOR_TEXT.hint));
+    const hintEl = el('div', 'cr-hint', CREATOR_TEXT.hint);
+    form.append(actions, hintEl);
 
     panel.append(form, stage);
     root.append(panel);
     document.body.append(root);
-    nodes = { canvas, rows, close, go, goText: go.querySelector('.cr-go-text') };
+    nodes = { canvas, rows, close, go, goText: go.querySelector('.cr-go-text'), goKey, hintEl };
 
     root.addEventListener('click', onClick);
   }
 
   function paint() {
+    if (!root) return;
+    const mode = getHintMode();
+    const goLabel = keyLabel('Enter', 'menu', mode);
+    if (nodes.goKey.textContent !== goLabel) nodes.goKey.textContent = goLabel;
+    const hint = creatorHint(mode);
+    if (nodes.hintEl.textContent !== hint) nodes.hintEl.textContent = hint;
     const view = creatorView(state);
     for (const r of view) {
       const n = nodes.rows[r.id];
@@ -194,6 +206,7 @@ export function createCharacterCreator({ get, set, outfit, onDone }) {
     window.dispatchEvent(new Event('blur')); // 눌려 있던 게임 키를 놓는다
     build();
     window.addEventListener('keydown', onKey, true);
+    unsubHint = onHintMode(paint);
     preview = createPreview(nodes.canvas, lookOf());
     if (preview) {
       preview.start();
@@ -210,6 +223,8 @@ export function createCharacterCreator({ get, set, outfit, onDone }) {
   function close() {
     if (!root) return;
     window.removeEventListener('keydown', onKey, true);
+    unsubHint?.();
+    unsubHint = null;
     resizeObserver?.disconnect();
     resizeObserver = null;
     preview?.dispose();
