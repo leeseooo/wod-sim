@@ -55,6 +55,13 @@ const SHOTS = [
   ['row-fin', 'rowing', { pos: 0.95 }, [4.2, 0.9, 0.5], [0, 0.6, 0.6]],
 ];
 
+// 같은 포즈를 여성 모델(f-)로도 찍는다. 이미 f- 로 적은 것은 그대로 둔다.
+const have = new Set(SHOTS.map((x) => x[0]));
+for (const shot of [...SHOTS]) {
+  if (!shot[0].startsWith('f-') && !have.has(`f-${shot[0]}`))
+    SHOTS.push([`f-${shot[0]}`, ...shot.slice(1)]);
+}
+
 // 이름 앞머리가 같은 look 으로 입힌다(f-: 여자와 다른 색)
 const LOOKS = {
   f: {

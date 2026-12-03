@@ -3,6 +3,7 @@
 //
 // 상태는 "각 칸에서 몇 번째를 골랐나" 와 "지금 어느 칸에 있나" 뿐이다. 값은 선택지 목록(data/)에서 읽는다.
 
+import { keyLabel, withRo } from '../core/hints.js';
 import {
   HAIR_COLORS,
   HAIR_STYLES,
@@ -31,6 +32,10 @@ export const CREATOR_TEXT = Object.freeze({
   close: '닫기',
   hint: '위아래로 칸을 옮기고 좌우로 바꾼다. Enter 로 끝낸다.',
 });
+
+// 안내 글. 키 글자는 표기(mode)를 따른다: 키보드는 지금까지의 문구, 패드는 메뉴 장면의 확인 버튼 이름.
+export const creatorHint = (mode = 'keyboard') =>
+  `위아래로 칸을 옮기고 좌우로 바꾼다. ${withRo(keyLabel('Enter', 'menu', mode))} 끝낸다.`;
 
 const COUNTS = {
   name: HERO_NAMES.length,

@@ -364,3 +364,26 @@ describe('무게 목표 세 선택지', () => {
     expect(v.goals[0].options.some((o) => o.active)).toBe(false);
   });
 });
+
+import { KEY_HINTS as PLATE_HINTS, keyHints as plateKeyHints } from './plates-model.js';
+
+describe('원판 패널 키 안내 표기(STEP 18)', () => {
+  it('키보드 표기는 옛 글자 그대로', () => {
+    expect(PLATE_HINTS).toEqual([
+      { keys: '← →', text: '원판 고르기' },
+      { keys: 'Enter', text: '끼우기' },
+      { keys: 'Backspace', text: '바깥 원판 빼기' },
+      { keys: 'Delete', text: '비우기' },
+      { keys: 'B', text: '봉 바꾸기' },
+      { keys: '4 5 6 7', text: '95, 135, 185, 225 lb' },
+    ]);
+  });
+  it('패드 표기: 버튼이 있는 것은 버튼 이름, 없는 것은 「키보드」를 붙인다', () => {
+    const m = Object.fromEntries(plateKeyHints('pad').map((h) => [h.text, h.keys]));
+    expect(m['끼우기']).toBe('RT');
+    expect(m['바깥 원판 빼기']).toBe('L3');
+    expect(m['비우기']).toBe('키보드 Delete');
+    expect(m['봉 바꾸기']).toBe('키보드 B');
+    expect(m['95, 135, 185, 225 lb']).toBe('키보드 4 5 6 7');
+  });
+});

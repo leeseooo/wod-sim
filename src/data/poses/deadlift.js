@@ -28,6 +28,16 @@ export const DEADLIFT_KEYS = [
 
 // 몸 굵기(반지름, m). athlete.glb 피부 꼭짓점에서 뼈 축까지 잰 앞면 값이다: [관절에 가까운 쪽, 먼 쪽]
 export const LEG_R = { thigh: [0.115, 0.085], shin: [0.055, 0.04] };
+// 여성 모델(athlete-female.glb)의 값. 같은 방법(앞면 90 백분위)으로 잰 값이다:
+// 허벅지는 남성보다 굵고(가까운 쪽 +0.013, 먼 쪽 +0.005), 정강이는 얇다(-0.022, -0.016).
+// 허벅지 가까운 쪽은 락아웃에서 바가 살에 파묻히지 않도록 측정값에 맞췄다.
+export const LEG_R_FEMALE = { thigh: [0.128, 0.09], shin: [0.033, 0.024] };
+export const legRFor = (modelSex) => (modelSex === 'female' ? LEG_R_FEMALE : LEG_R);
+// 바 앞뒤 바닥값(barZ)에 더하는 값(m). 여성 모델은 다리 앞면이 남성보다 뒤에 있어서(정강이 -0.02, 허벅지 앞면 -0.04 안팎),
+// 남성 기준 바닥값을 그대로 쓰면 바가 몸에서 떠서 올라간다. 바닥값을 같이 물려야 바가 다리 앞면을 스치며 오른다.
+// 다리 앞면(legFrontZ)이 더 앞이면 그쪽이 이기므로 이 값이 몸을 파고들게 하지는 않는다.
+export const BAR_Z_SHIFT_FEMALE = -0.04;
+export const barZShiftFor = (modelSex) => (modelSex === 'female' ? BAR_Z_SHIFT_FEMALE : 0);
 export const BAR_R = 0.014; // 바 샤프트 반지름(barbell.md)
 
 // 키 사이를 단조 3차 곡선(Fritsch-Carlson)으로 이어서 한 시점의 값을 돌려준다.

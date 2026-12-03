@@ -11,10 +11,11 @@ function readGlbJson(path) {
   return JSON.parse(buf.toString('utf8', 20, 20 + len));
 }
 
-const json = readGlbJson('../../../public/models/hair.glb');
-const nodeOf = (style) => json.nodes.find((n) => n.name === `Hair_${style}`);
+// 남성(hair.glb)과 여성(hair-female.glb) 모두 같은 약속을 지켜야 한다.
+describe.each(['hair', 'hair-female'])('%s.glb', (file) => {
+  const json = readGlbJson(`../../../public/models/${file}.glb`);
+  const nodeOf = (style) => json.nodes.find((n) => n.name === `Hair_${style}`);
 
-describe('hair.glb', () => {
   it('머리 모양마다 Hair_<style> 노드가 하나씩 있다', () => {
     for (const style of HAIR_STYLES) expect(nodeOf(style), style).toBeTruthy();
   });

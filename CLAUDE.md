@@ -10,7 +10,14 @@
 
 ## 작업 규칙
 
-- **승인된 STEP 하나만 한다.** 끝나면 마스터 플랜의 「현재 진행 기록」을 갱신하고 멈춘다. 사용자가 직접 플레이해 PASS 하기 전에는 다음 STEP 에 착수하지 않는다.
+- **개발 방식(고정 규칙, 자세한 표는 마스터 플랜 5-0).** STEP 하나는 아래 5단계를 한 바퀴 돈다.
+  1. Claude Code 가 STEP 별로 구현하고 `feature/` 브랜치로 GitHub 에 푸시한다.
+  2. 마스터 플랜(`docs/WOD_SIM_MASTER_PLAN.md`)의 구현 현황과 「현재 진행 기록」을 갱신한다.
+  3. 사용자가 ChatGPT 에게 GitHub 링크와 검수 브랜치를 전달한다.
+  4. ChatGPT 가 코드 변경 사항, 구현 완성도, 버그, 개선점을 분석한다.
+  5. ChatGPT 가 Claude Code 에 줄 다음 작업 지시서를 쓴다. 이 지시서가 다음 STEP 의 승인이다.
+- **승인된 STEP 하나만 한다.** 1, 2단계를 끝내면 멈추고, 5단계 지시서를 받기 전에는 다음 STEP 에 착수하지 않는다.
+- **검수 자료를 만든다.** 소스코드 분석과 실제 게임 실행 검수는 별개다. 그래픽, 애니메이션, 조작감을 ChatGPT 가 보게 하려면 STEP 을 푸시한 뒤 `node scripts/review-pack.mjs <개발 서버 주소> [male|female]` 로 영상과 스크린샷(`review-pack/`, git 에 올리지 않음)을 만들어 사용자에게 파일 위치를 알린다. 화면이 바뀐 STEP 은 `docs/assets/stepN/` 스크린샷도 남긴다. 봇이 누른 영상으로는 손맛을 알 수 없으니 그 한계를 같이 적는다.
 - 기존 기능과 UI 디자인은 최대한 유지한다. 전체 재작성, UI 리디자인, 새 의존성, 엔진 변경은 따로 승인받는다.
 - 코드는 테스트와 봇으로 검증할 수 있지만 재미는 사람이 판단한다. 봇 결과나 테스트 통과만으로 STEP 완료 처리하지 않는다.
 - 테스트를 통과시키려고 기준을 약하게 만들지 않는다. 저장 호환성(localStorage 키 `wod-sim.profile`, `wod-sim.wallet`, `wod-sim.liftHistory`)을 지킨다.
@@ -45,6 +52,7 @@ npx eslint .                                # 린트
 node scripts/bot-compare.mjs                # A/B 조작 봇 비교(안티 연타 기준)
 node scripts/cmd-compare.mjs                # C(방향키 커맨드) 봇 비교
 node scripts/world-walk.mjs                 # 집에서 박스까지 걷기 봇
+node scripts/review-pack.mjs <주소> [male|female]  # ChatGPT 검수용 영상과 스크린샷(개발 서버 필요, review-pack/ 에 생성)
 ```
 
 - 화면 점검 스크립트(`scripts/shot.mjs` 등)는 개발 서버를 먼저 띄우고 시스템 Chrome 으로 Playwright 를 돌린다.

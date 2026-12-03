@@ -4,19 +4,27 @@
 //   dialog  대화창에 보일 { name, text, hint }, 대화 중이 아니면 null
 
 import { getNpc } from '../data/people.js';
+import { keyLabel } from '../core/hints.js';
 
-export const TALK_PROMPT = { key: 'E', text: '말 걸기' };
-export const TALK_NEXT_HINT = 'E 다음 말, 멀어지면 닫힘';
+// 글자는 표기(mode)를 따른다: 키보드는 E, 패드는 월드에서 E 를 보내는 버튼 이름
+export const talkPrompt = (mode = 'keyboard') => ({
+  key: keyLabel('KeyE', 'world', mode),
+  text: '말 걸기',
+});
+export const talkNextHint = (mode = 'keyboard') =>
+  `${keyLabel('KeyE', 'world', mode)} 다음 말, 멀어지면 닫힘`;
+export const TALK_PROMPT = talkPrompt('keyboard');
+export const TALK_NEXT_HINT = talkNextHint('keyboard');
 
-export function talkHudModel(t) {
+export function talkHudModel(t, mode = 'keyboard') {
   if (t.open) {
     return {
       prompt: null,
       tagId: t.open,
-      dialog: { name: t.name, text: t.text, hint: TALK_NEXT_HINT },
+      dialog: { name: t.name, text: t.text, hint: talkNextHint(mode) },
     };
   }
-  if (t.near) return { prompt: TALK_PROMPT, tagId: t.near, dialog: null };
+  if (t.near) return { prompt: talkPrompt(mode), tagId: t.near, dialog: null };
   return { prompt: null, tagId: null, dialog: null };
 }
 

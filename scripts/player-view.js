@@ -6,7 +6,13 @@ import { applyBurpee } from '/src/render/pose-burpee.js';
 import { applyRowing } from '/src/render/pose-rowing.js';
 import { applyWalk } from '/src/render/pose-walk.js';
 import { bodyAt } from '/src/core/rowing.js';
-import { createPlayer, applyLook, loadPlayerBase } from '/src/render/player/index.js';
+import {
+  createPlayer,
+  applyLook,
+  disposePlayer,
+  loadPlayerBase,
+  playerNeedsRebuild,
+} from '/src/render/player/index.js';
 
 const canvas = document.getElementById('stage');
 const view = createScene(canvas);
@@ -14,14 +20,15 @@ const { renderer, scene, camera } = view;
 view.mode = 'free';
 
 const url = (n) => new URL(`../public/models/${n}.glb`, import.meta.url).href;
-const [, barGltf, rowGltf] = await Promise.all([
+const [, , barGltf, rowGltf] = await Promise.all([
   loadPlayerBase(url('athlete'), url('hair')),
+  loadPlayerBase(url('athlete-female'), url('hair-female'), 'female'),
   loadModel(url('barbell')),
   loadModel(url('rowing')),
 ]);
 scene.add(barGltf.scene, rowGltf.scene);
 
-const player = createPlayer({});
+let player = createPlayer({});
 scene.add(player.scene);
 const models = { new: { scene: player.scene, rig: createRig(player.scene) } };
 // 옛 이름("old")으로 부르던 스크립트가 있어도 같은 선수를 쓴다
@@ -68,8 +75,20 @@ function pose(which, ex, p = {}) {
   scene.updateMatrixWorld(true);
 }
 
+// 성별이 바뀌어 다른 모델이 필요하면 선수와 리그를 새로 만든다(게임 main.js 의 mountPlayer 와 같은 순서)
 function look(next) {
-  return applyLook(player, next);
+  if (!playerNeedsRebuild(player, next)) return applyLook(player, next);
+  const fresh = createPlayer(next);
+  const freshRig = createRig(fresh.scene);
+  fresh.scene.position.copy(player.scene.position);
+  fresh.scene.rotation.copy(player.scene.rotation);
+  disposePlayer(player);
+  scene.add(fresh.scene);
+  player = fresh;
+  models.new = { scene: fresh.scene, rig: freshRig };
+  models.old = models.new;
+  window.__player.player = fresh;
+  return { rigChanged: true, regenerated: true };
 }
 
 function cam(pos, look, fov = 32) {
@@ -103,5 +122,7 @@ window.__player = {
   applyLook,
   createRig,
   stats: () => ({ tris: player.triangles, verts: player.vertices }),
+  // 누수 점검용: 렌더러가 들고 있는 지오메트리, 텍스처, 프로그램 수
+  memory: () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0 }),
 };
 window.__playerReady = true;

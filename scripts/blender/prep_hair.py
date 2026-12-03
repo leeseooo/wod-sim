@@ -1,7 +1,9 @@
 """머리카락 GLB 를 굽는다 (Quaternius Universal Base Characters 무료판, CC0).
 
 실행:
-  /opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_hair.py -- <Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal) 폴더> <출력 glb>
+  /opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_hair.py -- <Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal) 폴더> <출력 glb> [male|female]
+
+  세 번째 인자(성별)는 생략하면 male 이다. male 은 hair.glb, female 은 hair-female.glb 를 만든다.
 
 처리:
   - 머리 뼈에 묶인 원본 6종 중 Buzzed, SimpleParted, Long, Buns 와 눈썹(Eyebrows_Regular)을 쓴다.
@@ -9,6 +11,8 @@
     코드가 머리 뼈 로컬로 옮겨 머리 뼈에 붙인다(스키닝 없는 단단한 메시).
   - Long 과 Buns 는 여자 머리 높이에 맞춰져 있어 남자 머리 높이로 올린다(FEMALE_FIT).
   - 단발(bob)은 Long 을 턱 높이 평면으로 잘라 만든다(자른 단면은 양면 재질이라 속이 비어 보이지 않는다).
+  - female 은 여자 몸(athlete-female.glb)에 맞춘다: buzz 는 Hair_BuzzedFemale, 눈썹은 Eyebrows_Female 을 쓰고,
+    short(SimpleParted)는 남자 머리 높이에 맞춰져 있어 FEMALE_FIT 만큼 내린다. Long, Buns 는 여자 머리 높이 그대로다.
   - 모든 머리 모양에 눈썹을 합친다(드로우콜 하나). 'none' 은 눈썹만이다.
   - 머리 텍스처는 회색 줄기 무늬라 재질 색(material.color)을 곱해 머리 색을 낸다. 어두워지지 않게 평균 밝기를 끌어올리고
     파랗게 치우친 색은 회색으로 만든다. 1024x1024 로 줄이고 노멀 맵은 쓰지 않는다.
@@ -41,15 +45,29 @@ STYLES = {
     "none": (None, "Hair1", None, None),
 }
 EYEBROWS = "Eyebrows_Regular"
+
+# 여자 몸용 머리 모양 이름 -> (원본 파일, 재질, 옮김, 자를 높이). Long 과 Buns 는 원래 여자 머리 높이라 옮기지 않는다.
+STYLES_FEMALE = {
+    "buzz": ("Hair_BuzzedFemale", "Hair1", None, None),
+    "short": ("Hair_SimpleParted", "Hair1", -FEMALE_FIT, None),
+    "bob": ("Hair_Long", "Hair2", None, BOB_CUT_Y),
+    "long": ("Hair_Long", "Hair2", None, None),
+    "buns": ("Hair_Buns", "Hair2", None, None),
+    "none": (None, "Hair1", None, None),
+}
+EYEBROWS_FEMALE = "Eyebrows_Female"
 TEXTURES = {"Hair1": "T_Hair_1_BaseColor", "Hair2": "T_Hair_2_BaseColor"}
 
 
 def parse_args():
     argv = sys.argv
     if "--" not in argv or len(argv) < argv.index("--") + 3:
-        raise SystemExit("사용법: blender -b --factory-startup -P prep_hair.py -- <원본 폴더> <출력 glb>")
+        raise SystemExit("사용법: blender -b --factory-startup -P prep_hair.py -- <원본 폴더> <출력 glb> [male|female]")
     i = argv.index("--")
-    return argv[i + 1], argv[i + 2]
+    sex = argv[i + 3] if len(argv) > i + 3 else "male"
+    if sex not in ("male", "female"):
+        raise SystemExit(f"성별은 male 또는 female 이어야 한다: {sex}")
+    return argv[i + 1], argv[i + 2], sex
 
 
 def clear_scene():
@@ -142,13 +160,15 @@ def make_material(name, texture_path):
 
 
 def main():
-    folder, dst = parse_args()
+    folder, dst, sex = parse_args()
+    styles = STYLES_FEMALE if sex == "female" else STYLES
+    eyebrows = EYEBROWS_FEMALE if sex == "female" else EYEBROWS
     clear_scene()
     mats = {k: make_material(k, os.path.join(folder, v + ".png")) for k, v in TEXTURES.items()}
 
     results = []
-    for style, (src, mat_name, shift, cut) in STYLES.items():
-        brow = import_mesh(folder, EYEBROWS)
+    for style, (src, mat_name, shift, cut) in styles.items():
+        brow = import_mesh(folder, eyebrows)
         parts = [brow]
         if src:
             hair = import_mesh(folder, src)

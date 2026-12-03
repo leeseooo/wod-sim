@@ -6,6 +6,7 @@
 //
 // t.near   말을 걸 수 있는 가장 가까운 NPC id(없으면 null). HUD 가 "E 말 걸기" 를 띄운다.
 // t.open   지금 대화 중인 NPC id(없으면 null). brain 에는 이것을 talkId 로 넘긴다.
+// t.provider  (id, phase) => string[] 로 상황 대사를 돌려주는 함수(없으면 null). 정해진 대사보다 먼저 나온다(core/goals.js)
 // t.name, t.text, t.seq   대화창에 보일 이름, 줄, 줄이 바뀔 때마다 늘어나는 번호
 //
 // 같은 사람에게 E 를 계속 누르면 다음 줄이 나오고 끝나면 처음으로 돈다. 대화를 닫아도 어디까지 봤는지 기억한다.
@@ -13,11 +14,20 @@
 // 대화 중인 사람에게서 radius + hysteresis 보다 멀어지거나 문 가까이 가면 대화가 닫힌다.
 
 import { TALK } from '../data/box-npcs.js';
-import { lineAt } from '../data/npc-lines.js';
+import { linesOf } from '../data/npc-lines.js';
 import { getNpc } from '../data/people.js';
 
 export function createTalk() {
-  return { near: null, open: null, name: '', text: '', seq: 0, next: {}, phase: 'before' };
+  return {
+    near: null,
+    open: null,
+    name: '',
+    text: '',
+    seq: 0,
+    next: {},
+    phase: 'before',
+    provider: null,
+  };
 }
 
 function rangeOf(id) {
@@ -54,6 +64,16 @@ export function updateTalk(t, brains, px, pz, doorNear = false) {
   t.near = t.open || doorNear ? null : nearestTalkable(brains, px, pz);
 }
 
+// 지금 이 사람이 할 말 줄 목록: 상황 대사(provider)가 앞, 정해진 대사가 뒤
+function talkLines(t, id) {
+  const extra = typeof t.provider === 'function' ? t.provider(id, t.phase) : [];
+  return [...(Array.isArray(extra) ? extra : []), ...linesOf(id, t.phase)];
+}
+
+function pickLine(list, n) {
+  return list.length === 0 ? '' : list[((n % list.length) + list.length) % list.length];
+}
+
 // E. 대화 중이면 같은 사람의 다음 줄, 아니면 가까운 사람과 대화를 연다. 말 걸 사람이 없으면 false.
 export function pressTalk(t) {
   const id = t.open ?? t.near;
@@ -63,7 +83,7 @@ export function pressTalk(t) {
   t.next[key] = k + 1;
   t.open = id;
   t.name = getNpc(id)?.name ?? id;
-  t.text = lineAt(id, k, t.phase);
+  t.text = pickLine(talkLines(t, id), k);
   t.seq += 1;
   t.near = null;
   return true;

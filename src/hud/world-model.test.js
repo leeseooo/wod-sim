@@ -121,3 +121,31 @@ describe('월드 HUD 모델: 실제 동네', () => {
     expect(worldHudModel(w, 'world').nav.line.kind).toBe('off');
   });
 });
+
+import { mapHint, skipHint, walkHint } from './world-model.js';
+
+describe('월드 안내 표기(STEP 18)', () => {
+  it('키보드 표기는 옛 글자 그대로', () => {
+    expect(WALK_HINT).toBe('방향키로 걷기, Shift 로 뛰기');
+    expect(MAP_HINT).toBe('방향키로 걷기, Shift 로 뛰기, N 으로 지도');
+    expect(SKIP_HINT).toBe(', T 로 건너뛰기');
+    expect(walkHint('keyboard')).toBe(WALK_HINT);
+    expect(mapHint('keyboard')).toBe(MAP_HINT);
+    expect(skipHint('keyboard')).toBe(SKIP_HINT);
+  });
+  it('패드 표기는 월드 장면 버튼 이름', () => {
+    expect(walkHint('pad')).toBe('왼쪽 스틱으로 걷기, B 로 뛰기');
+    expect(mapHint('pad')).toBe('왼쪽 스틱으로 걷기, B 로 뛰기, Y 로 지도');
+    expect(skipHint('pad')).toBe(', X 로 건너뛰기');
+  });
+  it('문 문구의 키 글자도 표기를 따른다', () => {
+    expect(splitPrompt('E 박스 들어가기', 'pad')).toEqual({ key: 'A', text: '박스 들어가기' });
+    expect(splitPrompt('E 박스 들어가기')).toEqual({ key: 'E', text: '박스 들어가기' });
+  });
+  it('모델의 마지막 인수로 표기를 바꾼다(생략하면 키보드)', () => {
+    expect(worldHudModel(createWorld(), 'world').hint).toBe(WALK_HINT);
+    expect(worldHudModel(createWorld(), 'world', null, undefined, undefined, 'pad').hint).toBe(
+      walkHint('pad'),
+    );
+  });
+});

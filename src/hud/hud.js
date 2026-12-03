@@ -2,6 +2,15 @@
 
 import { callText, hudModel, noteText } from './model.js';
 import { speak } from './voice.js';
+import {
+  practiceKeys,
+  resultCtaText,
+  resultKeyLines,
+  sideNoteText,
+  startCtaText,
+  startKeyLines,
+} from './box-hint-model.js';
+import { getHintMode } from './hint-mode.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,6 +42,8 @@ export function createHud() {
     help: $('help'),
     start: $('start'),
     startMode: $('start-mode'),
+    startDesc: $('start-desc'),
+    startWod: $('start-wod'),
     result: $('result'),
     resScore: $('res-score'),
     resRounds: $('res-rounds'),
@@ -43,7 +54,41 @@ export function createHud() {
     resMode: $('res-mode'),
     resForm: $('res-form'),
     exButtons: [...document.querySelectorAll('#side button[data-ex]')],
+    startKeys: $('start-keys'),
+    startCta: $('start-cta'),
+    resCta: $('res-cta'),
+    resKeys: $('res-keys'),
+    sideNote: $('side-note'),
   };
+  // 정적 글(시작 화면, 결과 화면, 연습 패널의 키 안내)은 index.html 에 키보드 글자로 들어 있다.
+  // 표기가 바뀔 때만 다시 쓴다(처음 키보드 표기에서는 손대지 않아 지금까지와 똑같다).
+  let paintedMode = 'keyboard';
+  const setLines = (node, lines) => {
+    if (!node) return;
+    const nodes = [];
+    lines.forEach((t, i) => {
+      if (i) nodes.push(document.createElement('br'));
+      nodes.push(document.createTextNode(t));
+    });
+    node.replaceChildren(...nodes);
+  };
+  function paintHints(mode) {
+    if (mode === paintedMode) return;
+    paintedMode = mode;
+    setLines(el.startKeys, startKeyLines(mode));
+    setLines(el.resKeys, resultKeyLines(mode));
+    if (el.resCta) el.resCta.textContent = resultCtaText(mode);
+    if (el.sideNote) el.sideNote.textContent = sideNoteText(mode);
+    // 시작 단추는 불러오는 중에는 그 글 그대로 둔다(불러온 뒤의 글일 때만 바꾼다)
+    const cta = el.startCta;
+    if (cta && [startCtaText('keyboard'), startCtaText('pad')].includes(cta.textContent))
+      cta.textContent = startCtaText(mode);
+    const keys = practiceKeys(mode);
+    el.exButtons.forEach((b, i) => {
+      const kbd = b.querySelector('kbd');
+      if (kbd && keys[i]) kbd.textContent = keys[i];
+    });
+  }
 
   let lastKey = null;
   let lastCallId = 0;
@@ -66,6 +111,10 @@ export function createHud() {
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
 
   return {
+    // 시작 단추 글(불러오기가 끝났을 때). 표기에 맞춰 쓴다.
+    setStartReady() {
+      if (el.startCta) el.startCta.textContent = startCtaText(getHintMode());
+    },
     // 판정 글(PERFECT 등)을 잠깐 띄운다. CSS 애니메이션을 다시 켜려고 클래스를 뗐다 붙인다.
     // scheme: 'C' 면 조작 C 의 글과 자리, 그 밖에는 B 리듬 막대
     note(kind, scheme = 'B') {
@@ -79,7 +128,9 @@ export function createHud() {
       node.classList.add('pop');
     },
     update(w, totals = null) {
-      const m = hudModel(w, totals);
+      const mode = getHintMode();
+      paintHints(mode);
+      const m = hudModel(w, totals, mode);
       const call = w.call && w.call.id !== lastCallId ? w.call : null;
       if (w.call) lastCallId = w.call.id;
       else lastCallId = 0;
@@ -107,7 +158,9 @@ export function createHud() {
       setText(el.resMode, m.modeLabel);
       setText(el.help, m.help);
       setText(el.timer, m.practice ? '연습' : m.time);
-      setText(el.round, m.practice ? '점수 없음' : `ROUND ${m.round}`);
+      setText(el.round, m.practice ? '점수 없음' : m.roundLabel);
+      setText(el.startDesc, m.wodDesc);
+      setText(el.startWod, `WOD: ${m.wodName}`);
       setText(el.exName, m.transition ? 'NEXT...' : m.exLabel);
       setText(el.exCount, m.count);
       setText(el.score, m.practice ? '' : `${m.points} 점`);

@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canOpenHelp,
+  HELP_KEY_HINTS,
+  HELP_SECTIONS,
+  helpIntent,
+  shouldAutoOpenIntro,
+} from './help-model.js';
+
+describe('도움말 내용', () => {
+  it('걷기, 박스 안, 하루와 일주일 세 묶음이 있다', () => {
+    expect(HELP_SECTIONS.map((s) => s.id)).toEqual(['walk', 'gym', 'week']);
+  });
+  it('모든 줄에 키와 설명이 있다', () => {
+    for (const s of HELP_SECTIONS) {
+      expect(s.title.length).toBeGreaterThan(0);
+      expect(s.rows.length).toBeGreaterThan(0);
+      for (const r of s.rows) {
+        expect(r.keys.length).toBeGreaterThan(0);
+        expect(r.text.length).toBeGreaterThan(0);
+      }
+    }
+  });
+  it('실제 조작 키를 빠짐없이 적는다', () => {
+    const all = HELP_SECTIONS.flatMap((s) => s.rows.map((r) => r.keys)).join(' ');
+    for (const k of ['Shift', 'E', 'N', 'T', 'Space', 'Tab', 'W', 'R', 'Esc', 'M', '1 2 3']) {
+      expect(all).toContain(k);
+    }
+  });
+  it('사람이 읽는 글에 가운뎃점과 줄표를 쓰지 않는다', () => {
+    const text = JSON.stringify([HELP_SECTIONS, HELP_KEY_HINTS]);
+    expect(text).not.toMatch(/[·—]/);
+  });
+});
+
+describe('키 규칙', () => {
+  it('H, Esc, Enter 는 닫는다', () => {
+    for (const c of ['KeyH', 'Escape', 'Enter']) expect(helpIntent(c)).toBe('close');
+  });
+  it('1 은 소리, 2 는 움직임 줄이기', () => {
+    expect(helpIntent('Digit1')).toBe('sound');
+    expect(helpIntent('Digit2')).toBe('motion');
+  });
+  it('3 은 안내 글자, 4 는 패드, 5 는 스틱 데드존', () => {
+    expect(helpIntent('Digit3')).toBe('hint');
+    expect(helpIntent('Digit4')).toBe('pad');
+    expect(helpIntent('Digit5')).toBe('deadzone');
+    expect(helpIntent('Numpad5')).toBe('deadzone');
+  });
+  it('다른 키는 아무 뜻이 없다', () => {
+    for (const c of ['Space', 'KeyW', 'Digit6', 'ArrowUp']) expect(helpIntent(c)).toBeNull();
+  });
+});
+
+describe('열 수 있는 때', () => {
+  const base = { phase: 'ready', busy: false, otherOpen: false, helpOpen: false };
+  it('평소에는 연다', () => {
+    expect(canOpenHelp(base)).toBe(true);
+    expect(canOpenHelp({ ...base, phase: 'done' })).toBe(true);
+  });
+  it('판이 도는 중, 장면 전환 중, 다른 창, 이미 열림이면 안 된다', () => {
+    expect(canOpenHelp({ ...base, phase: 'run' })).toBe(false);
+    expect(canOpenHelp({ ...base, busy: true })).toBe(false);
+    expect(canOpenHelp({ ...base, otherOpen: true })).toBe(false);
+    expect(canOpenHelp({ ...base, helpOpen: true })).toBe(false);
+  });
+});
+
+describe('첫 방문 안내', () => {
+  it('처음 온 사람이 아직 안 봤을 때만', () => {
+    expect(shouldAutoOpenIntro({ wasNewPlayer: true, introSeen: false })).toBe(true);
+    expect(shouldAutoOpenIntro({ wasNewPlayer: true, introSeen: true })).toBe(false);
+    expect(shouldAutoOpenIntro({ wasNewPlayer: false, introSeen: false })).toBe(false);
+  });
+});

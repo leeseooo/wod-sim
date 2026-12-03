@@ -10,7 +10,7 @@
 import { lookFrom } from '../core/player-look.js';
 import { createPreview } from './creator-preview.js';
 import {
-  KEY_HINTS,
+  keyHints,
   TABS,
   TAB_LABEL,
   actOn,
@@ -27,6 +27,7 @@ import {
   wornSummary,
 } from './wardrobe-model.js';
 import { yenText } from '../core/economy.js';
+import { getHintMode, onHintMode } from './hint-mode.js';
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -49,6 +50,7 @@ function button(cls, text, onClick) {
 export function createWardrobe({ getWallet, setWallet, getProfile, onClose, onRecreate }) {
   let root = null;
   let nodes = null;
+  let unsubHint = null;
   let state = createWardrobeState();
   let preview = null;
   let resizeObserver = null;
@@ -88,9 +90,12 @@ export function createWardrobe({ getWallet, setWallet, getProfile, onClose, onRe
 
     const foot = el('div', 'wr-foot');
     const hints = el('div', 'wr-hints');
-    for (const h of KEY_HINTS) {
+    const hintKeys = [];
+    for (const h of keyHints()) {
       const s = el('span', 'wr-hint');
-      s.append(el('b', '', h.keys), document.createTextNode(` ${h.text}`));
+      const b = el('b', '', h.keys);
+      hintKeys.push(b);
+      s.append(b, document.createTextNode(` ${h.text}`));
       hints.append(s);
     }
     foot.append(hints);
@@ -107,7 +112,7 @@ export function createWardrobe({ getWallet, setWallet, getProfile, onClose, onRe
     panel.append(head, body, foot);
     root.append(panel);
     document.body.append(root);
-    nodes = { yen, lv, xpFill, xpText, tabs, slots, list, msg, canvas, trying, worn };
+    nodes = { yen, lv, xpFill, xpText, tabs, slots, list, msg, canvas, trying, worn, hintKeys };
   }
 
   function paintHead(wallet) {
@@ -198,6 +203,10 @@ export function createWardrobe({ getWallet, setWallet, getProfile, onClose, onRe
 
   function paint() {
     if (!root) return;
+    const hs = keyHints(getHintMode());
+    nodes.hintKeys.forEach((b, i) => {
+      if (b.textContent !== hs[i].keys) b.textContent = hs[i].keys;
+    });
     const wallet = getWallet();
     state = fixIndex(state, wallet);
     paintHead(wallet);
@@ -241,6 +250,7 @@ export function createWardrobe({ getWallet, setWallet, getProfile, onClose, onRe
     window.dispatchEvent(new Event('blur')); // 눌려 있던 게임 키를 놓는다
     build();
     window.addEventListener('keydown', onKey, true);
+    unsubHint = onHintMode(paint);
     preview = createPreview(nodes.canvas, lookFrom(getProfile(), getWallet()));
     if (preview) {
       preview.start();
@@ -257,6 +267,8 @@ export function createWardrobe({ getWallet, setWallet, getProfile, onClose, onRe
   function close() {
     if (!root) return;
     window.removeEventListener('keydown', onKey, true);
+    unsubHint?.();
+    unsubHint = null;
     resizeObserver?.disconnect();
     resizeObserver = null;
     preview?.dispose();

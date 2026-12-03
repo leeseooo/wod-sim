@@ -1,6 +1,6 @@
-# 운동선수 캐릭터 (athlete.glb)
+# 운동선수 캐릭터 (athlete.glb, athlete-female.glb)
 
-사람 캐릭터는 CC0 리그드 모델 하나를 스크립트로 가공해 쓴다. 결과물은 `public/models/athlete.glb` 한 개이고, 같은 스크립트로 다시 굽는다.
+사람 캐릭터는 CC0 리그드 모델을 스크립트로 가공해 쓴다. 결과물은 남성 `public/models/athlete.glb`와 여성 `public/models/athlete-female.glb` 두 개이고, 같은 스크립트로 다시 굽는다. 성별은 스크립트 세 번째 인자로 고른다(생략하면 male).
 
 ## 출처
 
@@ -11,18 +11,24 @@
 | 주소        | https://quaternius.com/packs/universalbasecharacters.html                                                                                    |
 | 라이선스    | CC0                                                                                                                                          |
 | 확인일      | 2026-12-01                                                                                                                                   |
-| 사용한 파일 | `Superhero_Male_FullBody.gltf`(Godot - UE 폴더), 같은 폴더의 `.bin`, `T_Superhero_Male_Dark.png`, `T_Superhero_Male_Normal.png`, `T_Superhero_Male_Roughness.png`, `T_Eye_Brown.png` |
+| 사용한 파일(남성) | `Superhero_Male_FullBody.gltf`(Godot - UE 폴더), 같은 폴더의 `.bin`, `T_Superhero_Male_Dark.png`, `T_Superhero_Male_Normal.png`, `T_Superhero_Male_Roughness.png`, `T_Eye_Brown.png` |
+| 사용한 파일(여성, STEP 13) | `Superhero_Female_FullBody.gltf`(같은 폴더), 같은 폴더의 `.bin`와 여성 몸 질감 3장, `T_Eye_Brown.png`. 확인일 2026-12-03 |
 
 원본 팩은 저장소에 넣지 않는다. 내려받아 압축을 푼 폴더 경로를 스크립트 인자로 넘긴다.
 
 ## 실행 방법
 
 ```bash
-/opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_athlete.py -- <입력 gltf> <출력 glb>
-# 예
+/opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_athlete.py -- <입력 gltf> <출력 glb> [male|female]
+# 예(남성)
 /opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_athlete.py -- \
   "<압축 푼 폴더>/Base Characters/Godot - UE/Superhero_Male_FullBody.gltf" public/models/athlete.glb
+# 예(여성)
+/opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_athlete.py -- \
+  "<압축 푼 폴더>/Base Characters/Godot - UE/Superhero_Female_FullBody.gltf" public/models/athlete-female.glb female
 ```
+
+- 남성을 다시 구워도 결과 바이트가 이전과 같다(STEP 13 에서 확인).
 
 - Blender 5.2.2 LTS 에서 확인했다.
 - 가져올 때 `Missing image file ... T_Hair_1_Normal_png.png`, `T_Eye_Normal_png.png` 오류 두 줄이 나온다. 원본 gltf 가 가리키는 파일이 팩에 없어서이고, 두 이미지는 어차피 쓰지 않으므로 무시해도 된다.
@@ -60,6 +66,22 @@
 - 머티리얼의 metallicRoughnessTexture 는 G 채널이 roughness, B 채널이 0(metallic)이다. AO 는 넣지 않았다.
 - Eyes 재질은 roughness 0.345 상수, 텍스처는 basecolor 뿐이다.
 - 3장 규격(ORM)으로 합치는 일은 하지 않았다. 원본이 가진 텍스처만 줄여서 썼다.
+
+## 여성 모델(athlete-female.glb, STEP 13)
+
+남성과 같은 팩, 같은 가공(팔 길이 보정, 질감 1024 WebP, 금속성 0)이다. 뼈 65개와 이름이 남성과 같아서 리그, 포즈, 옷 껍질, 머리카락 붙이는 코드가 그대로 돈다. 체형 차이는 코드가 몸에서 읽는다(`createRig` 의 `build`, `stanceX`, `gripX`, `legR`, `barZShift`).
+
+| 항목 | 남성 | 여성 |
+| --- | --- | --- |
+| 파일 크기(바이트) | 668,376 | 667,592 |
+| Body 삼각형 | 12,566 | 12,812 |
+| 신장(몸 메시 y 최댓값) | 1.810 m | 1.767 m |
+| 어깨 너비(`upperarm` 사이) | 0.424 m | 0.303 m |
+| 서 있을 때 골반 높이 | 0.949 m | 0.932 m |
+
+- 어깨 너비 비율(0.715)로 발과 손 간격이 줄고, 다리 굵기와 바 위치는 여성 값(`LEG_R_FEMALE`, `BAR_Z_SHIFT_FEMALE`)을 쓴다. 버피는 골반 높이 비율(0.982)로 골반 높이와 발 앞뒤 자리를 줄인다.
+- 남성 리그의 비율은 정확히 1 이라 남성 포즈 결과는 바뀌지 않는다(`pose-female.test.js` 가 확인한다).
+- 여성 모델을 못 읽으면 남성 몸으로 돌고 머리카락과 얼굴 그림자 보정만 여성 look 으로 남는다(`modelSexFor`).
 
 ## 팔 길이
 

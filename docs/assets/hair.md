@@ -1,4 +1,4 @@
-# 머리카락 (hair.glb)
+# 머리카락 (hair.glb, hair-female.glb)
 
 머리카락은 선수 캐릭터와 같은 팩에서 가져온 CC0 머리 메시를 Blender 로 가공해 쓴다. 결과물은 `public/models/hair.glb` 한 개(약 660 KB)이고, 같은 스크립트로 다시 굽는다. 코드로 머리를 만들지 않는다.
 
@@ -22,6 +22,13 @@
   "<압축 푼 폴더>/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)" public/models/hair.glb
 ```
 
+여성 몸용은 같은 명령에 출력 이름과 세 번째 인자 `female` 을 준다(STEP 13).
+
+```bash
+/opt/homebrew/bin/blender -b --factory-startup -P scripts/blender/prep_hair.py -- \
+  "<압축 푼 폴더>/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)" public/models/hair-female.glb female
+```
+
 Blender 5.2.2 에서 확인했다.
 
 ## 머리 모양과 원본
@@ -36,7 +43,8 @@ Blender 5.2.2 에서 확인했다.
 | `none`    | 없음                | Hair1       | 눈썹만 남김                                                      |
 
 - 노드 이름은 `Hair_<머리 모양>` 이다. 코드의 `HAIR_STYLES`(`src/render/player/look.js`)와 같아야 하고, `hair-asset.test.js` 가 이를 확인한다.
-- `Long`, `Buns` 는 여자 머리 높이에 맞춰져 있다. 선수는 남자 몸 하나로 쓰므로 `Buzzed` 와 `BuzzedFemale` 의 높이 차이에서 잰 0.043 m 를 위로 올린다(`FEMALE_FIT`).
+- `Long`, `Buns` 는 여자 머리 높이에 맞춰져 있다. 남성 몸용(`hair.glb`)은 `Buzzed` 와 `BuzzedFemale` 의 높이 차이에서 잰 0.043 m 를 위로 올린다(`FEMALE_FIT`).
+- 여성 몸용(`hair-female.glb`)은 반대로 `Long`, `Buns` 를 그대로 두고 `SimpleParted` 를 `FEMALE_FIT` 만큼 내린다. `buzz` 는 `BuzzedFemale`, 눈썹은 `Eyebrows_Female` 을 쓴다. 노드 이름과 재질 구성은 남성 파일과 같고, 같은 시험이 두 파일을 다 본다.
 - 단발은 원본에 없어서 `Long` 을 평면으로 잘라 만든다. 자른 단면은 양면 재질이라 속이 비어 보이지 않는다. 끝이 뭉툭한 것이 한계다.
 - 모든 머리 모양에 `Eyebrows_Regular` 를 합친다. 그래서 머리 모양 하나가 메시 하나, 재질 하나(드로우콜 하나)다.
 

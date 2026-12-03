@@ -11,6 +11,9 @@ const X_AXIS = new Vector3(1, 0, 0);
 const Y_AXIS = new Vector3(0, 1, 0);
 const Z_AXIS = new Vector3(0, 0, 1);
 
+// 기준 몸(athlete.glb, 남성)이 서 있을 때 골반 뼈의 월드 높이(m)
+const REF_PELVIS_Y = 0.9491;
+
 // 휴식 자세에서 한 번만 재 두는 값(리그마다). 포즈는 항상 휴식에서 다시 만든다.
 const restCache = new WeakMap();
 
@@ -20,6 +23,10 @@ function restInfo(rig) {
   resetPose(rig);
   rig.bones.pelvis.parent.updateMatrixWorld(true);
   info = { pelvis: rig.bones.pelvis.getWorldPosition(new Vector3()), side: {} };
+  // 표의 골반 높이(hipY)는 기준 몸(남성) 값이다. 다리가 짧은 몸은 같은 비율로 낮춰야 발이 바닥에 닿는다.
+  // 기준 몸과 0.5% 안이면 정확히 1 이다(기준 몸의 포즈를 그대로 지킨다).
+  const hipRatio = info.pelvis.y / REF_PELVIS_Y;
+  info.hipScale = Math.abs(hipRatio - 1) < 0.005 ? 1 : hipRatio;
   for (const s of ['l', 'r']) {
     const ballPos = rig.bones[`ball_${s}`].getWorldPosition(new Vector3());
     info.side[s] = {
@@ -51,7 +58,11 @@ export function applyBurpee(rig, state, opts = {}) {
 
   // 골반: 로컬 Z 가 월드 위, 로컬 Y 가 월드 뒤. 월드 높이와 앞뒤를 그대로 지정한다.
   const pr = rig.rest.get(b.pelvis).p;
-  b.pelvis.position.set(pr.x, pr.y - (k.hipZ - info.pelvis.z), pr.z + (k.hipY - info.pelvis.y));
+  b.pelvis.position.set(
+    pr.x,
+    pr.y - (k.hipZ - info.pelvis.z),
+    pr.z + (k.hipY * info.hipScale - info.pelvis.y),
+  );
   rotX(b.pelvis, rig, k.pitch * RAD);
   for (const [name, share] of Object.entries(SPINE_SPLIT))
     rotX(b[name], rig, k.spine * RAD * share);
@@ -63,7 +74,8 @@ export function applyBurpee(rig, state, opts = {}) {
     const sx = s === 'l' ? 1 : -1;
     const toe = k.toe * RAD;
     const off = info.side[s].ballOffset.clone().applyAxisAngle(X_AXIS, toe);
-    const ball = new Vector3(sx * Math.abs(rig.anklePos[s].x), k.ballY, k.ballZ);
+    // 다리가 짧은 몸은 같은 비율로 발 자리를 당겨야 플랭크에서 다리가 끝까지 펴지지 않고 닿는다(기준 몸은 1)
+    const ball = new Vector3(sx * Math.abs(rig.anklePos[s].x), k.ballY, k.ballZ * info.hipScale);
     solveTwoBone(
       b[`thigh_${s}`],
       b[`calf_${s}`],
@@ -86,7 +98,7 @@ export function applyBurpee(rig, state, opts = {}) {
       b[`upperarm_${s}`],
       b[`lowerarm_${s}`],
       b[`hand_${s}`],
-      new Vector3(sx * k.handX, k.handY, k.handZ),
+      new Vector3(sx * k.handX * (rig.build ?? 1), k.handY, k.handZ),
       new Vector3(sx * k.elbowOut, k.elbowUp, -k.elbowBack),
     );
     // 손바닥을 바닥에 평평하게: 휴식 때 손가락은 좌우(±X)다. 앞(+Z)으로 돌린다.

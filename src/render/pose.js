@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { BAR_R, DEADLIFT_KEYS, LEG_R, sampleKeys } from '../data/poses/deadlift.js';
+import { BAR_R, DEADLIFT_KEYS, barZShiftFor, legRFor, sampleKeys } from '../data/poses/deadlift.js';
 import { solveTwoBone } from './ik.js';
 
 const RAD = Math.PI / 180;
@@ -7,13 +7,20 @@ const RAD = Math.PI / 180;
 const LEAN_SPLIT = { pelvis: 0.95, spine_01: 0.015, spine_02: 0.015, spine_03: 0.02 };
 // 발목 가운데에서 한쪽 발목까지(m): 두 발목 간격 0.41 은 어깨 관절 간격(0.424)의 97%다(발은 어깨너비)
 export const STANCE_X = 0.205;
+// 위 값들의 기준 몸(남성 모델)의 어깨 관절 간격(m). 다른 체형은 이 비율로 발과 손 간격을 줄이거나 늘린다.
+export const REF_SHOULDER_W = 0.424;
 const TOE_OUT = 10; // 도, 발끝이 바깥으로
 // 바 가운데에서 쥐는 자리까지 거리(m): 두 손 간격 0.48 은 어깨너비(0.424)보다 조금 넓어 다리 바로 바깥을 쥔다.
 // 바 GLB 의 Grip 노드(0.27)와 다르다. 쥐는 자리는 바 위 어디든 되고(0.18~0.52 가 거친 면), 손목은 쥔 바보다 WRIST_LIFT 위에 온다.
 export const GRIP_X = 0.24;
 export const WRIST_LIFT = 0.06;
+// 어깨가 좁은 몸은 어깨를 따라 손 간격만 줄이면 손이 허벅지에 붙는다(엉덩이 너비는 어깨만큼 줄지 않는다).
+// 줄어든 비율(1 - build)에 이 값(m)을 곱해 손 간격을 더 넓힌다. 기준 몸은 build 가 1 이라 더해지지 않는다.
+const GRIP_NARROW_EXTRA = 0.06;
 // 팔은 곧게 편다: 어깨와 손목 거리를 팔 길이보다 이만큼 짧게 맞춘다(IK 가 접지 않고 거의 펴는 한계)
 const ARM_SLACK = 0;
+// barZShift 가 줄어드는 진행 구간
+const SHIFT_FADE = [0.75, 0.97];
 // 무게감: strain(0~1)에 곱해서 자세를 바꾼다. 등은 말지 않고 엉덩이와 떨림으로 보여 준다.
 const HIP_SHOOT = 0.1; // m, 엉덩이가 먼저 솟는 높이
 const NECK_DROP = 6; // 도, 고개가 살짝 숙는 각도(중립에서 약간)
@@ -77,7 +84,25 @@ export function createRig(athleteScene) {
     bones.lowerarm_l
       .getWorldPosition(new Vector3())
       .distanceTo(bones.hand_l.getWorldPosition(new Vector3()));
-  return { bones, fingers, rest, anklePos, footQuat, armLen };
+  // 체형 비율: 어깨 간격이 기준 몸과 1% 안이면 정확히 1(기준 몸의 값을 그대로 지킨다)
+  const shoulderW = bones.upperarm_l
+    .getWorldPosition(new Vector3())
+    .distanceTo(bones.upperarm_r.getWorldPosition(new Vector3()));
+  const ratio = shoulderW / REF_SHOULDER_W;
+  const build = Math.abs(ratio - 1) < 0.01 ? 1 : ratio;
+  return {
+    bones,
+    fingers,
+    rest,
+    anklePos,
+    footQuat,
+    armLen,
+    build,
+    legR: legRFor(athleteScene.userData?.modelSex),
+    barZShift: barZShiftFor(athleteScene.userData?.modelSex),
+    stanceX: STANCE_X * build,
+    gripX: GRIP_X * build + (1 - build) * GRIP_NARROW_EXTRA,
+  };
 }
 
 export function resetPose(rig) {
@@ -184,8 +209,8 @@ function legFrontZ(rig, y, gap) {
   };
   let front = -Infinity;
   const caps = [
-    [hip, knee, ...LEG_R.thigh],
-    [knee, ankle, ...LEG_R.shin],
+    [hip, knee, ...rig.legR.thigh],
+    [knee, ankle, ...rig.legR.shin],
   ];
   for (const [a, b, ra, rb] of caps) {
     const top = Math.max(a.z, b.z) + 0.3;
@@ -241,8 +266,8 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
 
   // 발은 어깨너비로 벌린다
   const ankle = {
-    l: rig.anklePos.l.clone().setX(STANCE_X),
-    r: rig.anklePos.r.clone().setX(-STANCE_X),
+    l: rig.anklePos.l.clone().setX(rig.stanceX),
+    r: rig.anklePos.r.clone().setX(-rig.stanceX),
   };
   // 다리: 발은 제자리에 두고 무릎이 앞과 바깥으로 꺾인다. 발끝은 약간 바깥을 본다.
   const placeLegs = () => {
@@ -265,15 +290,21 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   const midX = (ankle.l.x + ankle.r.x) / 2;
   const barY = k.barY - restDrop(opts.restY, state.progress) + TREMBLE_BAR_M * shake;
   const barPos = new Vector3(midX, barY, 0);
+  // 락아웃에 다가갈수록 바닥값 이동을 0 으로 풀어, 바가 엉덩이가 나오는 만큼 서서히 앞으로 나오게 한다
+  const x = Math.min(
+    1,
+    Math.max(0, (state.progress - SHIFT_FADE[0]) / (SHIFT_FADE[1] - SHIFT_FADE[0])),
+  );
+  const shiftLeft = 1 - x * x * (3 - 2 * x);
   const wrist = { l: new Vector3(), r: new Vector3() };
   let leanDeg = k.lean;
   for (let pass = 0; pass < 2; pass += 1) {
     setTorso(rig, leanDeg);
     b.pelvis.updateMatrixWorld(true);
     placeLegs();
-    barPos.z = Math.max(legFrontZ(rig, barY, k.barGap), k.barZ);
-    wrist.l.set(barPos.x + GRIP_X, barPos.y + WRIST_LIFT, barPos.z);
-    wrist.r.set(barPos.x - GRIP_X, barPos.y + WRIST_LIFT, barPos.z);
+    barPos.z = Math.max(legFrontZ(rig, barY, k.barGap), k.barZ + rig.barZShift * shiftLeft);
+    wrist.l.set(barPos.x + rig.gripX, barPos.y + WRIST_LIFT, barPos.z);
+    wrist.r.set(barPos.x - rig.gripX, barPos.y + WRIST_LIFT, barPos.z);
     leanDeg = solveLean(rig, wrist.l, leanDeg);
   }
   setTorso(rig, leanDeg);

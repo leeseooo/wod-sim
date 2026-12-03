@@ -1,25 +1,44 @@
 import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { splitDt } from './core/clock.js';
-import { isMuted, setMuted } from './hud/voice.js';
+import { frameDt, splitDt } from './core/clock.js';
+import { getWod, isWodId, nextWodId } from './data/wods.js';
+import { boardLinesOf } from './hud/model.js';
+import { setMuted } from './hud/voice.js';
 import {
   cmdTotals,
   createWod,
   currentCore,
+  effLoadOf,
+  setWodAthlete,
+  setWodCondition,
+  isRealtimeRun,
   resetWod,
   selectExercise,
+  setWodDef,
+  setWodLoad,
   setWodMode,
   startPractice,
   startWod,
   stepWod,
-  timeLeftText,
+  clockText,
   wodScore,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
-import { applyLook, createPlayer, loadPlayerBase } from './render/player/index.js';
+import {
+  applyLook,
+  createPlayer,
+  disposePlayer,
+  loadPlayerBase,
+  playerNeedsRebuild,
+} from './render/player/index.js';
 import { lookFrom } from './core/player-look.js';
 import { createWardrobe } from './hud/wardrobe.js';
+import { createHelp } from './hud/help.js';
+import { downloadText } from './hud/save-panel.js';
+import { showNoticeBanner } from './hud/notice-banner.js';
+import { showReloadBanner } from './hud/reload-banner.js';
+import { canOpenHelp, shouldAutoOpenIntro } from './hud/help-model.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
 import { worldHudModel } from './hud/world-model.js';
 import {
@@ -51,6 +70,7 @@ import {
   takeBoxTalk,
 } from './world/box-flow.js';
 import { getPlace } from './world/map.js';
+import { createGamepadBridge } from './gamepad-bridge.js';
 import { SKIP_CODE, applySkip, createWalkSkip, noteTravel, skipPlan } from './world/walk-skip.js';
 import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
@@ -64,13 +84,33 @@ import { createBoxNpcs } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
 import { createCharacterCreator } from './hud/creator.js';
 import { createHud } from './hud/hud.js';
-import { barRestHeightM } from './core/plates-link.js';
+import { barRestHeightM, loadRelOfTotal } from './core/plates-link.js';
 import { createBarbellPlates } from './render/barbell-plates.js';
 import { createBarbell, totalLb } from './core/plates.js';
 import { loadBarbell, saveBarbell } from './hud/plates-model.js';
 import { createPlatesPanel } from './hud/plates-panel.js';
 import { createMusic } from './music/music.js';
 import { loadProfile, saveProfile, updateProfile } from './core/profile.js';
+import {
+  deadzoneLabel,
+  deadzoneOf,
+  hintPrefLabel,
+  hintPrefOf,
+  loadSettings,
+  motionLabel,
+  motionReduced,
+  nextDeadzone,
+  nextHintPref,
+  nextReduceMotion,
+  padEnabledLabel,
+  padEnabledOf,
+  patchSettings,
+  saveSettings,
+  soundLabel,
+} from './core/settings.js';
+import { stickTuneOf } from './core/gamepad.js';
+import { getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
+import { createEmitGuard, createMouseGate } from './core/hints.js';
 import {
   appendLift,
   goalOptions,
@@ -86,27 +126,110 @@ import {
   purchase,
   rewardLine,
   saveWallet,
-  settleRun,
   summarizeWod,
   unequip,
 } from './core/economy.js';
+import {
+  athleteLine,
+  growFromEntry,
+  growthLine,
+  loadAthlete,
+  sanitizeAthlete,
+  saveAthlete,
+} from './core/athlete.js';
+import {
+  afterRun,
+  dayLine,
+  growthMulOf,
+  loadDay,
+  planLine,
+  saveDay,
+  sleep,
+  sanitizeDay,
+  todayPlan,
+} from './core/day.js';
+import { applyMorningEvent, eventLine } from './core/day-events.js';
+import { goalLine, goalProgress, npcContextLines, rivalRecord, myRivalBest } from './core/goals.js';
+import {
+  bestMedal,
+  compLine,
+  compOf,
+  currentStageId,
+  eligibility,
+  loadCareer,
+  resolveRun,
+  resultLine,
+  rowsLine,
+  saveCareer,
+  stageOf,
+} from './core/competition.js';
+import { FIRST_COMP_ID } from './data/competitions.js';
+import {
+  bestLine,
+  bestOf,
+  bestsOf,
+  entryFromWod,
+  loadLog,
+  recentEntries,
+  recordLine,
+  scoreText,
+  settleOnce,
+} from './core/training-log.js';
+import {
+  commitPair,
+  needsRetry,
+  pairFailNote,
+  reconcileWallet,
+  walletIsInvalid,
+} from './core/save-pair.js';
+import { createGuardedStorage, recoveryNotice } from './core/save-guard.js';
+import {
+  applyImport,
+  buildSaveFile,
+  confirmText,
+  isSaveKeyChange,
+  parseSaveFile,
+  planImport,
+  rejectMessage,
+  saveFileName,
+} from './core/save-file.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
 const PLATFORM_H = 0.05; // 리프팅 플랫폼 두께(public/models/platform.glb 윗면 높이)
-const MAX_FRAME_SEC = 0.25; // 탭이 가려졌다 돌아와도 한 프레임에 이만큼만 간다(밀린 시간으로 이득과 손해를 보지 않게)
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
 const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
 
 // localStorage 는 막혀 있을 수 있다(접근만 해도 던지는 브라우저가 있다). 못 쓰면 null.
-function safeStorage() {
+function realStorage() {
   try {
     return window.localStorage;
   } catch {
     return null;
   }
+}
+// 저장 파일을 가져온 뒤, 또는 다른 창이 저장을 바꾼 뒤에는 새로고침이 올 때까지 이 탭이 옛 상태로 저장을
+// 덮어쓰지 못하게 저장소를 닫는다.
+let storageFrozen = false;
+// 읽을 때 깨진 값을 보관하고 직전 정상 값으로 되돌리는 껍데기(core/save-guard.js, STEP 17).
+// safeStorage() 와 guardedStorage() 로 저장소를 받는 모듈의 읽기와 쓰기가 이 껍데기를 지나간다.
+// 저장 파일 내보내기와 가져오기(realStorage 를 직접 쓴다)는 지나가지 않는다.
+// 값은 바이트 단위로 그대로 쓰이고, 쓸 때마다 직전 정상 값이 lastGood 으로 한 칸 백업된다.
+let guard = null;
+let guardBase = null;
+function guardedStorage() {
+  const base = realStorage();
+  if (!base) return null;
+  if (!guard || guardBase !== base) {
+    guard = createGuardedStorage(base);
+    guardBase = base;
+  }
+  return guard;
+}
+function safeStorage() {
+  return storageFrozen ? null : guardedStorage();
 }
 
 const canvas = document.getElementById('stage');
@@ -143,8 +266,20 @@ const game = {
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
   settled: false, // 끝난 판의 보상을 이미 지갑에 넣었는가(판이 끝날 때 한 번만)
+  pairDirty: false, // 지갑과 일지를 같이 저장하는 데 실패해 다시 써야 하는가(core/save-pair.js)
+  log: loadLog(safeStorage()), // 훈련일지(core/training-log.js, 저장한다). 같은 runId 는 보상을 두 번 주지 않는다
+  runId: null, // 지금 판의 id(기록이 걸린 판이 시작되면 생기고, 다시 준비 상태가 되면 비운다)
+  runSeq: 0, // 같은 밀리초에 판이 둘 생겨도 id 가 다르게
   lastReward: null, // 가장 최근 판에서 받은 보상(원, 경험치, 레벨 오름)
+  lastRecord: null, // 가장 최근 판의 기록 상태({ kind: 'first' | 'pb' | null, prev })
+  athlete: loadAthlete(safeStorage()), // 선수 능력치 { strength, endurance, skill }(core/athlete.js, 저장한다)
+  lastGrowth: null, // 가장 최근 판에서 늘어난 능력치 { strength, endurance, skill }
+  career: loadCareer(safeStorage()), // 대회 기록(core/competition.js, 저장한다). 같은 runId 는 순위와 보너스를 두 번 반영하지 않는다
+  comp: null, // 접수판으로 들어온 지금 대회 판 { compId, stageId }(그 판의 결과를 반영하면 비운다. 박스에서 나가도 비운다)
+  lastComp: null, // 가장 최근 대회 결과(resolveRun 의 result)
+  day: loadDay(safeStorage()), // 게임 안 날짜와 컨디션 { day, condition, runs }(core/day.js, 저장한다). 잠을 잘 때만 날짜가 넘어간다
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
+  settings: loadSettings(safeStorage()), // 설정 { reduceMotion, muted, introSeen, hintMode, padEnabled, deadzone }(core/settings.js, 저장한다. 기본값인 새 칸은 저장에 안 붙는다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
@@ -157,12 +292,39 @@ const game = {
   skip: createWalkSkip(), // 걷기 건너뛰기: 동네로 어느 문에서 나왔는지 기억한다
   busy: false, // 장면 전환 검은 막이 덮여 있는 동안은 월드를 멈춘다
 };
+// 정산 도중 저장이 끊겨 일지만 한 판 앞서 있으면 지갑에 그 판의 보상을 마저 넣는다(core/save-pair.js)
+{
+  const fixed = reconcileWallet(game.wallet, game.log, {
+    walletInvalid: walletIsInvalid(safeStorage()),
+  });
+  if (fixed.repaired) {
+    game.wallet = fixed.wallet;
+    saveWallet(safeStorage(), game.wallet);
+  }
+}
+// 시작하면서 깨진 저장을 만났다면(되돌렸거나 새로 시작했거나 새 버전 저장이라 건드리지 않았거나) 띠로 알린다
+{
+  const notice = recoveryNotice(guard?.events() ?? []);
+  if (notice) showNoticeBanner(notice);
+}
+setWodAthlete(wod, game.athlete); // 저장돼 있던 능력치를 첫 판에 입힌다
+setWodCondition(wod, game.day.condition); // 저장돼 있던 컨디션을 첫 판에 입힌다
+syncWodLoad(); // 저장돼 있던 원판 구성으로 첫 판의 중량을 정한다
+// NPC 가 일지와 날짜를 보고 상황 대사를 한다(코치 목표와 피드백, 라이벌 기록). 말을 걸 때마다 지금 상태로 계산한다.
+game.box.talk.provider = (id, phase) =>
+  npcContextLines(id, phase, { log: game.log, day: game.day });
 
 // 바벨 원판 구성을 바꾼다(패널과 개발 훅이 같은 길로). 저장하고 3D 에 바로 반영한다.
 function setBarbell(next) {
   game.barbell = next;
   saveBarbell(safeStorage(), next);
+  syncWodLoad();
   draw();
+}
+
+// 바벨 총 무게를 WOD 난이도(loadRel)로 옮긴다. 판이 도는 중에는 코어가 거절해서 시작한 판의 중량이 그대로 남는다.
+function syncWodLoad() {
+  setWodLoad(wod, loadRelOfTotal(totalLb(game.barbell)));
 }
 
 // 프로필을 고친다(개발 훅과 나중의 화면이 같은 길로). 저장하고 새 프로필을 돌려준다.
@@ -174,9 +336,14 @@ function setProfile(patch) {
 }
 
 // 캐릭터 만들기 화면(이름, 성별, 머리, 피부). 끝내면 setProfile 로 저장한다. 게임 안 선수에 입히는 일은 따로 이어 붙인다.
+const wasNewPlayer = !game.profile.created; // 이 방문이 진짜 처음인가(첫 도움말 자동 열기)
 const characterCreator = createCharacterCreator({
   get: () => game.profile,
   set: setProfile,
+  onDone: () => {
+    // 처음 캐릭터를 만든 직후, 안 본 사람에게만 도움말을 한 번 띄운다
+    if (shouldAutoOpenIntro({ wasNewPlayer, introSeen: game.settings.introSeen })) help.open();
+  },
   outfit: () => {
     const { top, bottom, shoes } = lookFrom(game.profile, game.wallet); // 미리보기에도 입은 옷을 입힌다
     return { top, bottom, shoes };
@@ -236,23 +403,62 @@ function emit(events) {
 // stepWod 한 번. 쌓인 방향키는 첫 조각에만 넘긴다(지금 실제 시각에 눌린 것이라 한 번만 센다).
 function stepOnce(raw, dt) {
   const before = wod.phase;
+  if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
   emit(stepWod(wod, raw, dt, game.keys.splice(0)));
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
 }
 
 // 지갑을 바꾸고 저장한다(보상, 개발 훅, 나중의 상점 화면이 같은 길로)
+// 지난 정산의 일지 저장이 밀려 있으면(pairDirty) 일지와 지갑을 같이 다시 쓴다. 평소에는 지갑만 쓴다.
+// 일지와 지갑을 같이 쓴 경우만 그 결과(commitPair)를 돌려준다. 지갑만 쓴 경우는 null.
 function setWallet(next) {
   game.wallet = next;
-  saveWallet(safeStorage(), next);
+  let commit = null;
+  if (game.pairDirty) {
+    commit = commitPair(safeStorage(), game.wallet, game.log);
+    game.pairDirty = needsRetry(commit);
+  } else saveWallet(safeStorage(), next);
   applyPlayerLook(); // 입은 옷이 바뀌면 게임 안 선수에 바로 입힌다
+  return commit;
 }
 
-// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다. 뼈대는 늘 같아 리그를 다시 만들 일이 없다.
+// 선수를 세운다: 장면에 올리고, 리그를 뜨고, 월드 화면에 알린다. 이미 선수가 있으면(성별이 바뀌어 모델이 다를 때)
+// 새 선수를 먼저 다 만든 뒤에 자리를 넘겨받고 옛 선수를 버린다. 새 선수를 못 만들면 옛 선수를 그대로 둔다.
+function mountPlayer(look, old = null) {
+  let player = null;
+  try {
+    player = createPlayer(look);
+    const rig = createRig(player.scene);
+    if (old) {
+      player.scene.position.copy(old.scene.position);
+      player.scene.rotation.copy(old.scene.rotation);
+      player.scene.visible = old.scene.visible;
+      disposePlayer(old);
+    }
+    view.scene.add(player.scene);
+    game.model.player = player;
+    game.rig = rig;
+    worldView.setAthlete(player.scene, rig);
+    return player;
+  } catch (err) {
+    console.warn('[wod-sim] 선수 모델을 새로 세우지 못함', err);
+    if (player && player !== game.model.player) disposePlayer(player);
+    return old;
+  }
+}
+
+// 프로필(성별, 외모)과 지갑(입은 옷)으로 게임 안 선수의 look 을 다시 입힌다.
+// 같은 모델 안의 바뀜(색, 머리, 옷)은 뼈대를 건드리지 않는다. 성별이 바뀌면 모델이 달라 선수와 리그를 새로 만든다.
 function applyPlayerLook() {
   const player = game.model.player;
   if (!player) return;
-  applyLook(player, lookFrom(game.profile, game.wallet));
+  const look = lookFrom(game.profile, game.wallet);
+  if (playerNeedsRebuild(player, look)) {
+    const next = mountPlayer(look, player);
+    if (next !== player) return;
+  }
+  applyLook(game.model.player, look);
 }
 
 // 옷장(집의 옷장 앞에서 E). 입기와 사기는 지갑을 바꾸고 저장한다.
@@ -263,27 +469,317 @@ const wardrobe = createWardrobe({
   onRecreate: () => openCharacterCreator(),
 });
 
-// 판이 끝난 순간 한 번만 결과를 지갑에 반영하고 결과 화면 한 줄에 보여 준다. 판이 다시 시작되면 표시를 비운다.
+// 설정(소리, 움직임 줄이기, 첫 안내). 바꾸면 저장하고 바로 반영한다. 못 저장해도 이번 방문에는 그대로 적용된다.
+const motionQuery =
+  typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+const osPrefersReduced = () => motionQuery?.matches === true;
+const reducedNow = () => motionReduced(game.settings, osPrefersReduced());
+function applySettings() {
+  setMuted(game.settings.muted);
+  document.documentElement.classList.toggle('reduce-motion', reducedNow());
+  setHintPref(hintPrefOf(game.settings)); // 안내 글자 표기(자동, 항상 키보드, 항상 패드)
+}
+function setSettings(patch) {
+  game.settings = patchSettings(game.settings, patch);
+  saveSettings(safeStorage(), game.settings);
+  applySettings();
+  help.refresh();
+  return game.settings;
+}
+motionQuery?.addEventListener?.('change', applySettings); // OS 설정이 바뀌면 따라간다(직접 정하지 않았을 때)
+applySettings();
+
+// 도움말(H). 조작 키, 하루 흐름, 소리와 움직임 줄이기. 첫 방문에는 캐릭터를 만든 직후 한 번 자동으로 뜬다.
+const help = createHelp({
+  getView: () => ({
+    sound: soundLabel(game.settings),
+    motion: motionLabel(game.settings, osPrefersReduced()),
+    hint: hintPrefLabel(game.settings),
+    pad: padEnabledLabel(game.settings),
+    deadzone: deadzoneLabel(game.settings),
+  }),
+  onToggle: (what) => {
+    if (what === 'sound') setSettings({ muted: !game.settings.muted });
+    else if (what === 'hint') setSettings({ hintMode: nextHintPref(game.settings) });
+    else if (what === 'pad') setSettings({ padEnabled: !padEnabledOf(game.settings) });
+    else if (what === 'deadzone') setSettings({ deadzone: nextDeadzone(game.settings) });
+    else setSettings({ reduceMotion: nextReduceMotion(game.settings, osPrefersReduced()) });
+  },
+  onClose: () => {
+    if (!game.settings.introSeen) setSettings({ introSeen: true });
+  },
+  save: {
+    exportSave: exportSaveFile,
+    prepareImport: (text) => {
+      const r = prepareImport(text);
+      return r.ok ? { ok: true, message: r.message, commit: () => commitImport(r.parsed) } : r;
+    },
+    quarantine: {
+      list: () => guardedStorage()?.quarantined() ?? [],
+      download: downloadQuarantine,
+      remove: removeQuarantine,
+    },
+  },
+});
+// ---- 저장 파일(STEP 16): 내보내기와 가져오기. 검증과 적용은 core/save-file.js, 여기는 연결만 한다. ----
+const failure = (reason, extra = {}) => ({
+  ok: false,
+  reason,
+  message: rejectMessage(reason, extra.key),
+  ...extra,
+});
+
+// 다른 창(같은 브라우저의 다른 탭)이 이 게임의 저장을 바꾸면, 이 탭의 메모리는 낡은 것이 된다. 그대로 두면 다음 저장이
+// 다른 창의 저장을 덮어쓰니 저장소를 닫고 새로고침을 안내한다. 이 탭 자신의 쓰기는 이 이벤트를 일으키지 않는다.
+window.addEventListener('storage', (e) => {
+  if (storageFrozen) return;
+  const real = realStorage();
+  if (!real || (e.storageArea && e.storageArea !== real)) return;
+  if (!isSaveKeyChange(e.key)) return;
+  storageFrozen = true;
+  showReloadBanner('다른 창에서 저장이 바뀌었어요. 새로고침해 주세요');
+});
+
+// 지금 저장소의 허용 키를 파일 글로 만든다. 내보내기는 읽기만 해야 하니 저장소가 닫힌 탭에서는 밀려 있던
+// 지갑과 일지 쌍을 다시 쓰지 않는다(낡은 메모리로 새 저장을 덮을 수 있다).
+function buildSaveText() {
+  if (game.pairDirty && !storageFrozen)
+    game.pairDirty = needsRetry(commitPair(guardedStorage(), game.wallet, game.log));
+  const now = new Date();
+  const r = buildSaveFile(realStorage(), { exportedAt: now.toISOString() });
+  if (!r.ok) return failure(r.reason, { key: r.key });
+  return { ok: true, text: r.text, fileName: saveFileName(now), count: r.count };
+}
+
+function exportSaveFile() {
+  const r = buildSaveText();
+  if (!r.ok) return r;
+  try {
+    downloadText(r.fileName, r.text);
+  } catch {
+    return failure('download');
+  }
+  // 브라우저가 실제로 파일을 저장했는지는 알 수 없다(막히거나 취소될 수 있다). 시작했다는 것까지만 말한다.
+  return { ok: true, message: `내려받기를 시작했어요: ${r.fileName}` };
+}
+
+// 깨져서 따로 보관한 저장 하나를 원문 그대로 내려받게 한다(STEP 17). 파일 이름: wod-sim-broken-지갑 키 이름-날짜.txt
+function downloadQuarantine(key) {
+  const text = guardedStorage()?.quarantineText(key) ?? null;
+  if (text === null) return { ok: false, message: '보관된 저장을 읽지 못했어요' };
+  const name = saveFileName(new Date()).replace(
+    /^wod-sim-save-(\d+)\.json$/,
+    `wod-sim-broken-${key.replace(/^wod-sim\./, '')}-$1.txt`,
+  );
+  try {
+    downloadText(name, text, 'text/plain');
+  } catch {
+    return { ok: false, message: rejectMessage('download') };
+  }
+  return { ok: true, message: `내려받기를 시작했어요: ${name}` };
+}
+
+// 보관된 깨진 저장 하나를 지운다(STEP 17). 본 저장과 lastGood 은 건드리지 않는다.
+function removeQuarantine(key) {
+  const ok = guardedStorage()?.removeQuarantine(key) ?? false;
+  return { ok, message: ok ? '보관본을 지웠어요' : '보관본을 지우지 못했어요' };
+}
+
+// 파일 글을 검증하고 무엇이 바뀌는지 만든다. 저장은 건드리지 않는다.
+function prepareImport(text) {
+  if (wod.phase === 'run' || game.busy) return failure('busy');
+  if (!realStorage()) return failure('no-storage');
+  const parsed = parseSaveFile(text);
+  if (!parsed.ok) return failure(parsed.reason, { key: parsed.key });
+  const plan = planImport(parsed, realStorage());
+  return { ok: true, parsed, plan, message: confirmText(plan) };
+}
+
+// 가져온 저장을 쓰고 페이지를 새로고침한다. 새로고침이 가장 안전한 이유: 지갑, 일지, 능력치, 하루, 대회, 프로필, 원판 구성이
+// 메모리에 따로따로 올라가 있고 모델과 화면에도 입혀져 있어서, 하나씩 다시 읽어 맞추면 빠뜨리기 쉽다. 새로고침하면
+// 평소 시작과 똑같은 길로 저장을 읽으니 지갑과 일지 보정(reconcileWallet)도 그대로 돈다. 저장을 쓴 직후 저장소를 닫아
+// 옛 메모리 상태가 새 저장을 덮어쓰지 못하게 한다. 새로고침이 몇 초 안에 안 되면(브라우저가 막는 등) 조용히 멈춰 있지
+// 않도록 「새로고침해 주세요」 띠를 띄운다. reloadMs 가 null 이면 새로고침도 띠도 없다(시험용).
+function commitImport(
+  parsed,
+  { reloadMs = 700, reload = () => window.location.reload(), bannerMs = 3000 } = {},
+) {
+  if (wod.phase === 'run' || game.busy) return failure('busy');
+  const r = applyImport(realStorage(), parsed);
+  if (!r.ok) return failure(r.reason, { key: r.key });
+  storageFrozen = true;
+  if (reloadMs !== null) {
+    setTimeout(reload, reloadMs);
+    setTimeout(() => showReloadBanner('저장을 가져왔어요. 새로고침해 주세요'), reloadMs + bannerMs);
+  }
+  return { ok: true, wrote: r.wrote, message: '가져왔어요. 잠시 뒤 다시 시작해요' };
+}
+
+function tryOpenHelp() {
+  const ok = canOpenHelp({
+    phase: game.scene === SCENE_GYM ? wod.phase : 'ready',
+    busy: game.busy,
+    otherOpen: wardrobe.isOpen() || characterCreator.isOpen() || game.box.talk.open,
+    helpOpen: help.isOpen(),
+  });
+  if (ok) help.open();
+  return ok;
+}
+
+// 시작 화면의 훈련일지 글: 지금 조건(WOD, 조작, 바벨 무게)의 내 최고와 최근 세 판. 바뀔 때만 DOM 을 만진다.
+let startLogKey = '';
+function refreshStartLog() {
+  const el = document.getElementById('start-log');
+  if (!el || wod.phase !== 'ready' || wod.practice) return;
+  const lb = totalLb(game.barbell);
+  const stats = athleteLine(game.athlete);
+  const today = dayLine(game.day);
+  const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
+  const ev = eventLine(game.day);
+  const goal = goalLine({ log: game.log, day: game.day });
+  const comp = game.comp
+    ? compLine(game.comp.compId, game.career, { log: game.log, day: game.day })
+    : '';
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${game.log.entries.at(-1)?.runId}|${stats}|${today}|${plan}|${ev}|${goal}|${comp}`;
+  if (key === startLogKey) return;
+  startLogKey = key;
+  const best = bestOf(game.log, {
+    wodId: wod.def.id,
+    wodVersion: wod.def.version,
+    mode: wod.mode,
+    totalLb: lb,
+  });
+  const recent = recentEntries(game.log, 3).map(
+    (e) => `${getWod(e.wodId).short} ${scoreText(e)} (${e.mode}, ${e.totalLb} lb)`,
+  );
+  const lines = [
+    today,
+    plan,
+    ev,
+    goal,
+    comp,
+    `능력치 ${stats}`,
+    bestLine(best),
+    ...(recent.length ? ['최근 기록', ...recent] : []),
+  ].filter(Boolean);
+  el.textContent = lines.join('\n');
+  el.hidden = lines.length === 0;
+}
+
+// 판 id: 기록이 걸린 판마다 하나. 시각과 순번으로 만든다(코어는 시계를 모르니 여기서 만든다).
+function newRunId() {
+  game.runSeq += 1;
+  return `r${Date.now().toString(36)}-${game.runSeq.toString(36)}`;
+}
+
+// 판이 끝난 순간 한 번만 결과를 지갑과 훈련일지에 반영하고 결과 화면에 보여 준다. 판이 다시 준비 상태가 되면 표시를 비운다.
+// settled 는 실행 중에만 있는 표시라, 같은 runId 가 일지에 있으면 한 번 더 불려도 보상을 주지 않는다.
 function settleRunIfDone() {
   const line = document.getElementById('res-reward');
+  const bestEl = document.getElementById('res-best');
+  const growEl = document.getElementById('res-growth');
+  const compEl = document.getElementById('res-comp');
   if (wod.phase !== 'done') {
     game.settled = false;
+    if (wod.phase === 'ready') game.runId = null;
     if (line && line.textContent) line.textContent = '';
+    if (bestEl && bestEl.textContent) bestEl.textContent = '';
+    if (bestEl) bestEl.hidden = true;
+    if (growEl) {
+      growEl.textContent = '';
+      growEl.hidden = true;
+    }
+    if (compEl) {
+      compEl.textContent = '';
+      compEl.hidden = true;
+    }
     return;
   }
   if (game.settled) return;
   game.settled = true;
   const summary = summarizeWod(wod);
   if (!summary) return;
-  const { wallet, reward } = settleRun(game.wallet, summary);
-  setWallet(wallet);
-  game.lastReward = reward;
-  if (line) line.textContent = rewardLine(reward);
+  game.runId ??= newRunId();
+  const runId = game.runId;
+  const r = settleOnce(game.wallet, game.log, runId, summary, ({ wallet, reward }) =>
+    entryFromWod(wod, {
+      runId,
+      at: Date.now(),
+      totalLb: totalLb(game.barbell),
+      day: game.day.day,
+      reward,
+      level: wallet.level,
+      form: summary.form,
+    }),
+  );
+  if (!r.ok) return;
+  // 일지와 지갑은 키가 둘이라 한꺼번에 쓰고, 한쪽이 실패하면 둘 다 안 쓴 것으로 되돌린다. 실패하면 다음 저장 때 다시 쓴다.
+  game.log = r.log;
+  game.pairDirty = true;
+  const commit = setWallet(r.wallet);
+  game.lastReward = r.reward;
+  game.lastRecord = r.record;
+  // 능력치는 같은 판에서 한 번만 큰다(일지가 중복 정산을 막으므로 여기는 ok 일 때만 온다)
+  // 피곤한 채로 한 훈련은 덜 큰다(그 판을 시작할 때의 컨디션으로 정한다)
+  const grown = growFromEntry(game.athlete, r.entry, {
+    pb: r.record.kind === 'pb',
+    mul: growthMulOf(r.entry.condition),
+  });
+  game.athlete = grown.athlete;
+  game.lastGrowth = grown.gain;
+  saveAthlete(safeStorage(), game.athlete);
+  setWodAthlete(wod, game.athlete);
+  // 기록 판을 하나 끝냈으니 오늘 컨디션이 닳는다(다음 판의 시작 체력에 반영된다)
+  game.day = afterRun(game.day, r.entry);
+  saveDay(safeStorage(), game.day);
+  setWodCondition(wod, game.day.condition);
+  if (growEl) {
+    const text = growthLine(grown.gain);
+    growEl.textContent = text;
+    growEl.hidden = !text;
+  }
+  if (line) line.textContent = rewardLine(r.reward) + pairFailNote(commit);
+  if (bestEl) {
+    const text = recordLine(r.record, bestOf(game.log, r.entry));
+    bestEl.textContent = text;
+    bestEl.hidden = !text;
+  }
+  const compText = applyCompetition(r.entry);
+  if (compEl) {
+    compEl.textContent = compText;
+    compEl.hidden = !compText;
+  }
+}
+
+// 접수판으로 들어온 판이면 순위와 메달, 보너스를 반영한다(일지 정산이 처음일 때만 불린다). 결과 글을 돌려준다(없으면 빈 글).
+// 접수판으로 들어오지 않았거나, 들어온 뒤 다른 WOD 로 바꿨으면 그냥 훈련 판이다.
+function applyCompetition(entry) {
+  const comp = game.comp;
+  game.comp = null;
+  if (!comp) return '';
+  const stage = stageOf(comp.compId, comp.stageId);
+  if (!stage || entry.wodId !== stage.wodId) return '';
+  const cr = resolveRun(game.career, game.wallet, comp.compId, comp.stageId, entry);
+  if (!cr.ok) {
+    return cr.reason === 'scaled'
+      ? `${compOf(comp.compId).minLb} lb 이상으로 해야 대회 순위에 든다. 이번 판은 훈련 기록만 남았다.`
+      : '';
+  }
+  game.career = cr.career;
+  saveCareer(safeStorage(), game.career);
+  setWallet(cr.wallet);
+  game.lastComp = cr.result;
+  return `${resultLine(cr.result)}\n${rowsLine(cr.result)}`;
 }
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
 function advance(sec, rawOverride = null) {
-  for (const dt of splitDt(sec)) stepOnce(rawOverride ?? rawInput(), dt);
+  for (const dt of splitDt(sec)) {
+    stepOnce(rawOverride ?? rawInput(), dt);
+    if (wod.phase === 'done') break; // 끝난 판에 남은 시간을 더 넣지 않는다
+  }
 }
 
 // 박스 장면 그리기(기존 그대로)
@@ -313,7 +809,9 @@ function drawGym() {
         restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
       });
   }
-  game.boxFx?.setTimer(timeLeftText(wod));
+  refreshStartLog();
+  game.boxFx?.setTimer(clockText(wod));
+  game.boxFx?.setBoard(boardLinesOf(wod.def));
   view.renderer.render(view.scene, view.camera);
 }
 
@@ -326,12 +824,30 @@ function projectTag(id) {
   return tagPx;
 }
 
+// 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련 줄이 한 줄 더 붙는다
+function worldDayText() {
+  const line = dayLine(game.day);
+  const goal = goalLine({ log: game.log, day: game.day });
+  const ev = eventLine(game.day);
+  if (game.world.place === 'home')
+    return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}\n${goal}${ev ? `\n${ev}` : ''}`;
+  if (game.world.place === 'box') return `${line}\n${goal}`;
+  return line;
+}
+
 // 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
 function drawWorld(dt = 0) {
   if (game.busy) return; // 검은 막이 덮인 동안은 마지막 화면 그대로 둔다
   worldView.update(game.world, dt, game.worldTime, view.camera.aspect);
   worldHud.update(
-    worldHudModel(game.world, game.scene, skipPlan(game.skip, game.world)),
+    worldHudModel(
+      game.world,
+      game.scene,
+      skipPlan(game.skip, game.world),
+      worldDayText(),
+      game.world.station?.kind === 'competition' ? { competition: compPrompt() } : {},
+      getHintMode(),
+    ),
     game.world,
     getPlace(game.world.place),
   );
@@ -381,7 +897,7 @@ function applyScene(next) {
 
 // 바꾸는 일(apply)을 검은 막 사이에 한다. instant 이면 바로 바꾸고 막이 걷히는 모양만 남긴다(개발 훅).
 function changeView(apply, instant = false) {
-  if (instant || game.busy) {
+  if (instant || game.busy || reducedNow()) {
     apply();
     worldHud.flash();
     return;
@@ -404,13 +920,59 @@ function enterGymScene(instant) {
   changeView(() => applyScene(SCENE_GYM), instant);
 }
 
+// 침대에서 잔다: 검은 막 사이에 다음 날이 된다. 컨디션이 돌아오고 오늘의 훈련이 정해진다.
+// 판이 도는 중이거나 연습, 자유 훈련 중이면 WOD 는 그대로 둔다(날짜와 컨디션만 넘어간다).
+function sleepNow(instant = false) {
+  if (game.busy || wod.phase === 'run') return false;
+  releaseAll(game.winput);
+  changeView(() => {
+    game.day = applyMorningEvent(sleep(game.day));
+    saveDay(safeStorage(), game.day);
+    setWodCondition(wod, game.day.condition);
+    const plan = todayPlan(game.day);
+    if (plan.wodId && wod.phase === 'ready' && !wod.practice && !wod.free) {
+      setWodDef(wod, plan.wodId);
+      game.keys.length = 0;
+    }
+  }, instant);
+  return true;
+}
+
+// 대회 접수판 안내 문구: 지금 조건에 따라 다르다. 조건이 모자라면 이유가 나오고 E 는 먹지 않는다.
+function compPrompt() {
+  const ctx = { log: game.log, day: game.day };
+  if (!eligibility(FIRST_COMP_ID, ctx).ok) return compLine(FIRST_COMP_ID, game.career, ctx);
+  const stage = stageOf(FIRST_COMP_ID, currentStageId(game.career, FIRST_COMP_ID));
+  return `E ${compOf(FIRST_COMP_ID).name} ${stage.name} 나가기`;
+}
+
+// 대회 접수: 조건이 되면 지금 차례(예선이나 본선)의 WOD 로 맞추고 135 lb 이상으로 바벨을 채운 뒤 운동 장면으로 들어간다.
+function enterCompetition(instant = false) {
+  if (game.busy || wod.phase === 'run') return false;
+  if (!eligibility(FIRST_COMP_ID, { log: game.log, day: game.day }).ok) return false;
+  const stageId = currentStageId(game.career, FIRST_COMP_ID);
+  const stage = stageOf(FIRST_COMP_ID, stageId);
+  wod.free = false;
+  if (!setWodDef(wod, stage.wodId)) return false;
+  if (totalLb(game.barbell) < compOf(FIRST_COMP_ID).minLb)
+    setBarbell(createBarbell({ barId: 'bar45', plates: ['p45'] }));
+  game.comp = { compId: FIRST_COMP_ID, stageId };
+  game.keys.length = 0;
+  enterGymScene(instant);
+  return true;
+}
+
 // 월드 사건(문 열기)을 화면에 옮긴다
 function handleWorldEvents(events, instant = false) {
   noteTravel(game.skip, events);
+  if (events.some((e) => e.type === 'station' && e.kind === 'competition')) {
+    if (enterCompetition(instant)) return;
+  }
   if (events.some((e) => e.type === 'station' && e.kind === 'wardrobe')) {
     releaseAll(game.winput);
     wardrobe.open();
   }
+  if (events.some((e) => e.type === 'station' && e.kind === 'bed')) sleepNow(instant);
   const next = sceneAfterEvents(game.scene, events);
   if (next.changed) {
     enterGymScene(instant);
@@ -428,6 +990,7 @@ function leaveGym(instant = false) {
   if (!r.changed) return false;
   resetWod(wod);
   game.bot = null;
+  game.comp = null; // 박스에서 나가면 접수한 대회 판은 취소된다(다시 접수판에서 E)
   game.keys.length = 0;
   game.pull = false;
   game.swallow = false;
@@ -468,19 +1031,44 @@ function stepWorldFrame(dt) {
 }
 
 let last = performance.now();
+// 프레임 시간 집계(개발 훅 perf 가 읽는다). 탭이 가려져 1초 넘게 벌어진 프레임은 세지 않는다.
+const perfStat = { frames: 0, sumMs: 0, maxMs: 0 };
 function frame(now) {
+  gamepad.poll(); // 패드 눌림은 키 이벤트로 바뀌어 이번 프레임 계산에 들어간다
+  const ms = now - last;
+  if (last > 0 && ms > 0 && ms < 1000) {
+    perfStat.frames += 1;
+    perfStat.sumMs += ms;
+    perfStat.maxMs = Math.max(perfStat.maxMs, ms);
+  }
   if (!game.manual) {
-    const dt = Math.min((now - last) / 1000, MAX_FRAME_SEC);
-    if (game.scene === SCENE_WORLD) stepWorldFrame(dt);
-    else advance(dt);
-    draw(dt);
+    const elapsed = (now - last) / 1000;
+    if (game.scene === SCENE_WORLD) {
+      const dt = frameDt(elapsed);
+      stepWorldFrame(dt);
+      draw(dt);
+    } else {
+      // 기록이 걸린 판은 탭이 가려졌거나 프레임이 밀려도 실제 경과 시간만큼 간다(시계가 느려지지 않게). 그 밖은 한 프레임에 조금만.
+      const realtime = isRealtimeRun(wod);
+      advance(frameDt(elapsed, { realtime, remainingSec: wod.clock.timeCapSec - wod.clock.t }));
+      draw(frameDt(elapsed));
+    }
   }
   last = now;
   requestAnimationFrame(frame);
 }
 
+// W 키: 시작 대기에서 다음 WOD 로(도는 중이나 연습 중에는 안 바뀐다)
+function chooseNextWod() {
+  if (wod.phase === 'run' || wod.practice) return;
+  setWodDef(wod, nextWodId(wod.def.id));
+  game.keys.length = 0;
+  draw();
+}
+
 function restart() {
   resetWod(wod);
+  game.runId = null; // 포기하거나 다시 하면 그 판의 id 는 버린다
   game.swallow = game.pull; // 누르고 있던 스페이스로 바로 시작하지 않는다
   game.bot = null;
   game.keys.length = 0;
@@ -509,6 +1097,13 @@ function queueKey(code) {
   if (game.keys.length < MAX_QUEUED_KEYS) game.keys.push(code);
 }
 
+// 글을 치는 칸(음악 검색 등)에서는 H 가 글자다
+function isTypingTarget(t) {
+  return (
+    t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+  );
+}
+
 // 월드에서의 키: 방향키는 누르고 있는 동안 걷고, E 는 한 번 눌림이다.
 // 운동 키(스페이스, Tab, 1 2 3, R, M)는 박스 입력으로 새지 않게 여기서 끝낸다.
 function onWorldKey(e) {
@@ -527,6 +1122,10 @@ function onWorldKey(e) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)) {
+    if (!e.repeat && tryOpenHelp()) e.preventDefault();
+    return; // H 는 다른 곳에서 쓰지 않는다
+  }
   if (game.scene === SCENE_WORLD) {
     onWorldKey(e);
     return;
@@ -550,6 +1149,7 @@ window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (!game.ready) return; // 불러오는 동안은 시작할 수 없다
     if (wod.phase === 'ready' && !wod.free && !wod.practice) {
+      game.runId = null; // 새 판은 새 id 를 받는다(옛 판 id 를 물려받지 않게)
       startWod(wod);
       game.swallow = true;
     }
@@ -560,12 +1160,15 @@ window.addEventListener('keydown', (e) => {
     setWodMode(wod, MODE_NEXT[wod.mode]);
     game.keys.length = 0; // 이전 조작에서 쌓인 방향키는 버린다
     if (game.manual) draw();
+  } else if (e.code === 'KeyW') {
+    if (e.repeat) return;
+    chooseNextWod();
   } else if (e.code === 'KeyR') {
     if (e.repeat) return;
     restart();
   } else if (e.code === 'KeyM') {
     if (e.repeat) return;
-    setMuted(!isMuted()); // 렙 외침 소리 켜고 끄기
+    setSettings({ muted: !game.settings.muted }); // 렙 외침 소리 켜고 끄기(저장한다)
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -585,13 +1188,80 @@ function releaseEverything() {
 window.addEventListener('blur', releaseEverything);
 document.addEventListener('visibilitychange', releaseEverything);
 
+// 컨트롤러: 패드 입력을 같은 keydown, keyup 으로 만들어 위의 키 처리로 합류시킨다(처리는 한 군데뿐).
+// 글 치는 칸이나 슬라이더에 포커스가 있으면(키보드의 H 와 같은 isTypingTarget) 패드는 막힌다.
+function padContext() {
+  if (document.visibilityState === 'hidden' || !document.hasFocus()) return null;
+  if (isTypingTarget(document.activeElement)) return null;
+  if (help.isOpen() || wardrobe.isOpen() || characterCreator.isOpen()) return 'menu';
+  return game.scene === SCENE_WORLD ? 'world' : 'gym';
+}
+// 안내 글자 표기(STEP 18): 마지막으로 쓴 입력 장치를 따른다. 패드가 만든 가짜 keydown 은 emitGuard 로 가려내
+// 키보드로 치지 않는다(body 로 보내는 동안만 켜지고 끝나면 이전 값으로 돌아간다. 동기라 다른 키 이벤트와 섞이지 않는다).
+const emitGuard = createEmitGuard();
+const mouseGate = createMouseGate();
+window.addEventListener(
+  'keydown',
+  () => {
+    if (!emitGuard.isEmitting()) setHintDevice('keyboard');
+  },
+  true,
+);
+window.addEventListener('pointerdown', () => setHintDevice('keyboard'), true);
+// 마우스는 짧은 시간에 몇 픽셀 이상 움직였을 때만(가만히 놓인 마우스, 움직임 0 합성 이벤트, 책상 진동은 치지 않는다)
+window.addEventListener(
+  'mousemove',
+  (e) => {
+    if (mouseGate.feed(e.movementX, e.movementY, e.timeStamp)) setHintDevice('keyboard');
+  },
+  true,
+);
+const gamepad = createGamepadBridge({
+  getPads: () => navigator.getGamepads?.() ?? [],
+  context: padContext,
+  // 설정의 패드 끄기와 스틱 데드존(둘 다 바꾸면 바로 먹는다)
+  isEnabled: () => padEnabledOf(game.settings),
+  getTune: () => stickTuneOf(deadzoneOf(game.settings)),
+  // 패드 버튼이 새로 눌리면(매핑이 없는 버튼도) 안내 글자를 패드 표기로
+  onActivity: () => setHintDevice('pad'),
+  // 진짜 키처럼 body 에서 올려 보낸다(window 에 바로 쏘면 캡처 단계 메뉴가 먼저 못 가로챈다)
+  emit: ({ type, code, repeat }) =>
+    emitGuard.run(() =>
+      document.body.dispatchEvent(
+        new KeyboardEvent(type === 'down' ? 'keydown' : 'keyup', {
+          code,
+          repeat: !!repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+  // 칸에 포커스가 있는 동안 패드가 막히므로, B 로 칸에서 빠져나온다(키보드 Esc 가 칸을 blur 하는 것과 같다)
+  onBackWhileBlocked: () => {
+    if (isTypingTarget(document.activeElement)) document.activeElement.blur();
+  },
+});
+const padRelease = () => gamepad.releaseAll();
+window.addEventListener('blur', padRelease);
+document.addEventListener('visibilitychange', padRelease);
+// 페이지를 떠날 때 리스너를 걷고 눌린 것을 뗀다(뒤로가기 캐시로 남는 경우는 떼기만 한다)
+window.addEventListener('pagehide', (e) => {
+  if (e.persisted) {
+    gamepad.releaseAll();
+    return;
+  }
+  window.removeEventListener('blur', padRelease);
+  document.removeEventListener('visibilitychange', padRelease);
+  gamepad.dispose();
+});
+
 async function boot() {
   try {
     await load();
   } finally {
     game.ready = true;
     const cta = document.getElementById('start-cta');
-    if (cta) cta.textContent = '스페이스를 눌러 시작';
+    if (cta) hud.setStartReady();
   }
   if (game.scene === SCENE_WORLD) hideGymProps(); // 모델이 늦게 읽혀도 월드에 장비가 비치지 않게
   // 박스 안에서는 바벨, 로잉 머신, 플랫폼을 제자리에 놓는다(바벨은 플랫폼 윗면 위)
@@ -610,9 +1280,10 @@ async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
   const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
-  const [base, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] = await Promise.all(
-    [
+  const [base, baseF, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] =
+    await Promise.all([
       loadPlayerBase(url('athlete'), url('hair')),
+      loadPlayerBase(url('athlete-female'), url('hair-female'), 'female'),
       loadModel(url('barbell')),
       loadModel(url('rowing')),
       loadModel(url('platform')),
@@ -621,20 +1292,14 @@ async function load() {
       loadModel(url('home')),
       loadTexture(texUrl('home-floor')),
       loadTexture(texUrl('home-wall')),
-    ],
-  );
+    ]);
   worldView.setHome(home, { floor: homeFloor, wall: homeWall });
-  const player = base ? createPlayer(lookFrom(game.profile, game.wallet)) : null;
-  game.model.player = player;
   game.model.barbell = barbell;
   game.model.rowing = rowing;
   game.model.platform = platform;
   game.model.box = box;
-  if (player) {
-    view.scene.add(player.scene);
-    game.rig = createRig(player.scene);
-    worldView.setAthlete(player.scene, game.rig);
-  }
+  // 여자 모델을 못 읽어도 남자 몸으로 돈다(createPlayer 가 읽힌 틀로 고른다). 둘 다 못 읽으면 선수 없이 돈다.
+  if (base || baseF) mountPlayer(lookFrom(game.profile, game.wallet));
   if (barbell) {
     view.scene.add(barbell.scene);
     // GLB 에 구워진 원판 대신 패널에서 정한 원판을 실제 모양으로 끼운다
@@ -682,9 +1347,12 @@ if (DEV) {
       return {
         phase: wod.phase,
         mode: wod.mode,
+        loadRel: wod.loadRel,
         ex: wod.ex,
         t: wod.clock.t,
-        timeLeft: timeLeftText(wod),
+        timeLeft: clockText(wod),
+        wodId: wod.def.id,
+        result: wod.result ? { ...wod.result } : null,
         points: sc.points,
         text: sc.text,
         round: wod.round,
@@ -716,13 +1384,23 @@ if (DEV) {
       if (!down) game.swallow = false;
     },
     start: () => {
-      if (wod.phase === 'ready') startWod(wod);
+      if (wod.phase === 'ready') {
+        game.runId = null;
+        startWod(wod);
+      }
       wod.free = false;
       draw();
     },
     setMode: (mode) => {
       setWodMode(wod, mode);
       draw();
+    },
+    // WOD 정의를 바꾼다(시작 대기나 끝난 뒤만). 성공하면 true
+    setWod: (id) => {
+      if (!isWodId(id)) throw new Error(`알 수 없는 WOD: ${id}`);
+      const ok = setWodDef(wod, id);
+      if (ok) draw();
+      return ok;
     },
     restart,
     practice,
@@ -731,8 +1409,10 @@ if (DEV) {
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
     botAdvance: async (kind, sec) => {
       const bots = await import('./sim/bots.js');
-      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== wod.mode)
-        game.bot = bots.createBot(kind, { seed: 1, mode: wod.mode });
+      // 조작 C 에서 버피와 로잉은 B 리듬 막대로 돈다. 그래서 봇도 B 방식으로 누른다.
+      const botMode = wod.mode === 'C' ? 'B' : wod.mode;
+      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== botMode)
+        game.bot = bots.createBot(kind, { seed: 1, mode: botMode });
       for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
       draw();
     },
@@ -818,7 +1498,7 @@ if (DEV) {
     lifts: () => game.lifts.map((h) => ({ ...h })),
     setLoad: (loadRel) => {
       wod.loadRel = loadRel;
-      wod.dl.loadRel = loadRel;
+      wod.dl.loadRel = effLoadOf(wod);
     },
     // 모델이 읽혔는지(null 이면 로드 실패)
     loaded: () => Object.fromEntries(Object.entries(game.model).map(([k, v]) => [k, !!v])),
@@ -949,6 +1629,73 @@ if (DEV) {
   Object.assign(hooks, {
     wallet: walletSnapshot,
     lastReward: () => game.lastReward,
+    // 훈련일지(개발용): 항목, 조건별 최고 기록, 가장 최근 기록 상태. retrySettle 은 settled 표시를 지우고 정산을 다시 부른다(중복 보상 시험).
+    trainingLog: () => ({
+      entries: game.log.entries.map((e) => ({ ...e })),
+      bests: bestsOf(game.log).map((e) => ({ ...e })),
+      lastRecord: game.lastRecord ? { kind: game.lastRecord.kind } : null,
+      runId: game.runId,
+    }),
+    // 하루(개발용): 지금 날짜, 컨디션, 오늘 한 판 수와 오늘의 훈련. setDay 는 직접 정한다(시험용, 도는 중에는 못 바꾼다). sleep 은 침대에서 자는 것과 같다.
+    day: () => ({ ...game.day, plan: todayPlan(game.day), line: dayLine(game.day) }),
+    setDay: (d) => {
+      if (wod.phase === 'run') return null;
+      game.day = sanitizeDay({ ...game.day, ...d });
+      saveDay(safeStorage(), game.day);
+      setWodCondition(wod, game.day.condition);
+      return { ...game.day };
+    },
+    sleep: () => sleepNow(true),
+    // 오늘 아침 이벤트(개발용): 없으면 null
+    dayEvent: () => {
+      const line = eventLine(game.day);
+      return line ? { line } : null;
+    },
+    // 첫 주 목표와 라이벌 기록(개발용)
+    goals: () => {
+      const ctx = { log: game.log, day: game.day };
+      return {
+        ...goalProgress(ctx),
+        line: goalLine(ctx),
+        rival: { record: rivalRecord(game.day.day), mine: myRivalBest(game.log) },
+      };
+    },
+    // 대회(개발용): 기록, 지금 단계, 참가 조건, 가장 좋은 메달, 가장 최근 결과. enterCompetition 은 접수판에서 E 를 누른 것과 같다.
+    career: () => {
+      const ctx = { log: game.log, day: game.day };
+      const e = eligibility(FIRST_COMP_ID, ctx);
+      return {
+        results: game.career.results.map((r) => ({ ...r })),
+        stage: currentStageId(game.career, FIRST_COMP_ID),
+        medal: bestMedal(game.career, FIRST_COMP_ID),
+        eligible: e.ok,
+        reasons: e.reasons,
+        line: compLine(FIRST_COMP_ID, game.career, ctx),
+        prompt: compPrompt(),
+        active: game.comp ? { ...game.comp } : null,
+        last: game.lastComp
+          ? { ...game.lastComp, rows: game.lastComp.rows.map((r) => ({ ...r })) }
+          : null,
+      };
+    },
+    enterCompetition: () => enterCompetition(true),
+    // 지금 NPC 가 할 상황 대사(개발용)
+    npcLines: (id, phase = 'before') =>
+      npcContextLines(id, phase, { log: game.log, day: game.day }),
+    athlete: () => ({ ...game.athlete, last: game.lastGrowth ? { ...game.lastGrowth } : null }),
+    // 능력치를 직접 정한다(시험용). 판이 도는 중에는 못 바꾼다.
+    setAthlete: (a) => {
+      if (wod.phase === 'run') return null;
+      game.athlete = sanitizeAthlete(a);
+      saveAthlete(safeStorage(), game.athlete);
+      setWodAthlete(wod, game.athlete);
+      return { ...game.athlete };
+    },
+    retrySettle: () => {
+      game.settled = false;
+      settleRunIfDone();
+      return { wallet: walletSnapshot(), entries: game.log.entries.length };
+    },
     walletAddYen: (amount) => {
       setWallet(addYen(game.wallet, amount));
       return walletSnapshot();
@@ -956,6 +1703,50 @@ if (DEV) {
     walletBuy: (id) => walletResult(purchase(game.wallet, id)),
     walletEquip: (id) => walletResult(equip(game.wallet, id)),
     walletUnequip: (slot) => walletResult(unequip(game.wallet, slot)),
+    // 도움말과 설정(개발용). setSettings 는 저장하고 바로 반영한다.
+    // 컨트롤러(개발용): 스냅샷 { buttons, axes } 을 패드 입력으로 넣고 바로 읽는다. null 은 패드가 뽑힘.
+    // 끝낼 때는 gamepadClear 로 진짜 패드 읽기로 돌아간다. gamepadHeld 는 지금 눌려 있는 키 코드들.
+    gamepadInject: (snapshot) => gamepad.inject(snapshot),
+    gamepadClear: () => gamepad.clearInject(),
+    gamepadHeld: () => gamepad.heldCodes(),
+    gamepadContext: () => padContext(),
+    openHelp: () => tryOpenHelp(),
+    closeHelp: () => help.close(),
+    helpOpen: () => help.isOpen(),
+    // 저장 파일(개발용): exportSave 는 내려받기 없이 파일 글만 돌려준다. importSave 는 글을 검증해 적용하고(기본은 새로고침까지),
+    // dryRun 이면 바뀔 내용만 돌려주고 저장은 건드리지 않는다. reload: false 면 적용만 하고 새로고침하지 않는다.
+    exportSave: () => buildSaveText(),
+    // 저장 복구(개발용, STEP 17): 이 방문의 복구 이벤트(restored, reset, future, migrated)와 보관된 깨진 저장 목록.
+    recovery: () => ({ events: guard?.events() ?? [], quarantined: guard?.quarantined() ?? [] }),
+    // stuck: true 면 새로고침이 일어나지 않는 척한다(새로고침 안내 띠 시험용). bannerMs 로 띠가 뜨는 때를 줄인다.
+    importSave: (text, { dryRun = false, reload = true, stuck = false, bannerMs } = {}) => {
+      const r = prepareImport(text);
+      if (!r.ok) return r;
+      if (dryRun) return { ok: true, message: r.message, plan: r.plan };
+      const c = commitImport(r.parsed, {
+        reloadMs: reload ? 300 : null,
+        ...(stuck ? { reload: () => {} } : {}),
+        ...(bannerMs !== undefined ? { bannerMs } : {}),
+      });
+      return c.ok ? { ...c, plan: r.plan } : c;
+    },
+    settings: () => ({ ...game.settings, reduced: reducedNow() }),
+    setSettings: (patch) => ({ ...setSettings(patch), reduced: reducedNow() }),
+    // 그리기 부담(개발용): 마지막 그리기의 호출 수와 삼각형, 메모리에 올라간 것, 프레임 시간. reset 이면 집계를 비운다.
+    perf: (reset = false) => {
+      const info = view.renderer.info;
+      const out = {
+        calls: info.render.calls,
+        triangles: info.render.triangles,
+        geometries: info.memory.geometries,
+        textures: info.memory.textures,
+        frames: perfStat.frames,
+        avgMs: perfStat.frames ? perfStat.sumMs / perfStat.frames : 0,
+        maxMs: perfStat.maxMs,
+      };
+      if (reset) Object.assign(perfStat, { frames: 0, sumMs: 0, maxMs: 0 });
+      return out;
+    },
     // 옷장(개발용): 열고 닫고, 열려 있는지 본다. playerLook 은 지금 선수에 입힌 look.
     openWardrobe: () => wardrobe.open(),
     closeWardrobe: () => wardrobe.close(),
