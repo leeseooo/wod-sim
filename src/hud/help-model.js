@@ -30,7 +30,7 @@ const SECTION_SRC = Object.freeze([
     rows: [
       { codes: ['Space'], text: '와드 시작, 누르고 있는 동안 당기기' },
       { codes: DIR, text: '조작 C 에서 화면에 뜬 방향 입력' },
-      { codes: ['Tab'], text: '조작 A, B, C 바꾸기' },
+      { codes: ['Tab'], text: '조작 A, C2 바꾸기' },
       { codes: ['KeyW'], text: '다음 WOD 고르기' },
       { codes: ['Digit1', 'Digit2', 'Digit3'], text: '데드리프트, 버피, 로잉 연습' },
       { codes: ['KeyR'], text: '다시 준비하기' },

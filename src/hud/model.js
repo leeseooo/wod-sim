@@ -3,13 +3,15 @@
 import { clockText, progressOf, wodScore, TUNE as WOD } from '../core/wod.js';
 import { TUNE as STAMINA } from '../core/stamina.js';
 import { COMMAND_EXERCISES, cueWindow, formScore } from '../core/command.js';
-import { COMMANDS, CMD_TUNE } from '../data/commands.js';
+import { COMMANDS, CMD_TUNE, HOLD_STEPS } from '../data/commands.js';
+import { HOLD_EXERCISES, holdWindow } from '../core/hold.js';
 import { modeHelpOf, modeLabelOf } from './box-hint-model.js';
 
 export const MODE_LABEL = {
   A: '후보 A  스페이스를 누르고 있기',
   B: '후보 B  리듬 막대',
   C: '후보 C  방향키 커맨드',
+  C2: '후보 C2  방향키 쥐고 갈아 누르기',
 };
 
 // 시작 화면의 한 줄 설명. 정의에서 만든다.
@@ -40,9 +42,13 @@ export function boardLinesOf(def) {
 const clockLabel = (sec) =>
   `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
+// 조작 C2 설명(키보드 문구는 box-hint-model 과 같은 글을 쓴다)
+const HELP_C2 = modeHelpOf('C2');
+
 export const MODE_HELP = {
   A: '데드리프트: 누르고 있다가 락아웃에서 놓는다. 버피: 누르고 가슴이 닿으면 놓고, 일어나 발을 당긴 뒤 다시 누르면 점프. 로잉: 당기고 놓고를 되풀이.',
   B: '막대가 차오를 때 초록 구간에서 스페이스를 한 번 누른다. 너무 일찍 누르면 막대가 잠긴다. 버피는 두 박(내리기, 점프), 로잉은 한 번에 한 박.',
+  C2: HELP_C2,
 };
 
 const KIND_TEXT = {
@@ -53,7 +59,7 @@ const KIND_TEXT = {
   miss: '놓침',
 };
 
-// 조작 C 의 판정 글(B 와 같은 낱말 early, miss 의 뜻이 달라서 따로 둔다)
+// 조작 C, C2 의 판정 글(B 와 같은 낱말 early, miss 의 뜻이 달라서 따로 둔다)
 const CMD_KIND_TEXT = {
   perfect: 'PERFECT',
   good: 'GOOD',
@@ -77,17 +83,19 @@ export function staminaTone(ratio, depleted) {
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
-// 조작 C 가 도는 운동인가(C 는 데드리프트만, 나머지는 B 막대로 돈다)
+// 조작 C, C2 가 도는 운동인가(C 는 데드리프트만, 나머지는 B 막대로 돈다. C2 는 세 운동 모두)
 export function usesCommandHud(w) {
+  if (w.mode === 'C2') return HOLD_EXERCISES.includes(w.ex);
   return w.mode === 'C' && COMMAND_EXERCISES.includes(w.ex);
 }
 
-// 단계 칩, 타이밍 막대(창은 0..timeout 을 0..1 로 편 비율), 마커, 잠김. 조작 C 의 커맨드 운동이 아니면 null.
+// 단계 칩, 타이밍 막대(창은 0..timeout 을 0..1 로 편 비율), 마커, 잠김. 커맨드 조작이 아니면 null.
 export function cmdModel(w) {
   if (!usesCommandHud(w)) return null;
+  const hold = w.mode === 'C2';
   const c = w.cmd;
-  const steps = COMMANDS[w.ex];
-  const win = cueWindow(c, w.ex, w.lim);
+  const steps = hold ? HOLD_STEPS[w.ex] : COMMANDS[w.ex];
+  const win = hold ? holdWindow(c, w.ex, w.lim) : cueWindow(c, w.ex, w.lim);
   const T = win.timeout;
   const r = (sec) => clamp01(sec / T);
   const lowering = c.status === 'lower';
@@ -96,6 +104,8 @@ export function cmdModel(w) {
     return { id: st.id, label: st.label, state, text: CHIP_TEXT[state] };
   });
   const moving = c.status === 'move';
+  // C2: 데드리프트는 갈아 누를 자리에 닿으면(arm) 바로, 버피와 로잉은 코어가 신호(ready)를 낸 뒤에야 표식이 선다
+  const armed = hold ? c.status === 'arm' && (w.ex === 'deadlift' || c.ready) : c.status === 'arm';
   return {
     status: c.status,
     step: c.step,
@@ -111,8 +121,8 @@ export function cmdModel(w) {
       perfectEnd: r(win.center + win.perfect),
     },
     marker: r(c.cueT),
-    markerVisible: c.status === 'arm',
-    ready: c.status === 'arm' && c.cueT >= win.open, // 키 표시가 떴다(지금 눌러도 된다)
+    markerVisible: armed,
+    ready: armed && c.cueT >= win.open, // 키 표시가 떴다(지금 눌러도 된다)
     moving,
     locked: c.lock > 0,
     lockRatio: clamp01(c.lock / CMD_TUNE.lockMaxSec),
@@ -186,15 +196,18 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       burpee: w.reps.burpee,
       rowM: Math.floor(w.rowMeters),
       rowPoints: Math.floor(w.rowMeters / WOD.rowMetersPerPoint),
-      form: w.mode === 'C' ? formText(totals ?? w.cmd.stats) : null,
+      form: w.mode === 'C' || w.mode === 'C2' ? formText(totals ?? w.cmd.stats) : null,
     },
   };
 }
 
 // 판정 사건을 짧은 글로
-// scheme 'C' 는 조작 C 의 글, 그 밖에는 B 리듬 막대의 글
-export function noteText(kind, scheme = 'B') {
-  return (scheme === 'C' ? CMD_KIND_TEXT : KIND_TEXT)[kind] ?? '';
+// scheme 'C' 는 조작 C, C2 의 글, 그 밖에는 B 리듬 막대의 글
+// offsetMs: 중심에서 벗어난 시간(음수가 일찍). 주면 GOOD 과 BAD 에 「일찍 120ms」, 「늦게 250ms」를 붙인다.
+export function noteText(kind, scheme = 'B', offsetMs = null) {
+  const text = (scheme === 'C' ? CMD_KIND_TEXT : KIND_TEXT)[kind] ?? '';
+  if (scheme !== 'C' || offsetMs === null || (kind !== 'good' && kind !== 'bad')) return text;
+  return `${text} ${offsetMs < 0 ? '일찍' : '늦게'} ${Math.abs(offsetMs)}ms`;
 }
 
 // 옆 사람이 외치는 말. call 은 wod.call({ kind, n, target }). 렙은 숫자, 마지막 렙은 느낌표, 노렙은 NO REP!, 로잉은 거리.

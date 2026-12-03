@@ -10,6 +10,7 @@ export function modeLabelOf(modeKey, mode = 'keyboard') {
   if (modeKey === 'A') return `후보 A  ${pressHold(mode)}`;
   if (modeKey === 'B') return '후보 B  리듬 막대';
   if (modeKey === 'C') return `후보 C  ${dirLabel(mode)} 커맨드`;
+  if (modeKey === 'C2') return `후보 C2  ${dirLabel(mode)} 쥐고 갈아 누르기`;
   return undefined;
 }
 
@@ -24,12 +25,15 @@ export function modeHelpOf(modeKey, mode = 'keyboard') {
   if (modeKey === 'B') {
     return `막대가 차오를 때 초록 구간에서 ${startKeyReul(mode)} 한 번 누른다. 너무 일찍 누르면 막대가 잠긴다. 버피는 두 박(내리기, 점프), 로잉은 한 번에 한 박.`;
   }
+  if (modeKey === 'C2') {
+    return `${dirLabel(mode)}: 데드리프트는 위를 쥐고 올리다가 표식이 서면 오른쪽, 다시 위로 갈아 누른다. 버피는 아래를 쥐고 내려가고, 일어나 발을 당긴 뒤 위를 누르면 점프. 로잉은 아래를 쥐고 당기고 놓고를 되풀이.`;
+  }
   return undefined;
 }
 
 // 시작 화면 아래 키 안내(여러 줄)
 export const startKeyLines = (mode = 'keyboard') => [
-  `${k('Tab', mode)}: 조작 후보 A, B, C 바꾸기`,
+  `${k('Tab', mode)}: 조작 후보 A, C2 바꾸기`,
   `${k('KeyW', mode)}: WOD 바꾸기`,
   `${k('KeyR', mode)}: 처음부터 다시`,
   `${k('Escape', mode)}: 박스에서 나가기`,

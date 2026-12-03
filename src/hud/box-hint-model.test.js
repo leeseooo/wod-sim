@@ -21,7 +21,7 @@ describe('박스 안 안내: 키보드는 옛 글자 그대로', () => {
   });
   it('시작과 결과 화면 줄', () => {
     expect(startKeyLines()).toEqual([
-      'Tab: 조작 후보 A, B, C 바꾸기',
+      'Tab: 조작 후보 A, C2 바꾸기',
       'W: WOD 바꾸기',
       'R: 처음부터 다시',
       'Esc: 박스에서 나가기',
@@ -41,9 +41,13 @@ describe('박스 안 안내: 패드 표기', () => {
   it('버튼 이름으로 바뀐다', () => {
     expect(modeLabelOf('A', 'pad')).toBe('후보 A  A 를 누르고 있기');
     expect(modeLabelOf('C', 'pad')).toBe('후보 C  왼쪽 스틱 커맨드');
+    expect(modeLabelOf('C2')).toBe('후보 C2  방향키 쥐고 갈아 누르기');
+    expect(modeLabelOf('C2', 'pad')).toBe('후보 C2  왼쪽 스틱 쥐고 갈아 누르기');
+    expect(modeHelpOf('C2', 'pad')).toContain('왼쪽 스틱');
+    expect(modeHelpOf('C2')).toContain('쥐고');
     expect(modeHelpOf('B', 'pad')).toContain('A 를 한 번 누른다');
     expect(startKeyLines('pad')).toEqual([
-      'Y: 조작 후보 A, B, C 바꾸기',
+      'Y: 조작 후보 A, C2 바꾸기',
       'Back: WOD 바꾸기',
       'X: 처음부터 다시',
       'B: 박스에서 나가기',

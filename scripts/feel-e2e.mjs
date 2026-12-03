@@ -1,8 +1,9 @@
 // STEP 2: 운동 조작감을 사람 없이 볼 수 있는 만큼 Chrome 으로 점검한다(개발 서버가 떠 있어야 한다).
 // 사용: node scripts/feel-e2e.mjs [url]   기본 http://127.0.0.1:5173/index.html
 //  1) 데드리프트 접촉: 손이 바 손잡이에서 멀어지지 않는가
-//  2) 조작 A, B, C 로 운동 3종을 각 2분 연습: 렙이 쌓이고 오류가 없는가
-//  3) 조작 A, B 로 WOD 12분 한 판: 끝 화면과 보상이 나오는가
+//  2) 조작 A, B, C, C2 로 운동 3종을 각 2분 연습: 렙이 쌓이고 오류가 없는가
+//  3) 조작 A, B, C2 로 WOD 12분 한 판: 끝 화면과 보상이 나오는가
+//  (B 와 C 는 STEP 21 에서 Tab 순환만 빠졌고 코드는 그대로라 개발 훅 setMode 로 계속 점검한다. C2 화면은 docs/assets/step21 에 남긴다)
 // 재미와 손맛은 사람이 판단한다. 이 스크립트는 깨졌는지만 본다.
 import assert from 'node:assert/strict';
 import process from 'node:process';
@@ -18,6 +19,8 @@ const browser = await chromium.launch({
 });
 const errors = [];
 let step = '';
+// C2 화면은 STEP 21 폴더, 나머지는 기존 STEP 2 폴더
+const shotDir = (mode) => (mode === 'C2' ? 'docs/assets/step21' : 'docs/assets/step2');
 
 async function session() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -84,7 +87,7 @@ try {
 
   // ---- 2) 연습 2분 ----
   const EXS = ['deadlift', 'burpee', 'rowing'];
-  for (const mode of ['A', 'B', 'C']) {
+  for (const mode of ['A', 'B', 'C', 'C2']) {
     for (const ex of EXS) {
       step = `연습 ${mode} ${ex}`;
       const { ctx, page } = await session();
@@ -103,13 +106,13 @@ try {
         노렙: st.noReps,
         거리m: Math.round(st.distance),
       };
-      await page.screenshot({ path: `docs/assets/step2/practice-${mode}-${ex}.png` });
+      await page.screenshot({ path: `${shotDir(mode)}/practice-${mode}-${ex}.png` });
       await ctx.close();
     }
   }
 
   // ---- 3) WOD 한 판 ----
-  for (const mode of ['A', 'B']) {
+  for (const mode of ['A', 'B', 'C2']) {
     step = `WOD ${mode}`;
     const { ctx, page } = await session();
     await page.evaluate((m) => window.__wodSim.setMode(m), mode);
@@ -121,7 +124,7 @@ try {
     assert.equal(s.phase, 'done', `${mode}: 12분 뒤 끝나야 한다`);
     assert.ok(s.points > 100, `${mode}: 점수가 너무 낮다 ${s.points}`);
     rows[`WOD ${mode}`] = { 점수: s.points, 기록: s.text, 노렙: s.noReps ?? '-' };
-    await page.screenshot({ path: `docs/assets/step2/wod-${mode}-result.png` });
+    await page.screenshot({ path: `${shotDir(mode)}/wod-${mode}-result.png` });
     await ctx.close();
   }
 

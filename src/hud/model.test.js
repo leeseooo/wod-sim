@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWod, setWodMode, startPractice, stepWod } from '../core/wod.js';
 import { cueWindow } from '../core/command.js';
+import { holdWindow } from '../core/hold.js';
 import {
   MODE_LABEL,
   callText,
@@ -185,6 +186,114 @@ describe('hud model: 조작 C', () => {
     const totals = { perfect: 4, good: 0, bad: 0, miss: 0, wrong: 0, early: 0 };
     expect(hudModel(w, totals).result.form).toBe('기술 100점  PERFECT 4  GOOD 0  BAD 0  MISS 0');
     expect(formText(totals)).toContain('기술 100점');
+  });
+});
+
+describe('hud model: 조작 C2', () => {
+  const dt = 1 / 60;
+  function practiceC2(ex = 'deadlift') {
+    const w = createWod({ mode: 'C2' });
+    startPractice(w, ex);
+    return w;
+  }
+  // 쥔 키를 계속 쥐고 sec 초 돌린다
+  function hold(w, sec, held) {
+    for (let t = 0; t < sec - 1e-9; t += dt) stepWod(w, false, dt, [], held);
+  }
+
+  it('조작 이름과 도움말이 있다', () => {
+    const m = hudModel(createWod({ mode: 'C2' }));
+    expect(m.modeLabel).toBe(MODE_LABEL.C2);
+    expect(m.modeLabel).toContain('C2');
+    expect(m.help).toContain('쥐');
+  });
+
+  it('세 운동 모두 B 막대 없이 cmd 를 낸다', () => {
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      const m = hudModel(practiceC2(ex));
+      expect(m.showRhythm).toBe(false);
+      expect(m.rhythm).toBeNull();
+      expect(m.cmd).not.toBeNull();
+    }
+  });
+
+  it('데드리프트: 쥐기 전에는 첫 단계가 지금이고 타이밍 표식은 없다', () => {
+    const c = hudModel(practiceC2()).cmd;
+    expect(c.chips.map((x) => [x.label, x.state])).toEqual([
+      ['↑', 'now'],
+      ['→', 'next'],
+      ['↑', 'next'],
+    ]);
+    expect(c.cue).toBe('쥐고 올리기');
+    expect(c.markerVisible).toBe(false);
+    expect(c.ready).toBe(false);
+  });
+
+  it('데드리프트: 무릎까지 쥐고 올라가면 체크포인트에서 갈아 누를 차례가 되고 표식이 선다', () => {
+    const w = practiceC2();
+    hold(w, 3, ['ArrowUp']);
+    expect(w.cmd.status).toBe('arm');
+    const c = cmdModel(w);
+    expect(c.chips.map((x) => x.state)).toEqual(['done', 'now', 'next']);
+    expect(c.label).toBe('→');
+    expect(c.markerVisible).toBe(true);
+    expect(c.moving).toBe(false);
+    const win = holdWindow(w.cmd, w.ex, w.lim);
+    expect(c.win.center).toBeCloseTo(win.center / win.timeout, 6);
+    expect(c.win.goodEnd).toBeCloseTo((win.center + win.good) / win.timeout, 6);
+    expect(c.win.perfectStart).toBeGreaterThanOrEqual(c.win.goodStart);
+  });
+
+  it('버피: 칩 둘(내려가기, 점프)이고 신호가 뜨기 전에는 표식이 없다', () => {
+    const w = practiceC2('burpee');
+    const c = cmdModel(w);
+    expect(c.chips.map((x) => [x.label, x.state])).toEqual([
+      ['↓', 'now'],
+      ['↑', 'next'],
+    ]);
+    // 일어나 발을 당긴 자리(신호 대기)
+    w.cmd.status = 'arm';
+    w.cmd.step = 1;
+    w.cmd.ready = false;
+    expect(cmdModel(w).markerVisible).toBe(false);
+    expect(cmdModel(w).chips.map((x) => x.state)).toEqual(['done', 'now']);
+    w.cmd.ready = true;
+    w.cmd.cueT = 0.1;
+    const armed = cmdModel(w);
+    expect(armed.markerVisible).toBe(true);
+    expect(armed.label).toBe('↑');
+    expect(armed.marker).toBeGreaterThan(0);
+  });
+
+  it('로잉: 칩 하나이고 캐치에서 신호가 뜨면 표식이 선다', () => {
+    const w = practiceC2('rowing');
+    expect(cmdModel(w).chips).toHaveLength(1);
+    w.cmd.status = 'arm';
+    w.cmd.ready = true;
+    w.cmd.cueT = 0.2;
+    const c = cmdModel(w);
+    expect(c.markerVisible).toBe(true);
+    expect(c.label).toBe('↓');
+  });
+
+  it('내려가는 중이면 칩이 모두 대기다', () => {
+    const w = practiceC2();
+    w.cmd.status = 'lower';
+    expect(cmdModel(w).chips.every((x) => x.state === 'wait')).toBe(true);
+  });
+
+  it('결과 줄: C2 도 기술 점수 줄을 낸다', () => {
+    const w = createWod({ mode: 'C2' });
+    w.cmd.stats = { perfect: 2, good: 1, bad: 1, miss: 0, wrong: 3, early: 1 };
+    expect(hudModel(w).result.form).toBe('기술 73점  PERFECT 2  GOOD 1  BAD 1  MISS 0');
+  });
+
+  it('판정 글에 얼마나 일찍, 늦게 눌렀는지가 붙는다(GOOD 과 BAD 만)', () => {
+    expect(noteText('good', 'C', -120)).toBe('GOOD 일찍 120ms');
+    expect(noteText('bad', 'C', 250)).toBe('BAD 늦게 250ms');
+    expect(noteText('perfect', 'C', 30)).toBe('PERFECT');
+    expect(noteText('good', 'C')).toBe('GOOD');
+    expect(noteText('miss', 'C', 300)).toBe('MISS');
   });
 });
 

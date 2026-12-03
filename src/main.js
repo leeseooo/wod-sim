@@ -397,7 +397,7 @@ function emit(events) {
     if (e === 'beat') hud.note(wod.rhythm.last?.kind);
     else if (e === 'locked') hud.note('locked');
     else if (e === 'miss') hud.note('miss');
-    else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C');
+    else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C', wod.mode === 'C2' ? wod.cmd.last?.offsetMs : null);
   }
 }
 
@@ -1413,6 +1413,25 @@ if (DEV) {
     pressKey: (code) => queueKey(code),
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
     botAdvance: async (kind, sec) => {
+      // 조작 C2 는 쥔 방향키로 돈다. 봇 종류를 C2 봇으로 옮기고(pace, rush 는 exact, early 는 human, spam 은 mash) 걸음마다 쥔 키를 갈아 끼운다.
+      if (wod.mode === 'C2') {
+        const hold = await import('./sim/hold-bots.js');
+        const holdKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
+        if (!game.bot || game.bot.kind !== holdKind || game.bot.mode !== 'C2') {
+          game.bot = hold.createHoldBot(holdKind, { seed: 1 });
+          game.bot.mode = 'C2';
+        }
+        for (const dt of splitDt(sec)) {
+          const raw = game.bot.think(wod);
+          game.keys.push(...game.bot.keys);
+          game.held.clear();
+          for (const k of game.bot.held) game.held.add(k);
+          stepOnce(raw, dt);
+        }
+        game.held.clear(); // 봇이 쥐던 키를 놓는다
+        draw();
+        return;
+      }
       const bots = await import('./sim/bots.js');
       // 조작 C 에서 버피와 로잉은 B 리듬 막대로 돈다. 그래서 봇도 B 방식으로 누른다.
       const botMode = wod.mode === 'C' ? 'B' : wod.mode;

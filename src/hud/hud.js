@@ -116,9 +116,9 @@ export function createHud() {
       if (el.startCta) el.startCta.textContent = startCtaText(getHintMode());
     },
     // 판정 글(PERFECT 등)을 잠깐 띄운다. CSS 애니메이션을 다시 켜려고 클래스를 뗐다 붙인다.
-    // scheme: 'C' 면 조작 C 의 글과 자리, 그 밖에는 B 리듬 막대
-    note(kind, scheme = 'B') {
-      const text = noteText(kind, scheme);
+    // scheme: 'C' 면 조작 C, C2 의 글과 자리, 그 밖에는 B 리듬 막대. offsetMs 는 C2 의 일찍, 늦게 표시용.
+    note(kind, scheme = 'B', offsetMs = null) {
+      const text = noteText(kind, scheme, offsetMs);
       if (!text) return;
       const node = scheme === 'C' ? el.cmdNote : el.rhythmNote;
       node.textContent = text;

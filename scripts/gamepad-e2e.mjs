@@ -233,16 +233,17 @@ const sleep = (ms) => page.waitForTimeout(ms);
   await sleep(500);
   assert.equal(await page.evaluate(() => window.__wodSim.gamepadContext()), 'gym');
 
-  // Y 로 조작 바꾸기(Tab): A, B, C 로 돈다. 리듬 막대(B)로 맞춘다
+  // Y 로 조작 바꾸기(Tab): A 와 C2 를 번갈아 돈다(B 와 C 는 STEP 21 에서 순환에서만 뺐다)
   const m0 = (await wod()).mode;
   await inject(pad(['y']));
   await inject(pad());
   const m1 = (await wod()).mode;
-  assert.notEqual(m1, m0, 'Y 로 조작이 안 바뀐다');
-  for (let i = 0; i < 4 && (await wod()).mode !== 'B'; i += 1) {
-    await inject(pad(['y']));
-    await inject(pad());
-  }
+  assert.deepEqual([m0, m1], ['A', 'C2'], 'Y 로 조작이 A 에서 C2 로 안 바뀐다');
+  await inject(pad(['y']));
+  await inject(pad());
+  assert.equal((await wod()).mode, 'A', 'Y 를 한 번 더 누르면 A 로 돌아와야 한다');
+  // 아래 패드 A 버튼 누름 시험은 리듬 막대(B)로 한다. B 는 순환에서 빠졌으니 개발 훅으로 맞춘다.
+  await page.evaluate(() => window.__wodSim.setMode('B'));
   assert.equal((await wod()).mode, 'B');
   // Back 으로 다음 WOD(W), 한 바퀴 돌아 처음 것으로 돌아온다
   const w0 = (await wod()).wodId;
