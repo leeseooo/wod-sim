@@ -38,9 +38,9 @@ export const WEEK_PLAN = Object.freeze([
   'amrap12',
   'intro5',
   'fortime3',
-  'amrap12',
-  'intro5',
-  'fortime3',
+  'sprint8',
+  'fortime5',
+  'chipper',
   null,
 ]);
 

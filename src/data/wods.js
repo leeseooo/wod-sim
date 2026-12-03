@@ -57,6 +57,53 @@ export const WODS = Object.freeze({
       Object.freeze({ ex: 'rowing', target: 100 }),
     ]),
   }),
+  // 짧고 빠른 판: 8분, 한 라운드는 5분판보다 조금 크다
+  sprint8: Object.freeze({
+    id: 'sprint8',
+    version: 1,
+    name: '스프린트 8분 AMRAP',
+    short: '스프린트 8분',
+    type: 'amrap',
+    timeCapSec: 480,
+    rowMetersPerPoint: 10,
+    movements: Object.freeze([
+      Object.freeze({ ex: 'deadlift', target: 8 }),
+      Object.freeze({ ex: 'burpee', target: 8 }),
+      Object.freeze({ ex: 'rowing', target: 150 }),
+    ]),
+  }),
+  // 오래 가는 포 타임: 5라운드, 15분 안에 끝내야 한다
+  fortime5: Object.freeze({
+    id: 'fortime5',
+    version: 1,
+    name: '5라운드 포 타임',
+    short: '5라운드 포 타임',
+    type: 'fortime',
+    timeCapSec: 900,
+    rounds: 5,
+    rowMetersPerPoint: 10,
+    movements: Object.freeze([
+      Object.freeze({ ex: 'deadlift', target: 5 }),
+      Object.freeze({ ex: 'burpee', target: 5 }),
+      Object.freeze({ ex: 'rowing', target: 100 }),
+    ]),
+  }),
+  // 한 번에 몰아 하는 판(칩퍼): 한 라운드에 큰 목표를 순서대로 끝낸다
+  chipper: Object.freeze({
+    id: 'chipper',
+    version: 1,
+    name: '칩퍼 포 타임',
+    short: '칩퍼',
+    type: 'fortime',
+    timeCapSec: 720,
+    rounds: 1,
+    rowMetersPerPoint: 10,
+    movements: Object.freeze([
+      Object.freeze({ ex: 'deadlift', target: 20 }),
+      Object.freeze({ ex: 'burpee', target: 20 }),
+      Object.freeze({ ex: 'rowing', target: 400 }),
+    ]),
+  }),
 });
 
 export const WOD_IDS = Object.freeze(Object.keys(WODS));

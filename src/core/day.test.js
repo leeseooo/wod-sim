@@ -184,7 +184,7 @@ describe('오늘의 훈련', () => {
   it('요일 계획대로 WOD 를 권하고 일요일은 쉬는 날이다', () => {
     const ids = [];
     for (let day = 1; day <= 7; day += 1) ids.push(todayPlan({ ...createDay(), day }).wodId);
-    expect(ids).toEqual(['amrap12', 'intro5', 'fortime3', 'amrap12', 'intro5', 'fortime3', null]);
+    expect(ids).toEqual(['amrap12', 'intro5', 'fortime3', 'sprint8', 'fortime5', 'chipper', null]);
     expect(todayPlan({ ...createDay(), day: 7 }).rest).toBe(true);
     expect(todayPlan({ ...createDay(), day: 8 }).wodId).toBe('amrap12');
   });

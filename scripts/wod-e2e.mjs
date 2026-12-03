@@ -64,11 +64,17 @@ async function playOut() {
   assert.equal(s.wodId, 'fortime3');
   assert.match(await text('#start-desc'), /3라운드 포 타임/);
   assert.equal(await text('#round'), 'ROUND 1 / 3');
-  await page.keyboard.press('KeyW');
-  s = await state();
-  assert.equal(s.wodId, 'amrap12');
+  // STEP 10 에서 WOD 가 늘었다: 스프린트 8분, 5라운드 포 타임, 칩퍼를 지나 12분으로 돌아온다
+  for (const id of ['sprint8', 'fortime5', 'chipper', 'amrap12']) {
+    await page.keyboard.press('KeyW');
+    s = await state();
+    assert.equal(s.wodId, id);
+  }
   assert.equal(await text('#timer'), '12:00');
-  ok('W 키', '12분 → 입문 5분 → 포 타임 → 12분으로 돈다, 설명과 시계가 따라 바뀜');
+  ok(
+    'W 키',
+    '12분 → 입문 5분 → 포 타임 → 스프린트 → 5라운드 → 칩퍼 → 12분으로 돈다, 설명과 시계가 따라 바뀜',
+  );
 }
 
 // 2) 12분 AMRAP 회귀

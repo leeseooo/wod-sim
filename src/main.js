@@ -116,6 +116,7 @@ import {
   sanitizeDay,
   todayPlan,
 } from './core/day.js';
+import { applyMorningEvent, eventLine } from './core/day-events.js';
 import { goalLine, goalProgress, npcContextLines, rivalRecord, myRivalBest } from './core/goals.js';
 import {
   bestMedal,
@@ -347,11 +348,12 @@ function refreshStartLog() {
   const stats = athleteLine(game.athlete);
   const today = dayLine(game.day);
   const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
+  const ev = eventLine(game.day);
   const goal = goalLine({ log: game.log, day: game.day });
   const comp = game.comp
     ? compLine(game.comp.compId, game.career, { log: game.log, day: game.day })
     : '';
-  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}|${goal}|${comp}`;
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}|${ev}|${goal}|${comp}`;
   if (key === startLogKey) return;
   startLogKey = key;
   const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
@@ -361,6 +363,7 @@ function refreshStartLog() {
   const lines = [
     today,
     plan,
+    ev,
     goal,
     comp,
     `능력치 ${stats}`,
@@ -530,8 +533,9 @@ function projectTag(id) {
 function worldDayText() {
   const line = dayLine(game.day);
   const goal = goalLine({ log: game.log, day: game.day });
+  const ev = eventLine(game.day);
   if (game.world.place === 'home')
-    return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}\n${goal}`;
+    return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}\n${goal}${ev ? `\n${ev}` : ''}`;
   if (game.world.place === 'box') return `${line}\n${goal}`;
   return line;
 }
@@ -626,7 +630,7 @@ function sleepNow(instant = false) {
   if (game.busy || wod.phase === 'run') return false;
   releaseAll(game.winput);
   changeView(() => {
-    game.day = sleep(game.day);
+    game.day = applyMorningEvent(sleep(game.day));
     saveDay(safeStorage(), game.day);
     setWodCondition(wod, game.day.condition);
     const plan = todayPlan(game.day);
@@ -1264,6 +1268,11 @@ if (DEV) {
       return { ...game.day };
     },
     sleep: () => sleepNow(true),
+    // 오늘 아침 이벤트(개발용): 없으면 null
+    dayEvent: () => {
+      const line = eventLine(game.day);
+      return line ? { line } : null;
+    },
     // 첫 주 목표와 라이벌 기록(개발용)
     goals: () => {
       const ctx = { log: game.log, day: game.day };

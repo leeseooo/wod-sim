@@ -245,3 +245,47 @@ describe('HUD 모델', () => {
     ]);
   });
 });
+
+describe('STEP 10 새 WOD', () => {
+  it('스프린트 8분은 8분에 끝나고 한 라운드는 31점이다', () => {
+    const w = createWod({ wodId: 'sprint8' });
+    expect(w.clock.timeCapSec).toBe(480);
+    expect(roundPointsOf(w.def)).toBe(31);
+    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'sprint8' });
+    expect(r.t).toBe(480);
+    expect(r.rounds).toBeGreaterThanOrEqual(2);
+    expect(r.completed).toBe(false);
+  });
+
+  it('5라운드 포 타임은 100점이고 제한 안에 완주한다', () => {
+    expect(totalPointsOf(WODS.fortime5)).toBe(100);
+    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'fortime5' });
+    expect(r.completed).toBe(true);
+    expect(r.points).toBe(100);
+    expect(r.t).toBeLessThan(WODS.fortime5.timeCapSec);
+  });
+
+  it('칩퍼는 한 라운드에 80점을 순서대로 끝내고 제한 안에 완주한다', () => {
+    expect(WODS.chipper.rounds).toBe(1);
+    expect(totalPointsOf(WODS.chipper)).toBe(80);
+    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'chipper' });
+    expect(r.completed).toBe(true);
+    expect(r.points).toBe(80);
+    expect(r.t).toBeLessThan(WODS.chipper.timeCapSec);
+  });
+
+  it('새 WOD 도 id 와 version 이 정의되고 기존 판과 겹치지 않는다', () => {
+    for (const id of ['sprint8', 'fortime5', 'chipper']) {
+      expect(WODS[id].id).toBe(id);
+      expect(WODS[id].version).toBeGreaterThanOrEqual(1);
+      expect(isWodId(id)).toBe(true);
+    }
+    expect(new Set(WOD_IDS).size).toBe(WOD_IDS.length);
+  });
+
+  it('주간 계획이 가리키는 WOD 는 모두 정의돼 있다', async () => {
+    const { WEEK_PLAN } = await import('./day.js');
+    for (const id of WEEK_PLAN) if (id) expect(isWodId(id)).toBe(true);
+    expect(new Set(WEEK_PLAN.filter(Boolean)).size).toBeGreaterThanOrEqual(5);
+  });
+});

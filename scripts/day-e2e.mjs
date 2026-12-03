@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
 import { afterRun, createDay, sleep, TUNE } from '../src/core/day.js';
+import { applyMorningEvent } from '../src/core/day-events.js';
 import { TUNE as STAMINA } from '../src/core/stamina.js';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/index.html';
@@ -175,7 +176,7 @@ for (let d = 1; d <= 3; d += 1) {
     );
   }
   await goHomeAndSleep();
-  expected = sleep(expected);
+  expected = applyMorningEvent(sleep(expected)); // STEP 10: 아침 이벤트가 컨디션을 조금 바꾼다
   const next = await day();
   assert.equal(next.day, d + 1);
   assert.equal(next.runs, 0);
