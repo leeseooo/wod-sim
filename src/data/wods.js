@@ -1,6 +1,7 @@
 // WOD 정의 데이터. 판이 시작될 때 코어에 주입하고, 판이 도는 동안은 바뀌지 않는다.
 // 새 WOD 는 여기에 한 항목을 더하면 된다(운동은 core/wod.js 의 deadlift, burpee, rowing 세 가지).
 //
+//   version     점수 규칙이나 목표를 바꾸면 올린다(훈련일지에 같이 남아 옛 기록과 구분한다)
 //   type        'amrap' 시간 안에 최대한 많이 | 'fortime' 정해진 라운드를 가장 빨리
 //   timeCapSec  시간 제한(초). fortime 에서는 이 안에 못 끝내면 CAP 으로 기록한다
 //   rounds      fortime 의 라운드 수(amrap 은 쓰지 않는다)
@@ -13,6 +14,7 @@ export const WODS = Object.freeze({
   // 기존 판. 점수와 순서를 회귀 기준으로 삼는다(바꾸지 않는다)
   amrap12: Object.freeze({
     id: 'amrap12',
+    version: 1,
     name: '12분 AMRAP',
     short: '12분 AMRAP',
     type: 'amrap',
@@ -27,6 +29,7 @@ export const WODS = Object.freeze({
   // 입문용 짧은 판: 한 라운드가 절반이고 5분이다
   intro5: Object.freeze({
     id: 'intro5',
+    version: 1,
     name: '입문 5분 AMRAP',
     short: '입문 5분',
     type: 'amrap',
@@ -41,6 +44,7 @@ export const WODS = Object.freeze({
   // 완주 시간으로 겨루는 판: 3라운드, 10분 안에 끝내야 한다
   fortime3: Object.freeze({
     id: 'fortime3',
+    version: 1,
     name: '3라운드 포 타임',
     short: '3라운드 포 타임',
     type: 'fortime',

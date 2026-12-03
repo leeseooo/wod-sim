@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frameDt, splitDt } from './core/clock.js';
-import { isWodId, nextWodId } from './data/wods.js';
+import { getWod, isWodId, nextWodId } from './data/wods.js';
 import { boardLinesOf } from './hud/model.js';
 import { isMuted, setMuted } from './hud/voice.js';
 import {
@@ -91,10 +91,21 @@ import {
   purchase,
   rewardLine,
   saveWallet,
-  settleRun,
   summarizeWod,
   unequip,
 } from './core/economy.js';
+import {
+  bestLine,
+  bestOf,
+  bestsOf,
+  entryFromWod,
+  loadLog,
+  recentEntries,
+  recordLine,
+  saveLog,
+  scoreText,
+  settleOnce,
+} from './core/training-log.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
@@ -147,7 +158,11 @@ const game = {
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
   settled: false, // 끝난 판의 보상을 이미 지갑에 넣었는가(판이 끝날 때 한 번만)
+  log: loadLog(safeStorage()), // 훈련일지(core/training-log.js, 저장한다). 같은 runId 는 보상을 두 번 주지 않는다
+  runId: null, // 지금 판의 id(기록이 걸린 판이 시작되면 생기고, 다시 준비 상태가 되면 비운다)
+  runSeq: 0, // 같은 밀리초에 판이 둘 생겨도 id 가 다르게
   lastReward: null, // 가장 최근 판에서 받은 보상(원, 경험치, 레벨 오름)
+  lastRecord: null, // 가장 최근 판의 기록 상태({ kind: 'first' | 'pb' | null, prev })
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
@@ -247,6 +262,7 @@ function emit(events) {
 // stepWod 한 번. 쌓인 방향키는 첫 조각에만 넘긴다(지금 실제 시각에 눌린 것이라 한 번만 센다).
 function stepOnce(raw, dt) {
   const before = wod.phase;
+  if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
   emit(stepWod(wod, raw, dt, game.keys.splice(0)));
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
@@ -274,22 +290,73 @@ const wardrobe = createWardrobe({
   onRecreate: () => openCharacterCreator(),
 });
 
-// 판이 끝난 순간 한 번만 결과를 지갑에 반영하고 결과 화면 한 줄에 보여 준다. 판이 다시 시작되면 표시를 비운다.
+// 시작 화면의 훈련일지 글: 지금 조건(WOD, 조작, 바벨 무게)의 내 최고와 최근 세 판. 바뀔 때만 DOM 을 만진다.
+let startLogKey = '';
+function refreshStartLog() {
+  const el = document.getElementById('start-log');
+  if (!el || wod.phase !== 'ready' || wod.practice) return;
+  const lb = totalLb(game.barbell);
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}`;
+  if (key === startLogKey) return;
+  startLogKey = key;
+  const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
+  const recent = recentEntries(game.log, 3).map(
+    (e) => `${getWod(e.wodId).short} ${scoreText(e)} (${e.mode}, ${e.totalLb} lb)`,
+  );
+  const lines = [bestLine(best), ...(recent.length ? ['최근 기록', ...recent] : [])].filter(
+    Boolean,
+  );
+  el.textContent = lines.join('\n');
+  el.hidden = lines.length === 0;
+}
+
+// 판 id: 기록이 걸린 판마다 하나. 시각과 순번으로 만든다(코어는 시계를 모르니 여기서 만든다).
+function newRunId() {
+  game.runSeq += 1;
+  return `r${Date.now().toString(36)}-${game.runSeq.toString(36)}`;
+}
+
+// 판이 끝난 순간 한 번만 결과를 지갑과 훈련일지에 반영하고 결과 화면에 보여 준다. 판이 다시 준비 상태가 되면 표시를 비운다.
+// settled 는 실행 중에만 있는 표시라, 같은 runId 가 일지에 있으면 한 번 더 불려도 보상을 주지 않는다.
 function settleRunIfDone() {
   const line = document.getElementById('res-reward');
+  const bestEl = document.getElementById('res-best');
   if (wod.phase !== 'done') {
     game.settled = false;
+    if (wod.phase === 'ready') game.runId = null;
     if (line && line.textContent) line.textContent = '';
+    if (bestEl && bestEl.textContent) bestEl.textContent = '';
+    if (bestEl) bestEl.hidden = true;
     return;
   }
   if (game.settled) return;
   game.settled = true;
   const summary = summarizeWod(wod);
   if (!summary) return;
-  const { wallet, reward } = settleRun(game.wallet, summary);
-  setWallet(wallet);
-  game.lastReward = reward;
-  if (line) line.textContent = rewardLine(reward);
+  game.runId ??= newRunId();
+  const runId = game.runId;
+  const r = settleOnce(game.wallet, game.log, runId, summary, ({ wallet, reward }) =>
+    entryFromWod(wod, {
+      runId,
+      at: Date.now(),
+      totalLb: totalLb(game.barbell),
+      reward,
+      level: wallet.level,
+      form: summary.form,
+    }),
+  );
+  if (!r.ok) return;
+  setWallet(r.wallet);
+  game.log = r.log;
+  saveLog(safeStorage(), game.log);
+  game.lastReward = r.reward;
+  game.lastRecord = r.record;
+  if (line) line.textContent = rewardLine(r.reward);
+  if (bestEl) {
+    const text = recordLine(r.record, bestOf(game.log, r.entry));
+    bestEl.textContent = text;
+    bestEl.hidden = !text;
+  }
 }
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
@@ -327,6 +394,7 @@ function drawGym() {
         restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
       });
   }
+  refreshStartLog();
   game.boxFx?.setTimer(clockText(wod));
   game.boxFx?.setBoard(boardLinesOf(wod.def));
   view.renderer.render(view.scene, view.camera);
@@ -511,6 +579,7 @@ function chooseNextWod() {
 
 function restart() {
   resetWod(wod);
+  game.runId = null; // 포기하거나 다시 하면 그 판의 id 는 버린다
   game.swallow = game.pull; // 누르고 있던 스페이스로 바로 시작하지 않는다
   game.bot = null;
   game.keys.length = 0;
@@ -580,6 +649,7 @@ window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (!game.ready) return; // 불러오는 동안은 시작할 수 없다
     if (wod.phase === 'ready' && !wod.free && !wod.practice) {
+      game.runId = null; // 새 판은 새 id 를 받는다(옛 판 id 를 물려받지 않게)
       startWod(wod);
       game.swallow = true;
     }
@@ -752,7 +822,10 @@ if (DEV) {
       if (!down) game.swallow = false;
     },
     start: () => {
-      if (wod.phase === 'ready') startWod(wod);
+      if (wod.phase === 'ready') {
+        game.runId = null;
+        startWod(wod);
+      }
       wod.free = false;
       draw();
     },
@@ -994,6 +1067,18 @@ if (DEV) {
   Object.assign(hooks, {
     wallet: walletSnapshot,
     lastReward: () => game.lastReward,
+    // 훈련일지(개발용): 항목, 조건별 최고 기록, 가장 최근 기록 상태. retrySettle 은 settled 표시를 지우고 정산을 다시 부른다(중복 보상 시험).
+    trainingLog: () => ({
+      entries: game.log.entries.map((e) => ({ ...e })),
+      bests: bestsOf(game.log).map((e) => ({ ...e })),
+      lastRecord: game.lastRecord ? { kind: game.lastRecord.kind } : null,
+      runId: game.runId,
+    }),
+    retrySettle: () => {
+      game.settled = false;
+      settleRunIfDone();
+      return { wallet: walletSnapshot(), entries: game.log.entries.length };
+    },
     walletAddYen: (amount) => {
       setWallet(addYen(game.wallet, amount));
       return walletSnapshot();
