@@ -122,6 +122,7 @@ let townKit = null;
     installTownData(data);
     townKit = await loadTownKit(THREE, new GLTFLoader(), {
       trees: new URL('../public/models/town-trees.glb', import.meta.url).href,
+      props: new URL('../public/models/town-props.glb', import.meta.url).href,
     });
   }
 }

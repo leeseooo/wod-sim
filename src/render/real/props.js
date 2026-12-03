@@ -22,11 +22,23 @@ import { toGeometry } from './to-geometry.js';
 const AD_COLORS = [0xe9e4d6, 0xf2d27a, 0xbcd8ee, 0xe9b8b0, 0xcfe6cf].map((h) => col(h));
 
 // 고정 소품을 청크 싱크에 쌓는다. plan 은 planProps 의 결과.
-export function emitProps(sink, plan, { signs, heightAt }) {
+// kit 에 가로등, 신호등이 있으면 그것을 쌓고 없으면 코드로 만든 모양을 쌓는다.
+export function emitProps(sink, plan, { signs, heightAt, kit = null }) {
   const P = (x, z) => sink.mesh('props', x, z);
   const S = (x, z) => sink.mesh('signs', x, z);
-  for (const l of plan.lamps) addStreetLamp(P(l.x, l.z), { ...l, y: heightAt(l.x, l.z) });
-  for (const s of plan.signals) addSignalPole(P(s.x, s.z), { ...s, y: heightAt(s.x, s.z) });
+  const pk = kit?.props;
+  for (const l of plan.lamps) {
+    const o = { ...l, y: heightAt(l.x, l.z) };
+    // 팔이 길 쪽(dx, dz)을 보게 돌린다: 지역 +x 가 (dx, dz) 가 되는 각
+    if (pk?.has('lamp')) pk.emit(P(l.x, l.z), 'lamp', { ...o, ry: Math.atan2(-l.dz, l.dx) });
+    else addStreetLamp(P(l.x, l.z), o);
+  }
+  for (const s of plan.signals) {
+    const o = { ...s, y: heightAt(s.x, s.z) };
+    const part = s.red ? 'signal_red' : 'signal_green';
+    if (pk?.has(part)) pk.emit(P(s.x, s.z), part, { ...o, ry: Math.atan2(-s.fz, s.fx) });
+    else addSignalPole(P(s.x, s.z), o);
+  }
   for (const p of plan.plates) {
     addNamePlate(P(p.x, p.z), {
       x: p.x,
@@ -258,9 +270,12 @@ export function createInstancedProps(THREE, plan, mats, heightAt = () => 0, kit 
         ry: c.ry,
         tint: linearRgb(c.color).map((v) => Math.max(0.045, v)),
       }));
-    const md = new MeshData();
-    buildCarKind(md, kind);
-    const geo = toGeometry(THREE, md);
+    let geo = kit?.props?.carGeometry(kind) ?? null;
+    if (!geo) {
+      const md = new MeshData();
+      buildCarKind(md, kind);
+      geo = toGeometry(THREE, md);
+    }
     geos.push(geo);
     const set = new InstSet(THREE, geo, mats.car, items, { tint: true });
     set.kind = kind;

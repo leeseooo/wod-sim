@@ -58,7 +58,7 @@ export function createRealTown(THREE, data, opts = {}) {
     plans: bres.plans,
     junctions: roadRes.junctions,
   });
-  emitProps(sink, plan, { signs, heightAt });
+  emitProps(sink, plan, { signs, heightAt, kit: opts.kit });
   M.flushSigns();
 
   const stats = { ...chunkStats(sink), buildings: bres.list.length, buildMs: 0 };

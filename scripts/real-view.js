@@ -34,7 +34,10 @@ const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.5, 1500);
 const t0 = performance.now();
 // window.__noKit 이 참이면(점검 스크립트가 미리 넣는다) 외부 모델 묶음 없이 코드로 만든 모양으로 그린다(전후 비교용)
 const kit = !window.__noKit
-  ? await loadTownKit(THREE, new GLTFLoader(), { trees: '/wod-sim/public/models/town-trees.glb' })
+  ? await loadTownKit(THREE, new GLTFLoader(), {
+      trees: '/wod-sim/public/models/town-trees.glb',
+      props: '/wod-sim/public/models/town-props.glb',
+    })
   : null;
 const town = createRealTown(THREE, data, { kit });
 const buildMs = performance.now() - t0;
@@ -77,7 +80,7 @@ function placeCamera() {
     spec.height,
     tz + Math.cos(view.yaw) * spec.back,
   );
-  camera.lookAt(tx, 0, tz);
+  camera.lookAt(tx, view.lookY ?? 0, tz);
   camera.updateMatrixWorld();
 }
 function step(dt = 1 / 60) {
@@ -160,6 +163,14 @@ function pickScenes() {
   if (pr?.cars?.length) {
     const c = dense(pr.cars, 12);
     out.cars = { x: c.x, z: c.z + 3 };
+  }
+  if (pr?.lamps?.length) {
+    const l = dense(pr.lamps, 25);
+    out.lamps = { x: l.x, z: l.z + 4 };
+  }
+  if (pr?.signals?.length) {
+    const g = dense(pr.signals, 25);
+    out.signals = { x: g.x, z: g.z + 5 };
   }
   if (pr?.trees?.length) {
     const t = dense(pr.trees, 10);
