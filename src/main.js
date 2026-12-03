@@ -116,6 +116,7 @@ import {
   sanitizeDay,
   todayPlan,
 } from './core/day.js';
+import { goalLine, goalProgress, npcContextLines, rivalRecord, myRivalBest } from './core/goals.js';
 import {
   bestLine,
   bestOf,
@@ -204,6 +205,9 @@ const game = {
 setWodAthlete(wod, game.athlete); // 저장돼 있던 능력치를 첫 판에 입힌다
 setWodCondition(wod, game.day.condition); // 저장돼 있던 컨디션을 첫 판에 입힌다
 syncWodLoad(); // 저장돼 있던 원판 구성으로 첫 판의 중량을 정한다
+// NPC 가 일지와 날짜를 보고 상황 대사를 한다(코치 목표와 피드백, 라이벌 기록). 말을 걸 때마다 지금 상태로 계산한다.
+game.box.talk.provider = (id, phase) =>
+  npcContextLines(id, phase, { log: game.log, day: game.day });
 
 // 바벨 원판 구성을 바꾼다(패널과 개발 훅이 같은 길로). 저장하고 3D 에 바로 반영한다.
 function setBarbell(next) {
@@ -326,7 +330,8 @@ function refreshStartLog() {
   const stats = athleteLine(game.athlete);
   const today = dayLine(game.day);
   const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
-  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}`;
+  const goal = goalLine({ log: game.log, day: game.day });
+  const key = `${wod.def.id}|${wod.mode}|${lb}|${game.log.entries.length}|${stats}|${today}|${plan}|${goal}`;
   if (key === startLogKey) return;
   startLogKey = key;
   const best = bestOf(game.log, { wodId: wod.def.id, mode: wod.mode, totalLb: lb });
@@ -336,6 +341,7 @@ function refreshStartLog() {
   const lines = [
     today,
     plan,
+    goal,
     `능력치 ${stats}`,
     bestLine(best),
     ...(recent.length ? ['최근 기록', ...recent] : []),
@@ -471,8 +477,11 @@ function projectTag(id) {
 // 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련 줄이 한 줄 더 붙는다
 function worldDayText() {
   const line = dayLine(game.day);
-  if (game.world.place !== 'home') return line;
-  return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}`;
+  const goal = goalLine({ log: game.log, day: game.day });
+  if (game.world.place === 'home')
+    return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}\n${goal}`;
+  if (game.world.place === 'box') return `${line}\n${goal}`;
+  return line;
 }
 
 // 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
@@ -1169,6 +1178,18 @@ if (DEV) {
       return { ...game.day };
     },
     sleep: () => sleepNow(true),
+    // 첫 주 목표와 라이벌 기록(개발용)
+    goals: () => {
+      const ctx = { log: game.log, day: game.day };
+      return {
+        ...goalProgress(ctx),
+        line: goalLine(ctx),
+        rival: { record: rivalRecord(game.day.day), mine: myRivalBest(game.log) },
+      };
+    },
+    // 지금 NPC 가 할 상황 대사(개발용)
+    npcLines: (id, phase = 'before') =>
+      npcContextLines(id, phase, { log: game.log, day: game.day }),
     athlete: () => ({ ...game.athlete, last: game.lastGrowth ? { ...game.lastGrowth } : null }),
     // 능력치를 직접 정한다(시험용). 판이 도는 중에는 못 바꾼다.
     setAthlete: (a) => {
