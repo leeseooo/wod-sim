@@ -26,3 +26,29 @@ export const CMD_TUNE = {
 
 // 기술 점수 = 100 × (PERFECT + 0.7 GOOD + 0.2 BAD) / 전체 판정 수(MISS 포함)
 export const FORM_WEIGHT = { perfect: 1, good: 0.7, bad: 0.2, miss: 0 };
+
+// ---------- 조작 C2: 쥐고 갈아 누르기 (A 의 쥐는 손맛 + C 의 커맨드 판정) ----------
+// 방향키를 쥐고 있는 동안 동작이 진행되고, 체크포인트에서 다음 키로 갈아 누르는 순간이 판정이다.
+// judged 가 false 인 단계는 쥐기만 하면 시작하고 판정이 없다. centerSec 은 체크포인트 도착(기준 순간)에서 완벽한 갈아 누르기까지의 시간이다.
+export const HOLD_STEPS = {
+  deadlift: [
+    { id: 'knee', key: 'ArrowUp', label: '↑', cue: '쥐고 올리기', cap: 0.45, judged: false },
+    { id: 'hip', key: 'ArrowRight', label: '→', cue: '엉덩이 펴기', cap: 0.82, centerSec: 0.7, judged: true },
+    { id: 'lockout', key: 'ArrowUp', label: '↑', cue: '락아웃', cap: 1, centerSec: 0.6, judged: true },
+  ],
+  // 버피: ↓ 를 쥐고 가슴이 닿으면 놓는다(판정 없음). 발을 당긴 뒤 신호가 뜨면 ↑ 를 눌러 점프하고, 오를 때까지 쥔다.
+  // 점프의 centerSec 은 발을 당겨 신호가 뜬 순간에서 완벽한 타이밍까지의 시간이다.
+  burpee: [
+    { id: 'down', key: 'ArrowDown', label: '↓', cue: '쥐고 내려가기', judged: false },
+    { id: 'jump', key: 'ArrowUp', label: '↑', cue: '점프', centerSec: 0.3, judged: true },
+  ],
+  // 로잉: 첫 당김은 판정 없이 시작한다. 이후 회복해 캐치에 닿으면 ↓ 를 눌러 다음 스트로크를 시작하고 피니시까지 쥔다.
+  // centerSec 은 캐치에 닿은 순간에서 완벽한 타이밍까지의 시간이다.
+  rowing: [{ id: 'stroke', key: 'ArrowDown', label: '↓', cue: '당기기', centerSec: 0.4, judged: true }],
+};
+
+export const HOLD_TUNE = {
+  graceSec: 0.3, // TUNE: 쥔 키를 놓쳐도 이만큼은 이어진다(키를 갈아 쥐는 틈)
+  lockoutGraceSec: 0.08, // TUNE: 락아웃에서 놓쳐도 이어지는 시간. 렙이 나올 때까지 쥐어야 하므로 짧다
+  slackMul: 1.5, // TUNE: 코어의 판정 여유(가슴 닿기, 점프 높이) 배율. 클수록 No Rep 이 덜 난다
+};
