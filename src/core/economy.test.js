@@ -153,6 +153,15 @@ describe('운동 결과 요약', () => {
     w.cmd.stats.perfect = 0;
     expect(summarizeWod(w).form).toBe(100);
   });
+
+  it('조작 C2 도 판정으로 기술 점수를 계산한다', () => {
+    const w = createWod({ mode: 'C2' });
+    w.phase = 'done';
+    w.cmdBank.perfect = 3;
+    w.cmd.stats.good = 1;
+    expect(summarizeWod(w).form).toBe(93);
+    expect(summarizeWod(w).mode).toBe('C2');
+  });
 });
 
 describe('지갑', () => {

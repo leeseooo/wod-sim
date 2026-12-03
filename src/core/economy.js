@@ -80,7 +80,7 @@ export function summarizeWod(w) {
     burpee: w.reps?.burpee ?? 0,
     rowM: Math.floor(w.rowMeters ?? 0),
     mode: w.mode,
-    form: w.mode === 'C' ? formScore(stats) : null, // 조작 C 만 기술 점수가 있다(0..100, 없으면 null)
+    form: w.mode === 'C' || w.mode === 'C2' ? formScore(stats) : null, // 조작 C 와 C2 만 기술 점수가 있다(0..100, 없으면 null)
   };
 }
 
