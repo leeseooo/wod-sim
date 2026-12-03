@@ -35,6 +35,8 @@ import {
 import { lookFrom } from './core/player-look.js';
 import { createWardrobe } from './hud/wardrobe.js';
 import { createHelp } from './hud/help.js';
+import { downloadText } from './hud/save-panel.js';
+import { showReloadBanner } from './hud/reload-banner.js';
 import { canOpenHelp, shouldAutoOpenIntro } from './hud/help-model.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
 import { worldHudModel } from './hud/world-model.js';
@@ -161,6 +163,16 @@ import {
   settleOnce,
 } from './core/training-log.js';
 import { commitPair, needsRetry, reconcileWallet, walletIsInvalid } from './core/save-pair.js';
+import {
+  applyImport,
+  buildSaveFile,
+  confirmText,
+  isSaveKeyChange,
+  parseSaveFile,
+  planImport,
+  rejectMessage,
+  saveFileName,
+} from './core/save-file.js';
 
 // 개발 설정(시드, test, debug)은 쿼리가 아니라 import.meta.env.DEV 와 훅으로만 연다.
 const DEV = import.meta.env.DEV;
@@ -171,12 +183,18 @@ const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아
 const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
 
 // localStorage 는 막혀 있을 수 있다(접근만 해도 던지는 브라우저가 있다). 못 쓰면 null.
-function safeStorage() {
+function realStorage() {
   try {
     return window.localStorage;
   } catch {
     return null;
   }
+}
+// 저장 파일을 가져온 뒤, 또는 다른 창이 저장을 바꾼 뒤에는 새로고침이 올 때까지 이 탭이 옛 상태로 저장을
+// 덮어쓰지 못하게 저장소를 닫는다.
+let storageFrozen = false;
+function safeStorage() {
+  return storageFrozen ? null : realStorage();
 }
 
 const canvas = document.getElementById('stage');
@@ -440,7 +458,86 @@ const help = createHelp({
   onClose: () => {
     if (!game.settings.introSeen) setSettings({ introSeen: true });
   },
+  save: {
+    exportSave: exportSaveFile,
+    prepareImport: (text) => {
+      const r = prepareImport(text);
+      return r.ok ? { ok: true, message: r.message, commit: () => commitImport(r.parsed) } : r;
+    },
+  },
 });
+// ---- 저장 파일(STEP 16): 내보내기와 가져오기. 검증과 적용은 core/save-file.js, 여기는 연결만 한다. ----
+const failure = (reason, extra = {}) => ({
+  ok: false,
+  reason,
+  message: rejectMessage(reason, extra.key),
+  ...extra,
+});
+
+// 다른 창(같은 브라우저의 다른 탭)이 이 게임의 저장을 바꾸면, 이 탭의 메모리는 낡은 것이 된다. 그대로 두면 다음 저장이
+// 다른 창의 저장을 덮어쓰니 저장소를 닫고 새로고침을 안내한다. 이 탭 자신의 쓰기는 이 이벤트를 일으키지 않는다.
+window.addEventListener('storage', (e) => {
+  if (storageFrozen) return;
+  const real = realStorage();
+  if (!real || (e.storageArea && e.storageArea !== real)) return;
+  if (!isSaveKeyChange(e.key)) return;
+  storageFrozen = true;
+  showReloadBanner('다른 창에서 저장이 바뀌었어요. 새로고침해 주세요');
+});
+
+// 지금 저장소의 허용 키를 파일 글로 만든다. 내보내기는 읽기만 해야 하니 저장소가 닫힌 탭에서는 밀려 있던
+// 지갑과 일지 쌍을 다시 쓰지 않는다(낡은 메모리로 새 저장을 덮을 수 있다).
+function buildSaveText() {
+  if (game.pairDirty && !storageFrozen)
+    game.pairDirty = needsRetry(commitPair(realStorage(), game.wallet, game.log));
+  const now = new Date();
+  const r = buildSaveFile(realStorage(), { exportedAt: now.toISOString() });
+  if (!r.ok) return failure(r.reason, { key: r.key });
+  return { ok: true, text: r.text, fileName: saveFileName(now), count: r.count };
+}
+
+function exportSaveFile() {
+  const r = buildSaveText();
+  if (!r.ok) return r;
+  try {
+    downloadText(r.fileName, r.text);
+  } catch {
+    return failure('download');
+  }
+  // 브라우저가 실제로 파일을 저장했는지는 알 수 없다(막히거나 취소될 수 있다). 시작했다는 것까지만 말한다.
+  return { ok: true, message: `내려받기를 시작했어요: ${r.fileName}` };
+}
+
+// 파일 글을 검증하고 무엇이 바뀌는지 만든다. 저장은 건드리지 않는다.
+function prepareImport(text) {
+  if (wod.phase === 'run' || game.busy) return failure('busy');
+  if (!realStorage()) return failure('no-storage');
+  const parsed = parseSaveFile(text);
+  if (!parsed.ok) return failure(parsed.reason, { key: parsed.key });
+  const plan = planImport(parsed, realStorage());
+  return { ok: true, parsed, plan, message: confirmText(plan) };
+}
+
+// 가져온 저장을 쓰고 페이지를 새로고침한다. 새로고침이 가장 안전한 이유: 지갑, 일지, 능력치, 하루, 대회, 프로필, 원판 구성이
+// 메모리에 따로따로 올라가 있고 모델과 화면에도 입혀져 있어서, 하나씩 다시 읽어 맞추면 빠뜨리기 쉽다. 새로고침하면
+// 평소 시작과 똑같은 길로 저장을 읽으니 지갑과 일지 보정(reconcileWallet)도 그대로 돈다. 저장을 쓴 직후 저장소를 닫아
+// 옛 메모리 상태가 새 저장을 덮어쓰지 못하게 한다. 새로고침이 몇 초 안에 안 되면(브라우저가 막는 등) 조용히 멈춰 있지
+// 않도록 「새로고침해 주세요」 띠를 띄운다. reloadMs 가 null 이면 새로고침도 띠도 없다(시험용).
+function commitImport(
+  parsed,
+  { reloadMs = 700, reload = () => window.location.reload(), bannerMs = 3000 } = {},
+) {
+  if (wod.phase === 'run' || game.busy) return failure('busy');
+  const r = applyImport(realStorage(), parsed);
+  if (!r.ok) return failure(r.reason, { key: r.key });
+  storageFrozen = true;
+  if (reloadMs !== null) {
+    setTimeout(reload, reloadMs);
+    setTimeout(() => showReloadBanner('저장을 가져왔어요. 새로고침해 주세요'), reloadMs + bannerMs);
+  }
+  return { ok: true, wrote: r.wrote, message: '가져왔어요. 잠시 뒤 다시 시작해요' };
+}
+
 function tryOpenHelp() {
   const ok = canOpenHelp({
     phase: game.scene === SCENE_GYM ? wod.phase : 'ready',
@@ -1466,6 +1563,21 @@ if (DEV) {
     openHelp: () => tryOpenHelp(),
     closeHelp: () => help.close(),
     helpOpen: () => help.isOpen(),
+    // 저장 파일(개발용): exportSave 는 내려받기 없이 파일 글만 돌려준다. importSave 는 글을 검증해 적용하고(기본은 새로고침까지),
+    // dryRun 이면 바뀔 내용만 돌려주고 저장은 건드리지 않는다. reload: false 면 적용만 하고 새로고침하지 않는다.
+    exportSave: () => buildSaveText(),
+    // stuck: true 면 새로고침이 일어나지 않는 척한다(새로고침 안내 띠 시험용). bannerMs 로 띠가 뜨는 때를 줄인다.
+    importSave: (text, { dryRun = false, reload = true, stuck = false, bannerMs } = {}) => {
+      const r = prepareImport(text);
+      if (!r.ok) return r;
+      if (dryRun) return { ok: true, message: r.message, plan: r.plan };
+      const c = commitImport(r.parsed, {
+        reloadMs: reload ? 300 : null,
+        ...(stuck ? { reload: () => {} } : {}),
+        ...(bannerMs !== undefined ? { bannerMs } : {}),
+      });
+      return c.ok ? { ...c, plan: r.plan } : c;
+    },
     settings: () => ({ ...game.settings, reduced: reducedNow() }),
     setSettings: (patch) => ({ ...setSettings(patch), reduced: reducedNow() }),
     // 그리기 부담(개발용): 마지막 그리기의 호출 수와 삼각형, 메모리에 올라간 것, 프레임 시간. reset 이면 집계를 비운다.

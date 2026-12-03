@@ -17,6 +17,13 @@
   box-sizing: border-box;
   width: min(760px, 100%);
   max-height: 100%;
+  /* 저장 칸이 더해져 길어져도 본문만 스크롤되고 닫기 줄은 늘 보인다. 바깥(.hp)의 위아래 여백(안전 영역 포함)을 뺀 높이다. */
+  max-height: calc(
+    100vh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))
+  );
+  max-height: calc(
+    100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))
+  );
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
@@ -99,6 +106,7 @@
   margin-right: 4px;
 }
 .hp-toggle,
+.hp-save-btn,
 .hp-close {
   padding: 8px 14px;
   border-radius: 10px;
@@ -111,6 +119,7 @@
   cursor: pointer;
 }
 .hp-toggle:hover,
+.hp-save-btn:hover,
 .hp-close:hover {
   background: rgba(159, 212, 255, 0.26);
 }
@@ -131,6 +140,51 @@
 .hp-hint b {
   color: #ffd166;
 }
+/* 저장 옮기기: 설정 아래 한 줄. 단추 둘과 안내 한 줄만 둔다. */
+.hp-save {
+  grid-column: 1 / -1;
+}
+.hp-save-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hp-save-row[hidden] {
+  display: none;
+}
+.hp-save-title {
+  margin: 0 4px 0 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffd166;
+}
+.hp-save-btn {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.hp-save-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8e99ab;
+}
+.hp-save-note {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #b9c2d0;
+}
+.hp-save-note[data-tone='ok'] {
+  color: #8be8a0;
+}
+.hp-save-note[data-tone='warn'] {
+  color: #ffd166;
+}
+.hp-save-note[data-tone='bad'] {
+  color: #ff9c9c;
+}
 @media (max-width: 560px) {
   .hp-set {
     grid-auto-flow: row;
@@ -147,4 +201,34 @@ html.reduce-motion *::after {
   transition-duration: 0.001ms !important;
   transition-delay: 0s !important;
   scroll-behavior: auto !important;
+}
+/* 저장이 바뀌어 새로고침이 필요할 때 위에 띄우는 띠 */
+.rb {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(24, 28, 36, 0.96);
+  border: 2px solid #ffd166;
+  color: #f2f2f2;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+}
+.rb-btn {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 2px solid #9fd4ff;
+  background: rgba(159, 212, 255, 0.14);
+  color: #f2f2f2;
+  font: inherit;
+  cursor: pointer;
 }

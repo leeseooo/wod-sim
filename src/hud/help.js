@@ -7,8 +7,10 @@
 //   getView(): { sound: '켬' | '끔', motion: '줄임 ...' } 지금 설정 글.
 //   onToggle('sound' | 'motion'): 설정을 바꾸고 저장하는 일은 부르는 쪽이 한다. 바뀐 뒤 help.refresh() 가 글을 다시 그린다.
 //   onClose(): 닫혔을 때(첫 안내를 봤다고 적는 일 등)
+//   save: { exportSave, prepareImport } 저장 내보내기와 가져오기(hud/save-panel.js). 없으면 그 칸을 만들지 않는다.
 // help.open() / close() / refresh() / isOpen()
 import { HELP_KEY_HINTS, HELP_SECTIONS, HELP_TITLE, helpIntent } from './help-model.js';
+import { createSavePanel } from './save-panel.js';
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -28,7 +30,7 @@ function button(cls, text, onClick) {
   return b;
 }
 
-export function createHelp({ getView, onToggle, onClose }) {
+export function createHelp({ getView, onToggle, onClose, save = null }) {
   let root = null;
   let nodes = null;
 
@@ -67,6 +69,7 @@ export function createHelp({ getView, onToggle, onClose }) {
     motion.dataset.setting = 'motion';
     set.append(sound, motion);
     body.append(set);
+    if (save) body.append(createSavePanel(save).el);
 
     const foot = el('div', 'hp-foot');
     const hints = el('div', 'hp-hints');
