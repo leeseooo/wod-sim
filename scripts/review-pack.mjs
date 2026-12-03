@@ -1,5 +1,6 @@
 // 검수 자료 묶음: ChatGPT 검수에 그래픽, 애니메이션, 조작감까지 보이도록 플레이 영상과 스크린샷을 만든다(개발 서버가 떠 있어야 한다).
-// 사용: node scripts/review-pack.mjs [url] [male|female]   기본 http://127.0.0.1:5173/index.html male
+// 사용: node scripts/review-pack.mjs [url] [male|female] [A|C2|B|C]   기본 http://127.0.0.1:5173/index.html male A
+// 조작을 주면 박스 연습과 WOD 를 그 조작으로 돌리고(C2 는 쥔 방향키를 봇이 갈아 누른다) 폴더 이름 끝에 조작을 붙인다.
 // 결과: review-pack/<브랜치>@<커밋>/ 안에 play.mp4, 스크린샷, SUMMARY.md. review-pack/ 은 git 에 올리지 않는다(.gitignore). 사람이 ChatGPT 대화에 직접 첨부한다.
 //
 // 영상은 실제 시간으로 흐른다(건너뛰지 않는다): 집 걷기, 동네 걷기, 연습 3종(데드리프트, 버피, 로잉) 각 12~15초(스크린샷은 시작, 중간, 끝 무렵), WOD 앞 25초, 결과 화면.
@@ -12,10 +13,11 @@ import { chromium } from 'playwright-core';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/index.html';
 const sex = process.argv[3] === 'female' ? 'female' : 'male';
+const control = ['B', 'C', 'C2'].includes(process.argv[4]) ? process.argv[4] : 'A';
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD').replace(/[^\w.-]+/g, '-');
 const sha = git('rev-parse', '--short', 'HEAD');
-const outDir = path.resolve('review-pack', `${branch}@${sha}-${sex}`);
+const outDir = path.resolve('review-pack', `${branch}@${sha}-${sex}${control === 'A' ? '' : `-${control}`}`);
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -103,6 +105,7 @@ try {
   await page.waitForSelector('#plates:not([hidden])', { timeout: 8000 });
   await page.waitForTimeout(1500);
   await shot('03-box-ready', '박스 안, 시작 대기');
+  await hook((m) => window.__wodSim.setMode(m), control);
   await hook(() => window.__wodSim.setManual(true));
   for (const [ex, sec] of [
     ['deadlift', 15],
@@ -188,11 +191,11 @@ const sizeMb = (f) => (fs.statSync(f).size / 1048576).toFixed(1);
 fs.writeFileSync(
   path.join(outDir, 'SUMMARY.md'),
   [
-    `# 검수 자료 (${branch}@${sha}, 캐릭터 ${sex})`,
+    `# 검수 자료 (${branch}@${sha}, 캐릭터 ${sex}, 조작 ${control})`,
     '',
     `- 영상: ${mp4 ? `${path.basename(mp4)} (${sizeMb(mp4)}MB)` : '만들지 못함'}`,
     '- 영상 내용: 집 걷기, 동네 걷기, 박스에서 연습 3종(데드리프트, 버피, 로잉), WOD 앞 25초와 결과. 시간은 건너뛰지 않고 실제 속도다.',
-    '- 한계: 걷기만 진짜 키보드 입력이고 운동은 봇이 대신 누른다. 손맛과 재미는 사람이 직접 플레이해서 판단해야 한다.',
+    '- 한계: 걷기만 진짜 키보드 입력이고 운동은 봇이 대신 누른다. 봇은 타이밍을 정확히 맞추므로 쥐는 맛, 갈아 누르는 맛, 판정 창이 너그러운지는 영상으로 알 수 없다. 손맛과 재미는 사람이 직접 플레이해서 판단해야 한다.',
     `- 화면 오류: ${errors.length ? errors.join(' / ') : '없음'}`,
     '',
     '## 스크린샷',
