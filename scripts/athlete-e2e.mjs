@@ -181,7 +181,11 @@ let afterFirst;
 {
   const walletBefore = await stored('wod-sim.wallet');
   const logBefore = await stored('wod-sim.trainingLog');
-  await page.evaluate(() => localStorage.setItem('wod-sim.athlete', '{{깨짐'));
+  // STEP 17: 직전 정상 값(lastGood)이 있으면 되돌린다. 여기서는 백업이 없는 깨짐을 시험한다(되돌림은 recovery-e2e).
+  await page.evaluate(() => {
+    localStorage.removeItem('wod-sim.lastGood.athlete');
+    localStorage.setItem('wod-sim.athlete', '{{깨짐');
+  });
   await open();
   assert.deepEqual(stats(await athlete()), [0, 0, 0]);
   await page.evaluate(() =>

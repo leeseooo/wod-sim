@@ -275,7 +275,11 @@ for (let d = 1; d <= 3; d += 1) {
   const logBefore = await stored('wod-sim.trainingLog');
   const athleteBefore = await stored('wod-sim.athlete');
   for (const raw of ['{{깨짐', '{"v":99,"day":9}', 'null']) {
-    await page.evaluate((v) => localStorage.setItem('wod-sim.day', v), raw);
+    // STEP 17: 직전 정상 값(lastGood)이 있으면 되돌린다. 여기서는 백업이 없는 깨짐을 시험한다(되돌림은 recovery-e2e).
+    await page.evaluate((v) => {
+      localStorage.removeItem('wod-sim.lastGood.day');
+      localStorage.setItem('wod-sim.day', v);
+    }, raw);
     await openHome();
     const d = await day();
     assert.deepEqual([d.day, d.condition, d.runs], [1, 1, 0], raw);

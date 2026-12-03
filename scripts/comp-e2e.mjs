@@ -268,7 +268,11 @@ let w0;
   assert.equal(await stored('wod-sim.career'), raw, '읽기만 하고 다시 쓰지 않는다');
   ok('새로고침', `기록 ${after.results.length}건, 금메달, 본선 그대로`);
 
-  await page.evaluate(() => localStorage.setItem('wod-sim.career', '{bad'));
+  // STEP 17: 직전 정상 값(lastGood)이 있으면 되돌린다. 여기서는 백업이 없는 깨짐을 시험한다(되돌림은 recovery-e2e).
+  await page.evaluate(() => {
+    localStorage.removeItem('wod-sim.lastGood.career');
+    localStorage.setItem('wod-sim.career', '{bad');
+  });
   await open();
   const broken = await career();
   assert.equal(broken.results.length, 0);

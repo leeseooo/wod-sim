@@ -6,6 +6,10 @@
 //   prepareImport(text): { ok: false, message } 거절하면 글만 띄운다.
 //                        { ok: true, message, commit } 통과하면 message(무엇이 덮어써지는지 한 줄)를 보이고,
 //                        「바꾸기」를 누르면 commit() 을 불러 { ok, message } 를 받는다.
+//   quarantine(선택): { list(), download(key), remove(key) } 깨져서 따로 보관한 저장(STEP 17).
+//                     list(): [{ key, label, chars }]. 있으면 「보관된 깨진 저장」 줄과 내려받기 단추를 만든다.
+//                     download(key): { ok, message } 보관본을 파일로 내려받게 하고 결과 글을 돌려준다.
+//                     remove(key): { ok, message } 보관본을 지운다(단추를 두 번 눌러야 부른다).
 // panel.el 을 도움말 본문에 붙인다. 도움말이 닫히면 확인 대기 중이던 가져오기는 버려진다(취소와 같다).
 import { MAX_SAVE_CHARS, REJECT_TEXT } from '../core/save-file.js';
 
@@ -28,7 +32,7 @@ function button(cls, text, onClick) {
   return b;
 }
 
-export function createSavePanel({ exportSave, prepareImport }) {
+export function createSavePanel({ exportSave, prepareImport, quarantine = null }) {
   const root = el('section', 'hp-sec hp-save');
   const row = el('div', 'hp-save-row');
   const note = el('p', 'hp-save-note');
@@ -116,6 +120,51 @@ export function createSavePanel({ exportSave, prepareImport }) {
   row.append(el('h3', 'hp-save-title', '저장 옮기기'), exportBtn, importBtn);
   confirmRow.append(yes, no);
   root.append(row, hint, note, confirmRow, file);
+
+  // 깨져서 따로 보관한 저장: 있을 때만 보인다. 키마다 한 줄과 내려받기 단추(원문 그대로 받는다).
+  const items = quarantine ? quarantine.list() : [];
+  if (items.length > 0) {
+    const box = el('div', 'hp-save-q');
+    box.append(
+      el(
+        'p',
+        'hp-save-hint',
+        '깨져서 따로 보관한 저장이에요. 같은 저장이 또 깨지면 새 것으로 바뀌어요.',
+      ),
+    );
+    for (const it of items) {
+      const line = el('div', 'hp-save-row');
+      line.dataset.quarantine = it.key;
+      const dl = button('hp-save-btn', '내려받기', () => {
+        const r = quarantine.download(it.key);
+        say(r.message, r.ok ? 'ok' : 'bad');
+      });
+      dl.dataset.save = 'quarantine';
+      // 지우기는 두 번 눌러야 지워진다(첫 번째는 되돌릴 수 없다는 안내만 띄운다)
+      let armed = false;
+      const del = button('hp-save-btn', '지우기', () => {
+        if (!armed) {
+          armed = true;
+          del.textContent = '정말 지우기';
+          say(`${it.label} 보관본을 지우면 되돌릴 수 없어요. 필요하면 먼저 내려받으세요.`, 'warn');
+          return;
+        }
+        const r = quarantine.remove(it.key);
+        if (r.ok) {
+          line.remove();
+          if (box.querySelectorAll('[data-quarantine]').length === 0) box.remove();
+        } else {
+          armed = false;
+          del.textContent = '지우기';
+        }
+        say(r.message, r.ok ? 'ok' : 'bad');
+      });
+      del.dataset.save = 'quarantine-remove';
+      line.append(el('span', 'hp-save-note', `${it.label} (${it.chars}자)`), dl, del);
+      box.append(line);
+    }
+    root.append(box);
+  }
   return { el: root };
 }
 

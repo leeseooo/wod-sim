@@ -21,6 +21,7 @@ import {
   saveFileName,
 } from './save-file.js';
 import { commitPair } from './save-pair.js';
+import { createGuardedStorage, lastGoodKeyOf, quarantineKeyOf } from './save-guard.js';
 import { createAthlete, serializeAthlete } from './athlete.js';
 import { createCareer, serializeCareer } from './competition.js';
 import { createDay, serializeDay } from './day.js';
@@ -109,6 +110,11 @@ describe('허용 목록', () => {
     const EXCLUDED = {
       'wod-sim.settings': '이 기기와 브라우저의 취향(소리, 움직임 줄이기, 첫 안내)',
       'wod-sim.music': '듣는 기록(최근 곡, 즐겨찾기, 볼륨)',
+      // STEP 17: 읽을 때 지키는 껍데기(core/save-guard.js)가 만드는 파생 키의 접두. 실제 키는 접두 뒤에 원래 키의 이름이 붙는다.
+      'wod-sim.quarantine.':
+        '깨져서 따로 보관한 원문(키 하나당 최근 1개). 복구용 부산물이라 내보내지 않는다',
+      'wod-sim.lastGood.':
+        '쓸 때마다 한 칸 남기는 직전 정상 값. 복구용 사본이라 내보내지 않는다(본 값이 파일에 담긴다)',
     };
     const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
     const found = new Set();
@@ -213,9 +219,9 @@ describe('buildSaveFile: 내보내기', () => {
     st.setItem('wod-sim.career', '{"v":99}');
     const r = buildSaveFile(st);
     expect(r.ok).toBe(false);
-    expect(r.reason).toBe('broken');
+    expect(r.reason).toBe('broken-future'); // 깨진 것과 구분해 알린다
     expect(r.key).toBe('wod-sim.trainingLog'); // 허용 목록 순서에서 먼저 걸리는 것
-    expect(rejectMessage(r.reason, r.key)).toContain('훈련일지');
+    expect(rejectMessage(r.reason, r.key)).toBe('내보낼 수 없어요(더 새 버전의 저장: 훈련일지)');
   });
   it('지갑과 일지가 서로 맞지 않는 저장도 내보내지 않는다(쌍 규칙)', () => {
     const { st } = fullStore();
@@ -369,8 +375,6 @@ describe('parseSaveFile: 잘못된 파일은 거절한다', () => {
   it('값이 그 모듈에서 읽히지 않는다(깨진 JSON, 모르는 버전, 모양이 다름)', () => {
     const cases = [
       ['wod-sim.wallet', '{깨짐'],
-      ['wod-sim.wallet', '{"v":99,"yen":1}'],
-      ['wod-sim.trainingLog', '{"v":99,"entries":[]}'],
       ['wod-sim.athlete', '"문자열"'],
       ['wod-sim.day', '[]'],
       ['wod-sim.career', 'null'],
@@ -384,6 +388,18 @@ describe('parseSaveFile: 잘못된 파일은 거절한다', () => {
       expect(r.reason, key).toBe('bad-content');
       expect(r.key).toBe(key);
     }
+  });
+  it('모르는 미래 버전 값은 깨진 것과 구분해 future-key 로 거절한다', () => {
+    for (const [key, value] of [
+      ['wod-sim.wallet', '{"v":99,"yen":1}'],
+      ['wod-sim.trainingLog', '{"v":99,"entries":[]}'],
+    ]) {
+      const r = parseSaveFile(envelope({ [key]: value }));
+      expect(r).toEqual({ ok: false, reason: 'future-key', key });
+    }
+    expect(rejectMessage('future-key', 'wod-sim.wallet')).toBe(
+      '더 새 버전에서 만든 저장이 들어 있어서 다룰 수 없어요(지갑)',
+    );
   });
   it('허용 목록 밖의 키는 거절하지 않고 무시하며 이름을 알려 준다', () => {
     const f = good();
@@ -654,6 +670,52 @@ describe('applyImport: 전부 아니면 전무', () => {
     const { st } = fullStore();
     const parsed = parseSaveFile(buildSaveFile(st).text);
     expect(applyImport(st, parsed)).toEqual({ ok: true, wrote: 0 });
+  });
+  it('가져오기에 성공하면 건드린 키의 옛 lastGood 과 quarantine 을 지운다(지워진 키도 포함)', () => {
+    const lg = (k) => lastGoodKeyOf(k);
+    const q = (k) => quarantineKeyOf(k);
+    const st = memStorage({
+      ...current(),
+      [lg('wod-sim.wallet')]: serializeWallet(createWallet()),
+      [q('wod-sim.wallet')]: '{깨짐',
+      [lg('wod-sim.day')]: serializeDay(createDay()), // 파일에 day 가 없어 지워지는 키
+      [q('wod-sim.day')]: '[깨짐',
+      [lg('wod-sim.athlete')]: 'keep-me', // 건드리지 않는 키(현재 값이 없고 파일에도 없다)
+    });
+    const parsed = parseSaveFile(envelope({ 'wod-sim.wallet': serializeWallet(createWallet()) }));
+    const r = applyImport(st, parsed);
+    expect(r.ok).toBe(true);
+    expect(st.raw.has('wod-sim.day')).toBe(false);
+    for (const k of ['wod-sim.wallet', 'wod-sim.day', 'wod-sim.profile']) {
+      expect(st.raw.has(lg(k)), lg(k)).toBe(false);
+      expect(st.raw.has(q(k)), q(k)).toBe(false);
+    }
+    expect(st.raw.get(lg('wod-sim.athlete'))).toBe('keep-me');
+  });
+  it('가져오기에 실패해 되돌릴 때는 lastGood 과 quarantine 을 지우지 않는다', () => {
+    const lgKey = lastGoodKeyOf('wod-sim.wallet');
+    const qKey = quarantineKeyOf('wod-sim.wallet');
+    const st = memStorage(
+      { ...current(), [lgKey]: 'old-good', [qKey]: 'old-broken' },
+      { failOn: (calls) => calls === 2 },
+    );
+    const r = applyImport(st, incoming());
+    expect(r.ok).toBe(false);
+    expect(st.raw.get(lgKey)).toBe('old-good');
+    expect(st.raw.get(qKey)).toBe('old-broken');
+  });
+  it('가져온 저장이 나중에 깨져도 가져오기 전 상태로 되돌아가지 않는다', () => {
+    const before = serializeWallet({ ...createWallet(), yen: 111 });
+    const st = memStorage({
+      'wod-sim.wallet': serializeWallet({ ...createWallet(), yen: 222 }),
+      [lastGoodKeyOf('wod-sim.wallet')]: before,
+    });
+    const imported = serializeWallet({ ...createWallet(), yen: 333 });
+    expect(applyImport(st, parseSaveFile(envelope({ 'wod-sim.wallet': imported }))).ok).toBe(true);
+    st.raw.set('wod-sim.wallet', '{깨짐');
+    const g = createGuardedStorage(st);
+    expect(loadWallet(g)).toEqual(createWallet()); // 오래된 111 이 아니라 새로 시작
+    expect(g.events()[0].action).toBe('reset');
   });
   it('일지를 지갑보다 먼저 쓴다', () => {
     const order = [];

@@ -36,6 +36,7 @@ import { lookFrom } from './core/player-look.js';
 import { createWardrobe } from './hud/wardrobe.js';
 import { createHelp } from './hud/help.js';
 import { downloadText } from './hud/save-panel.js';
+import { showNoticeBanner } from './hud/notice-banner.js';
 import { showReloadBanner } from './hud/reload-banner.js';
 import { canOpenHelp, shouldAutoOpenIntro } from './hud/help-model.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
@@ -163,7 +164,14 @@ import {
   scoreText,
   settleOnce,
 } from './core/training-log.js';
-import { commitPair, needsRetry, reconcileWallet, walletIsInvalid } from './core/save-pair.js';
+import {
+  commitPair,
+  needsRetry,
+  pairFailNote,
+  reconcileWallet,
+  walletIsInvalid,
+} from './core/save-pair.js';
+import { createGuardedStorage, recoveryNotice } from './core/save-guard.js';
 import {
   applyImport,
   buildSaveFile,
@@ -194,8 +202,23 @@ function realStorage() {
 // 저장 파일을 가져온 뒤, 또는 다른 창이 저장을 바꾼 뒤에는 새로고침이 올 때까지 이 탭이 옛 상태로 저장을
 // 덮어쓰지 못하게 저장소를 닫는다.
 let storageFrozen = false;
+// 읽을 때 깨진 값을 보관하고 직전 정상 값으로 되돌리는 껍데기(core/save-guard.js, STEP 17).
+// safeStorage() 와 guardedStorage() 로 저장소를 받는 모듈의 읽기와 쓰기가 이 껍데기를 지나간다.
+// 저장 파일 내보내기와 가져오기(realStorage 를 직접 쓴다)는 지나가지 않는다.
+// 값은 바이트 단위로 그대로 쓰이고, 쓸 때마다 직전 정상 값이 lastGood 으로 한 칸 백업된다.
+let guard = null;
+let guardBase = null;
+function guardedStorage() {
+  const base = realStorage();
+  if (!base) return null;
+  if (!guard || guardBase !== base) {
+    guard = createGuardedStorage(base);
+    guardBase = base;
+  }
+  return guard;
+}
 function safeStorage() {
-  return storageFrozen ? null : realStorage();
+  return storageFrozen ? null : guardedStorage();
 }
 
 const canvas = document.getElementById('stage');
@@ -267,6 +290,11 @@ const game = {
     game.wallet = fixed.wallet;
     saveWallet(safeStorage(), game.wallet);
   }
+}
+// 시작하면서 깨진 저장을 만났다면(되돌렸거나 새로 시작했거나 새 버전 저장이라 건드리지 않았거나) 띠로 알린다
+{
+  const notice = recoveryNotice(guard?.events() ?? []);
+  if (notice) showNoticeBanner(notice);
 }
 setWodAthlete(wod, game.athlete); // 저장돼 있던 능력치를 첫 판에 입힌다
 setWodCondition(wod, game.day.condition); // 저장돼 있던 컨디션을 첫 판에 입힌다
@@ -372,11 +400,16 @@ function stepOnce(raw, dt) {
 
 // 지갑을 바꾸고 저장한다(보상, 개발 훅, 나중의 상점 화면이 같은 길로)
 // 지난 정산의 일지 저장이 밀려 있으면(pairDirty) 일지와 지갑을 같이 다시 쓴다. 평소에는 지갑만 쓴다.
+// 일지와 지갑을 같이 쓴 경우만 그 결과(commitPair)를 돌려준다. 지갑만 쓴 경우는 null.
 function setWallet(next) {
   game.wallet = next;
-  if (game.pairDirty) game.pairDirty = needsRetry(commitPair(safeStorage(), game.wallet, game.log));
-  else saveWallet(safeStorage(), next);
+  let commit = null;
+  if (game.pairDirty) {
+    commit = commitPair(safeStorage(), game.wallet, game.log);
+    game.pairDirty = needsRetry(commit);
+  } else saveWallet(safeStorage(), next);
   applyPlayerLook(); // 입은 옷이 바뀌면 게임 안 선수에 바로 입힌다
+  return commit;
 }
 
 // 선수를 세운다: 장면에 올리고, 리그를 뜨고, 월드 화면에 알린다. 이미 선수가 있으면(성별이 바뀌어 모델이 다를 때)
@@ -465,6 +498,11 @@ const help = createHelp({
       const r = prepareImport(text);
       return r.ok ? { ok: true, message: r.message, commit: () => commitImport(r.parsed) } : r;
     },
+    quarantine: {
+      list: () => guardedStorage()?.quarantined() ?? [],
+      download: downloadQuarantine,
+      remove: removeQuarantine,
+    },
   },
 });
 // ---- 저장 파일(STEP 16): 내보내기와 가져오기. 검증과 적용은 core/save-file.js, 여기는 연결만 한다. ----
@@ -490,7 +528,7 @@ window.addEventListener('storage', (e) => {
 // 지갑과 일지 쌍을 다시 쓰지 않는다(낡은 메모리로 새 저장을 덮을 수 있다).
 function buildSaveText() {
   if (game.pairDirty && !storageFrozen)
-    game.pairDirty = needsRetry(commitPair(realStorage(), game.wallet, game.log));
+    game.pairDirty = needsRetry(commitPair(guardedStorage(), game.wallet, game.log));
   const now = new Date();
   const r = buildSaveFile(realStorage(), { exportedAt: now.toISOString() });
   if (!r.ok) return failure(r.reason, { key: r.key });
@@ -507,6 +545,28 @@ function exportSaveFile() {
   }
   // 브라우저가 실제로 파일을 저장했는지는 알 수 없다(막히거나 취소될 수 있다). 시작했다는 것까지만 말한다.
   return { ok: true, message: `내려받기를 시작했어요: ${r.fileName}` };
+}
+
+// 깨져서 따로 보관한 저장 하나를 원문 그대로 내려받게 한다(STEP 17). 파일 이름: wod-sim-broken-지갑 키 이름-날짜.txt
+function downloadQuarantine(key) {
+  const text = guardedStorage()?.quarantineText(key) ?? null;
+  if (text === null) return { ok: false, message: '보관된 저장을 읽지 못했어요' };
+  const name = saveFileName(new Date()).replace(
+    /^wod-sim-save-(\d+)\.json$/,
+    `wod-sim-broken-${key.replace(/^wod-sim\./, '')}-$1.txt`,
+  );
+  try {
+    downloadText(name, text, 'text/plain');
+  } catch {
+    return { ok: false, message: rejectMessage('download') };
+  }
+  return { ok: true, message: `내려받기를 시작했어요: ${name}` };
+}
+
+// 보관된 깨진 저장 하나를 지운다(STEP 17). 본 저장과 lastGood 은 건드리지 않는다.
+function removeQuarantine(key) {
+  const ok = guardedStorage()?.removeQuarantine(key) ?? false;
+  return { ok, message: ok ? '보관본을 지웠어요' : '보관본을 지우지 못했어요' };
 }
 
 // 파일 글을 검증하고 무엇이 바뀌는지 만든다. 저장은 건드리지 않는다.
@@ -640,8 +700,7 @@ function settleRunIfDone() {
   // 일지와 지갑은 키가 둘이라 한꺼번에 쓰고, 한쪽이 실패하면 둘 다 안 쓴 것으로 되돌린다. 실패하면 다음 저장 때 다시 쓴다.
   game.log = r.log;
   game.pairDirty = true;
-  setWallet(r.wallet);
-  const saved = !game.pairDirty;
+  const commit = setWallet(r.wallet);
   game.lastReward = r.reward;
   game.lastRecord = r.record;
   // 능력치는 같은 판에서 한 번만 큰다(일지가 중복 정산을 막으므로 여기는 ok 일 때만 온다)
@@ -663,10 +722,7 @@ function settleRunIfDone() {
     growEl.textContent = text;
     growEl.hidden = !text;
   }
-  if (line)
-    line.textContent =
-      rewardLine(r.reward) +
-      (saved ? '' : ' (저장 공간이 부족해 저장하지 못했다. 다음에 다시 시도한다)');
+  if (line) line.textContent = rewardLine(r.reward) + pairFailNote(commit);
   if (bestEl) {
     const text = recordLine(r.record, bestOf(game.log, r.entry));
     bestEl.textContent = text;
@@ -1614,6 +1670,8 @@ if (DEV) {
     // 저장 파일(개발용): exportSave 는 내려받기 없이 파일 글만 돌려준다. importSave 는 글을 검증해 적용하고(기본은 새로고침까지),
     // dryRun 이면 바뀔 내용만 돌려주고 저장은 건드리지 않는다. reload: false 면 적용만 하고 새로고침하지 않는다.
     exportSave: () => buildSaveText(),
+    // 저장 복구(개발용, STEP 17): 이 방문의 복구 이벤트(restored, reset, future, migrated)와 보관된 깨진 저장 목록.
+    recovery: () => ({ events: guard?.events() ?? [], quarantined: guard?.quarantined() ?? [] }),
     // stuck: true 면 새로고침이 일어나지 않는 척한다(새로고침 안내 띠 시험용). bannerMs 로 띠가 뜨는 때를 줄인다.
     importSave: (text, { dryRun = false, reload = true, stuck = false, bannerMs } = {}) => {
       const r = prepareImport(text);
