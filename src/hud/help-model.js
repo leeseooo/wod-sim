@@ -1,41 +1,48 @@
 // 도움말 창의 내용과 키 규칙. 순수 모듈이다(DOM, 시계를 모른다). 그리는 일은 help.js 가 한다.
 // 키 설명은 main.js 의 keydown 과 같아야 한다. help-model.test.js 가 코드 이름을 한 번씩 확인한다.
+// 키보드 글자와 패드 버튼 이름은 표기(mode)로 바꾼다(core/hints.js). 인수를 생략하면 지금까지의 키보드 글자다.
+import { dirLabel, keyLabel, keyLabels } from '../core/hints.js';
 
 export const HELP_TITLE = '도움말';
 
-// 한 줄: keys 는 누르는 키, text 는 하는 일
-export const HELP_SECTIONS = Object.freeze([
+// 한 줄: codes 는 누르는 키 코드(DIR 이면 걷기 방향), text 는 하는 일. 글자는 표기(mode)에 맞춰 만든다.
+// 패드 버튼 이름은 여기 적지 않는다. 장면 ctx 에서 그 코드를 보내는 버튼을 core/hints.js 가 PAD_MAPS 에서 찾는다.
+const DIR = 'dir';
+const SECTION_SRC = Object.freeze([
   {
     id: 'walk',
     title: '동네 걷기',
     lead: '집에서 시작해 박스까지 걸어간다.',
+    ctx: 'world',
     rows: [
-      { keys: '방향키', text: '걷기' },
-      { keys: 'Shift', text: '누르고 있으면 달리기' },
-      { keys: 'E', text: '문, 침대, 옷장, 사람 앞에서 누르기' },
-      { keys: 'N', text: '지도 크게 보기와 작게 보기' },
-      { keys: 'T', text: '걷기 건너뛰고 박스 앞으로 가기' },
+      { codes: DIR, text: '걷기' },
+      { codes: ['ShiftLeft'], text: '누르고 있으면 달리기' },
+      { codes: ['KeyE'], text: '문, 침대, 옷장, 사람 앞에서 누르기' },
+      { codes: ['KeyN'], text: '지도 크게 보기와 작게 보기' },
+      { codes: ['KeyT'], text: '걷기 건너뛰고 박스 앞으로 가기' },
     ],
   },
   {
     id: 'gym',
     title: '박스 안 운동',
     lead: '와드는 시작하면 도중에 멈출 수 없다.',
+    ctx: 'gym',
     rows: [
-      { keys: 'Space', text: '와드 시작, 누르고 있는 동안 당기기' },
-      { keys: '방향키', text: '조작 C 에서 화면에 뜬 방향 입력' },
-      { keys: 'Tab', text: '조작 A, B, C 바꾸기' },
-      { keys: 'W', text: '다음 WOD 고르기' },
-      { keys: '1 2 3', text: '데드리프트, 버피, 로잉 연습' },
-      { keys: 'R', text: '다시 준비하기' },
-      { keys: 'Esc', text: '박스에서 나가기' },
-      { keys: 'M', text: '소리 켜고 끄기' },
+      { codes: ['Space'], text: '와드 시작, 누르고 있는 동안 당기기' },
+      { codes: DIR, text: '조작 C 에서 화면에 뜬 방향 입력' },
+      { codes: ['Tab'], text: '조작 A, B, C 바꾸기' },
+      { codes: ['KeyW'], text: '다음 WOD 고르기' },
+      { codes: ['Digit1', 'Digit2', 'Digit3'], text: '데드리프트, 버피, 로잉 연습' },
+      { codes: ['KeyR'], text: '다시 준비하기' },
+      { codes: ['Escape'], text: '박스에서 나가기' },
+      { codes: ['KeyM'], text: '소리 켜고 끄기' },
     ],
   },
   {
     id: 'week',
     title: '하루와 일주일',
     lead: '침대에서 자야 다음 날이 된다.',
+    ctx: 'world',
     rows: [
       { keys: '컨디션', text: '판을 할수록 닳고, 자면 돌아온다. 낮으면 쉬는 편이 좋다.' },
       { keys: '요일', text: '요일마다 오늘의 훈련이 다르고 일요일은 쉬는 날이다.' },
@@ -45,20 +52,46 @@ export const HELP_SECTIONS = Object.freeze([
   },
 ]);
 
-// 창 안에서 누르는 키
-export const HELP_KEY_HINTS = Object.freeze([
-  { keys: '1', text: '소리' },
-  { keys: '2', text: '움직임 줄이기' },
-  { keys: 'H, Esc, Enter', text: '닫기' },
-]);
+// 표기에 맞춘 도움말 묶음. 키보드는 지금까지의 글자 그대로다.
+export function helpSections(mode = 'keyboard') {
+  return SECTION_SRC.map((s) => ({
+    id: s.id,
+    title: s.title,
+    lead: s.lead,
+    rows: s.rows.map((r) => ({
+      keys: r.keys ?? (r.codes === DIR ? dirLabel(mode) : keyLabels(r.codes, s.ctx, mode)),
+      text: r.text,
+    })),
+  }));
+}
+
+export const HELP_SECTIONS = Object.freeze(helpSections('keyboard'));
+
+// 창 맨 위 한 줄
+export const helpSub = (mode = 'keyboard') =>
+  mode === 'pad' ? 'Start 버튼으로 언제든 다시 열 수 있어요' : 'H 키로 언제든 다시 열 수 있어요';
+
+// 창 안에서 누르는 키(메뉴 장면). 글자는 표기에 맞춘다.
+export function helpKeyHints(mode = 'keyboard') {
+  return [
+    { keys: keyLabel('Digit1', 'menu', mode), text: '소리' },
+    { keys: keyLabel('Digit2', 'menu', mode), text: '움직임 줄이기' },
+    { keys: keyLabels(['KeyH', 'Escape', 'Enter'], 'menu', mode, ', '), text: '닫기' },
+  ];
+}
+export const HELP_KEY_HINTS = Object.freeze(helpKeyHints('keyboard'));
 
 export const HELP_CLOSE_CODES = Object.freeze(['KeyH', 'Escape', 'Enter']);
 
-// 창이 열려 있을 때 키 하나가 뜻하는 것: 'close' | 'sound' | 'motion' | null
+// 창이 열려 있을 때 키 하나가 뜻하는 것: 'close' | 'sound' | 'motion' | 'hint' | 'pad' | 'deadzone' | null
+// 3, 4, 5(안내 글자, 패드 켜기, 스틱 데드존)는 컨트롤러 설정이다. 패드로는 메뉴 매핑의 LT, Back, RT 로 누른다.
 export function helpIntent(code) {
   if (HELP_CLOSE_CODES.includes(code)) return 'close';
   if (code === 'Digit1' || code === 'Numpad1') return 'sound';
   if (code === 'Digit2' || code === 'Numpad2') return 'motion';
+  if (code === 'Digit3' || code === 'Numpad3') return 'hint';
+  if (code === 'Digit4' || code === 'Numpad4') return 'pad';
+  if (code === 'Digit5' || code === 'Numpad5') return 'deadzone';
   return null;
 }
 

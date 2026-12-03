@@ -90,7 +90,7 @@ async function playOut(page) {
   assert.equal(await hook(page, () => window.__wodSim.helpOpen()), true, '월드에서 H 로 열린다');
   assert.ok(await page.locator('.hp').isVisible(), '창이 보인다');
   const sections = await page.locator('.hp-sec-title').allInnerTexts();
-  assert.deepEqual(sections, ['동네 걷기', '박스 안 운동', '하루와 일주일', '설정']);
+  assert.deepEqual(sections, ['동네 걷기', '박스 안 운동', '하루와 일주일', '설정', '컨트롤러']);
   await page.screenshot({ path: SHOT('help') });
   await page.keyboard.press('h');
   assert.equal(await hook(page, () => window.__wodSim.helpOpen()), false, 'H 로 닫힌다');
@@ -171,7 +171,13 @@ async function playOut(page) {
   await page.keyboard.press('1'); // 소리 끔
   await page.keyboard.press('2'); // 움직임 줄이기 켬
   const toggles = await page.locator('.hp-toggle').allInnerTexts();
-  assert.deepEqual(toggles, ['1 소리: 끔', '2 움직임 줄이기: 줄임']);
+  assert.deepEqual(toggles, [
+    '1 소리: 끔',
+    '2 움직임 줄이기: 줄임',
+    '3 안내 글자: 자동',
+    '4 패드: 켬',
+    '5 스틱 데드존: 보통',
+  ]);
   await page.screenshot({ path: SHOT('help-settings') });
   await page.keyboard.press('h');
   s = await hook(page, () => window.__wodSim.settings());
@@ -245,6 +251,9 @@ async function playOut(page) {
   assert.deepEqual(await a.page.locator('.hp-toggle').allInnerTexts(), [
     '1 소리: 켬',
     '2 움직임 줄이기: 줄임 (기기 설정)',
+    '3 안내 글자: 자동',
+    '4 패드: 켬',
+    '5 스틱 데드존: 보통',
   ]);
   await a.page.keyboard.press('2'); // 기기는 줄이라는데 직접 그대로로
   assert.equal((await hook(a.page, () => window.__wodSim.settings())).reduced, false);

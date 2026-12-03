@@ -6,6 +6,7 @@
 // 바꾸는 일은 applyAction(상태, 행동) 하나로 한다. 돌려주는 값은 { barbell, sel, message, changed } 다.
 // 화면에 그릴 값은 panelView 가 만들고, DOM 쪽(plates-panel.js)은 그것을 요소에 옮기기만 한다.
 
+import { keyLabelStrict } from '../core/hints.js';
 import {
   addPlate,
   clearPlates,
@@ -85,15 +86,20 @@ export const PANEL_KEYS = Object.freeze({
 
 export const keyAction = (code) => PANEL_KEYS[code] ?? null;
 
-// 단추 옆에 보일 키 글자
-export const KEY_HINTS = Object.freeze([
+// 단추 옆에 보일 키 글자. 글자는 표기(mode)를 따른다(core/hints.js): 키보드는 지금까지의 글자,
+// 패드는 박스 장면의 버튼 이름. 패드 버튼이 없는 키(Delete, B, 4 5 6 7)는 「키보드 B」처럼 키보드 전용이라고 적는다.
+export const keyHints = (mode = 'keyboard') => [
   { keys: '← →', text: '원판 고르기' },
-  { keys: 'Enter', text: '끼우기' },
-  { keys: 'Backspace', text: '바깥 원판 빼기' },
-  { keys: 'Delete', text: '비우기' },
-  { keys: 'B', text: '봉 바꾸기' },
-  { keys: '4 5 6 7', text: '95, 135, 185, 225 lb' },
-]);
+  { keys: keyLabelStrict('Enter', 'gym', mode), text: '끼우기' },
+  { keys: keyLabelStrict('Backspace', 'gym', mode), text: '바깥 원판 빼기' },
+  { keys: keyLabelStrict('Delete', 'gym', mode), text: '비우기' },
+  { keys: keyLabelStrict('KeyB', 'gym', mode), text: '봉 바꾸기' },
+  {
+    keys: mode === 'pad' ? '키보드 4 5 6 7' : '4 5 6 7',
+    text: '95, 135, 185, 225 lb',
+  },
+];
+export const KEY_HINTS = Object.freeze(keyHints('keyboard'));
 
 // ---------- 화면 배치 ----------
 

@@ -8,19 +8,22 @@
 //   locked 는 레벨이 모자라 잠긴 줄(흐리게 보인다).
 
 import { SHOP_ITEMS, SLOTS, SLOT_LABEL, sortedForShop } from '../data/shop-items.js';
+import { keyLabel } from '../core/hints.js';
 import { equip, levelProgress, owns, purchase, unequip, yenText } from '../core/economy.js';
 
 export const TABS = Object.freeze(['wear', 'shop']);
 export const TAB_LABEL = Object.freeze({ wear: '입기', shop: '상점' });
 export { SLOTS, SLOT_LABEL };
 
-export const KEY_HINTS = Object.freeze([
+// 키 안내. 글자는 표기(mode)를 따른다(core/hints.js): 키보드는 지금까지의 글자, 패드는 메뉴 장면의 버튼 이름.
+export const keyHints = (mode = 'keyboard') => [
   { keys: '위 아래', text: '고르기' },
   { keys: '왼쪽 오른쪽', text: '상의, 하의, 신발' },
-  { keys: 'Tab', text: '입기와 상점' },
-  { keys: 'Enter', text: '입기, 벗기, 사기' },
-  { keys: 'Esc', text: '닫기' },
-]);
+  { keys: keyLabel('Tab', 'menu', mode), text: '입기와 상점' },
+  { keys: keyLabel('Enter', 'menu', mode), text: '입기, 벗기, 사기' },
+  { keys: keyLabel('Escape', 'menu', mode), text: '닫기' },
+];
+export const KEY_HINTS = Object.freeze(keyHints('keyboard'));
 
 export const createWardrobeState = () => ({ tab: 'wear', slot: 'top', index: 0 });
 

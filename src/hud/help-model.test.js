@@ -41,8 +41,14 @@ describe('키 규칙', () => {
     expect(helpIntent('Digit1')).toBe('sound');
     expect(helpIntent('Digit2')).toBe('motion');
   });
+  it('3 은 안내 글자, 4 는 패드, 5 는 스틱 데드존', () => {
+    expect(helpIntent('Digit3')).toBe('hint');
+    expect(helpIntent('Digit4')).toBe('pad');
+    expect(helpIntent('Digit5')).toBe('deadzone');
+    expect(helpIntent('Numpad5')).toBe('deadzone');
+  });
   it('다른 키는 아무 뜻이 없다', () => {
-    for (const c of ['Space', 'KeyW', 'Digit3', 'ArrowUp']) expect(helpIntent(c)).toBeNull();
+    for (const c of ['Space', 'KeyW', 'Digit6', 'ArrowUp']) expect(helpIntent(c)).toBeNull();
   });
 });
 

@@ -92,14 +92,25 @@ import { createPlatesPanel } from './hud/plates-panel.js';
 import { createMusic } from './music/music.js';
 import { loadProfile, saveProfile, updateProfile } from './core/profile.js';
 import {
+  deadzoneLabel,
+  deadzoneOf,
+  hintPrefLabel,
+  hintPrefOf,
   loadSettings,
   motionLabel,
   motionReduced,
+  nextDeadzone,
+  nextHintPref,
   nextReduceMotion,
+  padEnabledLabel,
+  padEnabledOf,
   patchSettings,
   saveSettings,
   soundLabel,
 } from './core/settings.js';
+import { stickTuneOf } from './core/gamepad.js';
+import { getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
+import { createEmitGuard, createMouseGate } from './core/hints.js';
 import {
   appendLift,
   goalOptions,
@@ -268,7 +279,7 @@ const game = {
   lastComp: null, // 가장 최근 대회 결과(resolveRun 의 result)
   day: loadDay(safeStorage()), // 게임 안 날짜와 컨디션 { day, condition, runs }(core/day.js, 저장한다). 잠을 잘 때만 날짜가 넘어간다
   profile: loadProfile(safeStorage()), // 플레이어 프로필 { name, sex }(저장한다)
-  settings: loadSettings(safeStorage()), // 설정 { reduceMotion, muted, introSeen }(core/settings.js, 저장한다)
+  settings: loadSettings(safeStorage()), // 설정 { reduceMotion, muted, introSeen, hintMode, padEnabled, deadzone }(core/settings.js, 저장한다. 기본값인 새 칸은 저장에 안 붙는다)
   lifts: loadLiftHistory(safeStorage()), // 바벨 운동의 지난 기록 [{ ex, lb, done }](추천 무게가 읽는다)
   barbellPlates: null, // createBarbellPlates 가 돌려준 3D 원판(모델이 읽힌 뒤에 생긴다)
   boxFx: null, // attachBox 가 돌려준 타이머 갱신기
@@ -468,6 +479,7 @@ const reducedNow = () => motionReduced(game.settings, osPrefersReduced());
 function applySettings() {
   setMuted(game.settings.muted);
   document.documentElement.classList.toggle('reduce-motion', reducedNow());
+  setHintPref(hintPrefOf(game.settings)); // 안내 글자 표기(자동, 항상 키보드, 항상 패드)
 }
 function setSettings(patch) {
   game.settings = patchSettings(game.settings, patch);
@@ -484,9 +496,15 @@ const help = createHelp({
   getView: () => ({
     sound: soundLabel(game.settings),
     motion: motionLabel(game.settings, osPrefersReduced()),
+    hint: hintPrefLabel(game.settings),
+    pad: padEnabledLabel(game.settings),
+    deadzone: deadzoneLabel(game.settings),
   }),
   onToggle: (what) => {
     if (what === 'sound') setSettings({ muted: !game.settings.muted });
+    else if (what === 'hint') setSettings({ hintMode: nextHintPref(game.settings) });
+    else if (what === 'pad') setSettings({ padEnabled: !padEnabledOf(game.settings) });
+    else if (what === 'deadzone') setSettings({ deadzone: nextDeadzone(game.settings) });
     else setSettings({ reduceMotion: nextReduceMotion(game.settings, osPrefersReduced()) });
   },
   onClose: () => {
@@ -828,6 +846,7 @@ function drawWorld(dt = 0) {
       skipPlan(game.skip, game.world),
       worldDayText(),
       game.world.station?.kind === 'competition' ? { competition: compPrompt() } : {},
+      getHintMode(),
     ),
     game.world,
     getPlace(game.world.place),
@@ -1177,18 +1196,45 @@ function padContext() {
   if (help.isOpen() || wardrobe.isOpen() || characterCreator.isOpen()) return 'menu';
   return game.scene === SCENE_WORLD ? 'world' : 'gym';
 }
+// 안내 글자 표기(STEP 18): 마지막으로 쓴 입력 장치를 따른다. 패드가 만든 가짜 keydown 은 emitGuard 로 가려내
+// 키보드로 치지 않는다(body 로 보내는 동안만 켜지고 끝나면 이전 값으로 돌아간다. 동기라 다른 키 이벤트와 섞이지 않는다).
+const emitGuard = createEmitGuard();
+const mouseGate = createMouseGate();
+window.addEventListener(
+  'keydown',
+  () => {
+    if (!emitGuard.isEmitting()) setHintDevice('keyboard');
+  },
+  true,
+);
+window.addEventListener('pointerdown', () => setHintDevice('keyboard'), true);
+// 마우스는 짧은 시간에 몇 픽셀 이상 움직였을 때만(가만히 놓인 마우스, 움직임 0 합성 이벤트, 책상 진동은 치지 않는다)
+window.addEventListener(
+  'mousemove',
+  (e) => {
+    if (mouseGate.feed(e.movementX, e.movementY, e.timeStamp)) setHintDevice('keyboard');
+  },
+  true,
+);
 const gamepad = createGamepadBridge({
   getPads: () => navigator.getGamepads?.() ?? [],
   context: padContext,
+  // 설정의 패드 끄기와 스틱 데드존(둘 다 바꾸면 바로 먹는다)
+  isEnabled: () => padEnabledOf(game.settings),
+  getTune: () => stickTuneOf(deadzoneOf(game.settings)),
+  // 패드 버튼이 새로 눌리면(매핑이 없는 버튼도) 안내 글자를 패드 표기로
+  onActivity: () => setHintDevice('pad'),
   // 진짜 키처럼 body 에서 올려 보낸다(window 에 바로 쏘면 캡처 단계 메뉴가 먼저 못 가로챈다)
   emit: ({ type, code, repeat }) =>
-    document.body.dispatchEvent(
-      new KeyboardEvent(type === 'down' ? 'keydown' : 'keyup', {
-        code,
-        repeat: !!repeat,
-        bubbles: true,
-        cancelable: true,
-      }),
+    emitGuard.run(() =>
+      document.body.dispatchEvent(
+        new KeyboardEvent(type === 'down' ? 'keydown' : 'keyup', {
+          code,
+          repeat: !!repeat,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
     ),
   // 칸에 포커스가 있는 동안 패드가 막히므로, B 로 칸에서 빠져나온다(키보드 Esc 가 칸을 blur 하는 것과 같다)
   onBackWhileBlocked: () => {
@@ -1215,7 +1261,7 @@ async function boot() {
   } finally {
     game.ready = true;
     const cta = document.getElementById('start-cta');
-    if (cta) cta.textContent = '스페이스를 눌러 시작';
+    if (cta) hud.setStartReady();
   }
   if (game.scene === SCENE_WORLD) hideGymProps(); // 모델이 늦게 읽혀도 월드에 장비가 비치지 않게
   // 박스 안에서는 바벨, 로잉 머신, 플랫폼을 제자리에 놓는다(바벨은 플랫폼 윗면 위)

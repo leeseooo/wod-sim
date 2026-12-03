@@ -4,6 +4,7 @@
 // 패드가 없거나 API 가 없거나 읽다가 던져도 아무 일도 없다(키보드만 쓰는 사람은 이 모듈을 느끼지 못한다).
 import {
   PAD_BUTTON,
+  STICK_TUNE,
   createPadState,
   mergeSnapshots,
   padReleaseAll,
@@ -11,7 +12,19 @@ import {
   snapshotOf,
 } from './core/gamepad.js';
 
-export function createGamepadBridge({ getPads, context, emit, onBackWhileBlocked }) {
+// 옵션(모두 생략해도 된다. 생략하면 STEP 15 와 같은 동작):
+//   isEnabled(): false 면 패드는 연결되지 않은 것으로 친다(설정의 패드 끄기)
+//   getTune(): 스틱 문턱 { on, off }(설정의 데드존). 매번 읽으니 설정을 바꾸면 바로 먹는다.
+//   onActivity(): 새 버튼이나 스틱 눌림이 올 때(안내 표기를 패드로 바꾸는 신호). 매핑이 없는 버튼도 센다.
+export function createGamepadBridge({
+  getPads,
+  context,
+  emit,
+  onBackWhileBlocked,
+  isEnabled,
+  getTune,
+  onActivity,
+}) {
   let state = createPadState();
   let injected; // undefined: 진짜 패드를 읽는다, null: 패드가 없는 것으로, 객체: 이 스냅샷을 패드로
   let last = null;
@@ -55,6 +68,22 @@ export function createGamepadBridge({ getPads, context, emit, onBackWhileBlocked
     }
   }
 
+  function enabledNow() {
+    try {
+      return isEnabled ? isEnabled() !== false : true;
+    } catch {
+      return true;
+    }
+  }
+
+  function tuneNow() {
+    try {
+      return getTune?.() ?? STICK_TUNE.normal;
+    } catch {
+      return STICK_TUNE.normal;
+    }
+  }
+
   function backPressed(snap) {
     return !!snap?.buttons?.[PAD_BUTTON.b];
   }
@@ -62,15 +91,20 @@ export function createGamepadBridge({ getPads, context, emit, onBackWhileBlocked
   // 한 프레임에 한 번 부른다
   function poll() {
     if (disposed) return;
-    const snap = injected !== undefined ? injected : readReal();
+    // 패드 끄기: 패드가 없는 것과 같다(눌려 있던 것은 뗀다. 다시 켜면 처음 잡힌 패드처럼 한 번 떼었다 눌러야 먹는다)
+    const snap = !enabledNow() ? null : injected !== undefined ? injected : readReal();
     const ctx = contextNow();
+    const tune = tuneNow();
     // 진짜 패드가 처음 잡힌 읽기(첫 읽기, 뽑았다 다시 꽂음)에 이미 눌려 있던 버튼은 입력으로 치지 않는다.
     // 떼었다 다시 눌러야 먹는다(Chrome 은 첫 버튼을 눌러야 패드를 보여 주므로 그 눌림은 깨우는 용도다).
     // 개발 훅 주입은 첫 입력부터 먹는다.
-    const r =
-      snap && !last && injected === undefined
-        ? padReleaseAll(state, snap)
-        : padStep(state, snap, ctx);
+    const firstRead = !!snap && !last && injected === undefined;
+    const r = firstRead ? padReleaseAll(state, snap, tune) : padStep(state, snap, ctx, tune);
+    // 안내 표기를 패드로 바꾸는 신호: 새로 눌린 버튼이나 문턱을 넘은 스틱. 깨우는 첫 버튼(입력으로는 안 치는 눌림)도 센다.
+    // 문턱 밑의 스틱 떨림은 눌림이 아니라서 세지 않는다.
+    const fresh = firstRead
+      ? r.state.suppress.length > 0
+      : Object.keys(r.state.held).some((k) => !(k in state.held));
     state = r.state;
     last = snap;
     // 글 치는 칸에 포커스가 있어 패드가 막힌 동안의 B 는 바깥에 알린다(칸에서 빠져나오는 길, 키보드 Esc 와 같다)
@@ -83,6 +117,13 @@ export function createGamepadBridge({ getPads, context, emit, onBackWhileBlocked
       }
     }
     lastBack = back;
+    if (fresh) {
+      try {
+        onActivity?.();
+      } catch {
+        // 바깥 처리가 던져도 패드 읽기는 계속된다
+      }
+    }
     send(r.events);
   }
 
