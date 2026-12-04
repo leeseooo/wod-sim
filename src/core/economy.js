@@ -5,6 +5,7 @@
 // 수치(TUNE 값)는 ECON 한 곳에 모았다. 균형은 여기만 고치면 된다.
 
 import { formScore, hasFormScore } from './command.js';
+import { rewardMulOf, sanitizeTimeScale } from './timescale.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById } from '../data/shop-items.js';
 
 // ---------- 튜닝 값 ----------
@@ -72,6 +73,7 @@ export function summarizeWod(w) {
   if (!w || w.phase !== 'done' || w.practice || w.free) return null;
   const stats = { ...w.cmdBank };
   for (const k of Object.keys(stats)) stats[k] += w.cmd?.stats?.[k] ?? 0;
+  const scale = sanitizeTimeScale(w.timeScale);
   return {
     points: w.points,
     rounds: w.round,
@@ -81,6 +83,7 @@ export function summarizeWod(w) {
     rowM: Math.floor(w.rowMeters ?? 0),
     mode: w.mode,
     form: hasFormScore(w.mode) ? formScore(stats) : null, // 판정을 쌓는 조작(C, C2, S)만 기술 점수가 있다(0..100, 없으면 null)
+    ...(scale !== 1 ? { timeScale: scale } : {}), // 시간 압축 판만 적는다(1 배속 요약의 모양은 그대로)
   };
 }
 
@@ -107,9 +110,13 @@ export function computeReward(result, tune = ECON) {
     noReps: -noReps * tune.xpPerNoRep,
   };
   const sum = (p) => Object.values(p).reduce((a, b) => a + b, 0);
+  // 시간 압축 판은 같은 실제 시간에 더 많이 벌기 때문에 배속마다 배율을 곱한다(1 배속은 1, 항목 합이 정수라 값이 그대로다)
+  const mul = rewardMulOf(result?.timeScale);
   return {
-    yen: Math.max(tune.yenMin, sum(yenParts)),
-    xp: Math.max(tune.xpMin, sum(xpParts)),
+    // 최소 보상에도 배율을 곱한다. 안 그러면 24초짜리 판이 바닥(1000원)을 받아 짧은 판을 연달아 도는 쪽이 이득이다
+    yen: Math.max(Math.round(tune.yenMin * mul), Math.round(sum(yenParts) * mul)),
+    xp: Math.max(Math.round(tune.xpMin * mul), Math.round(sum(xpParts) * mul)),
+    mul,
     parts: { yen: yenParts, xp: xpParts },
   };
 }

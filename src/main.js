@@ -19,11 +19,13 @@ import {
   setWodDef,
   setWodLoad,
   setWodMode,
+  setWodTimeScale,
   startPractice,
   startWod,
   stepWod,
   clockText,
   wodScore,
+  wodTimeScale,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
 import {
@@ -103,12 +105,15 @@ import {
   nextDeadzone,
   nextHintPref,
   nextReduceMotion,
+  nextTimeScaleSetting,
   padEnabledLabel,
   padEnabledOf,
   patchSettings,
   saveSettings,
   soundLabel,
+  timeScaleOf,
 } from './core/settings.js';
+import { rewardMulOf } from './core/timescale.js';
 import { stickTuneOf } from './core/gamepad.js';
 import { getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
 import { createEmitGuard, createMouseGate } from './core/hints.js';
@@ -492,8 +497,18 @@ function setSettings(patch) {
   help.refresh();
   return game.settings;
 }
+// 시간 압축 배속을 다음 값으로 돌린다. 판이 돌고 있거나 연습 중일 때는 안 바뀐다. 바뀌면 true
+function cycleTimeScale() {
+  if (wod.phase === 'run' || wod.practice) return false;
+  const next = nextTimeScaleSetting(game.settings);
+  if (!setWodTimeScale(wod, next)) return false;
+  setSettings({ timeScale: next });
+  draw();
+  return true;
+}
 motionQuery?.addEventListener?.('change', applySettings); // OS 설정이 바뀌면 따라간다(직접 정하지 않았을 때)
 applySettings();
+setWodTimeScale(wod, timeScaleOf(game.settings)); // 저장된 시간 압축 배속(실시간이 기본이라 저장에는 안 붙는다)
 
 // 도움말(H). 조작 키, 하루 흐름, 소리와 움직임 줄이기. 첫 방문에는 캐릭터를 만든 직후 한 번 자동으로 뜬다.
 const help = createHelp({
@@ -729,7 +744,7 @@ function settleRunIfDone() {
   // 피곤한 채로 한 훈련은 덜 큰다(그 판을 시작할 때의 컨디션으로 정한다)
   const grown = growFromEntry(game.athlete, r.entry, {
     pb: r.record.kind === 'pb',
-    mul: growthMulOf(r.entry.condition),
+    mul: growthMulOf(r.entry.condition) * rewardMulOf(r.entry.timeScale), // 시간 압축 판은 보상과 같은 배율로 덜 큰다
   });
   game.athlete = grown.athlete;
   game.lastGrowth = grown.gain;
@@ -788,7 +803,7 @@ function advance(sec, rawOverride = null) {
 
 // 박스 장면 그리기(기존 그대로)
 function drawGym() {
-  const t = wod.clock.t;
+  const t = wod.clock.real; // 애니메이션은 정상 속도다(시간 압축은 게임 시계만 빠르다)
   hud.update(wod, cmdTotals(wod));
   platesUi.update();
   applySceneShift(platesUi.shift());
@@ -1054,7 +1069,13 @@ function frame(now) {
     } else {
       // 기록이 걸린 판은 탭이 가려졌거나 프레임이 밀려도 실제 경과 시간만큼 간다(시계가 느려지지 않게). 그 밖은 한 프레임에 조금만.
       const realtime = isRealtimeRun(wod);
-      advance(frameDt(elapsed, { realtime, remainingSec: wod.clock.timeCapSec - wod.clock.t }));
+      // 시간 압축 판은 게임 시계가 배속만큼 빨리 가므로, 남은 실제 초는 배속으로 나눈다
+      advance(
+        frameDt(elapsed, {
+          realtime,
+          remainingSec: (wod.clock.timeCapSec - wod.clock.t) / wodTimeScale(wod),
+        }),
+      );
       draw(frameDt(elapsed));
     }
   }
@@ -1175,6 +1196,9 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyM') {
     if (e.repeat) return;
     setSettings({ muted: !game.settings.muted }); // 렙 외침 소리 켜고 끄기(저장한다)
+  } else if (e.code === 'KeyT') {
+    if (e.repeat) return;
+    cycleTimeScale(); // 시간 압축 배속 바꾸기(실시간, 5배, 10배, 30배). 시작 전에만
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -1340,6 +1364,7 @@ if (DEV) {
       const c = currentCore(wod);
       return {
         t: wod.clock.t,
+        real: wod.clock.real,
         ex: wod.ex,
         phase: c.phase,
         progress: c.progress ?? c.pos ?? 0,
@@ -1358,6 +1383,9 @@ if (DEV) {
         loadRel: wod.loadRel,
         ex: wod.ex,
         t: wod.clock.t,
+        real: wod.clock.real,
+        timeScale: wod.timeScale, // 고른 배속(1, 5, 10, 30)
+        scale: wodTimeScale(wod), // 지금 실제로 도는 배속(연습과 자유 모드는 1)
         timeLeft: clockText(wod),
         wodId: wod.def.id,
         result: wod.result ? { ...wod.result } : null,
@@ -1402,6 +1430,15 @@ if (DEV) {
     setMode: (mode) => {
       setWodMode(wod, mode);
       draw();
+    },
+    // 시간 압축 배속을 정한다(1, 5, 10, 30). 시작 전에만 되고, 성공하면 true. 설정에도 저장한다
+    setTimeScale: (ts) => {
+      const ok = setWodTimeScale(wod, ts);
+      if (ok) {
+        setSettings({ timeScale: wod.timeScale });
+        draw();
+      }
+      return ok;
     },
     // WOD 정의를 바꾼다(시작 대기나 끝난 뒤만). 성공하면 true
     setWod: (id) => {

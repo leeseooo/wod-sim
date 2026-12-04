@@ -1,12 +1,13 @@
 // HUD 가 그릴 값을 wod 상태에서 뽑는다. DOM 을 모르는 순수 함수라 시험할 수 있다.
 
-import { clockText, progressOf, wodScore, TUNE as WOD } from '../core/wod.js';
+import { clockText, progressOf, wodScore, wodTimeScale, TUNE as WOD } from '../core/wod.js';
+import { timeScaleLabel } from '../core/timescale.js';
 import { TUNE as STAMINA } from '../core/stamina.js';
 import { COMMAND_EXERCISES, cueWindow, formScore, hasFormScore } from '../core/command.js';
 import { COMMANDS, CMD_TUNE, HOLD_STEPS } from '../data/commands.js';
 import { BEAT_EXERCISES, BEAT_TUNE } from '../data/beats.js';
 import { HOLD_EXERCISES, holdWindow } from '../core/hold.js';
-import { modeHelpOf, modeLabelOf } from './box-hint-model.js';
+import { modeHelpOf, modeLabelOf, resultScaleText, scaleLineOf } from './box-hint-model.js';
 
 export const MODE_LABEL = {
   A: '후보 A  스페이스를 누르고 있기',
@@ -163,6 +164,7 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
   const cmd = cmdModel(w);
   const beat = usesBeatHud(w);
   const showRhythm = w.mode === 'B' || (w.mode === 'C' && !cmd) || beat;
+  const scale = wodTimeScale(w); // 연습과 자유 모드는 1
   let rhythm = null;
   if (beat) {
     // 조작 S: 같은 막대에 좋음 구간(바깥)과 완벽 구간(안)을 그린다. 일찍 눌러 멈춘 동안은 wait.
@@ -204,6 +206,9 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
     modeLabel: mode === 'keyboard' ? MODE_LABEL[w.mode] : modeLabelOf(w.mode, mode),
     help: mode === 'keyboard' ? MODE_HELP[w.mode] : modeHelpOf(w.mode, mode),
     time: clockText(w),
+    scale,
+    scaleChip: scale === 1 ? null : timeScaleLabel(scale), // 판이 도는 동안 시계 옆에 붙는 글
+    scaleLine: scaleLineOf(w.timeScale, mode), // 시작 화면의 한 줄(고르는 배속은 연습 중이어도 보인다)
     round: w.round + 1,
     roundLabel:
       w.def.type === 'fortime'
@@ -234,6 +239,7 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       rowM: Math.floor(w.rowMeters),
       rowPoints: Math.floor(w.rowMeters / WOD.rowMetersPerPoint),
       form: hasFormScore(w.mode) ? formText(totals ?? w.cmd.stats) : null,
+      scaleText: resultScaleText(w.timeScale),
     },
   };
 }

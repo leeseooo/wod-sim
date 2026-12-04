@@ -22,6 +22,8 @@ import {
   nextHintPref,
   padEnabledLabel,
   padEnabledOf,
+  nextTimeScaleSetting,
+  timeScaleOf,
 } from './settings.js';
 
 const memStorage = () => {
@@ -200,5 +202,39 @@ describe('컨트롤러 설정(STEP 18)', () => {
     expect(deadzoneLabel({ deadzone: 'small' })).toBe('작게');
     expect(deadzoneLabel(createSettings())).toBe('보통');
     expect(deadzoneLabel({ deadzone: 'large' })).toBe('크게');
+  });
+});
+
+describe('시간 압축 설정(STEP 21-2)', () => {
+  const OLD = '{"v":1,"reduceMotion":null,"muted":false,"introSeen":false}';
+
+  it('기본(실시간)이면 저장 바이트가 옛날과 똑같다', () => {
+    expect(timeScaleOf(createSettings())).toBe(1);
+    expect(serializeSettings({ ...createSettings(), timeScale: 1 })).toBe(OLD);
+    expect(serializeSettings(createSettings())).toBe(OLD);
+  });
+
+  it('바꾼 배속만 저장되고 되읽힌다', () => {
+    const s = patchSettings(createSettings(), { timeScale: 10 });
+    expect(timeScaleOf(s)).toBe(10);
+    const back = loadSettings({ getItem: () => serializeSettings(s) });
+    expect(timeScaleOf(back)).toBe(10);
+    expect(JSON.parse(serializeSettings(s)).timeScale).toBe(10);
+  });
+
+  it('옛 저장은 실시간으로 읽고, 이상한 값도 실시간이다', () => {
+    expect(timeScaleOf(loadSettings({ getItem: () => OLD }))).toBe(1);
+    expect(timeScaleOf(sanitizeSettings({ timeScale: 7 }))).toBe(1);
+    expect('timeScale' in sanitizeSettings({ timeScale: 'x' })).toBe(false);
+  });
+
+  it('다음 배속으로 돌린다(1, 5, 10, 30, 다시 1)', () => {
+    let s = createSettings();
+    const seen = [];
+    for (let i = 0; i < 5; i += 1) {
+      s = patchSettings(s, { timeScale: nextTimeScaleSetting(s) });
+      seen.push(timeScaleOf(s));
+    }
+    expect(seen).toEqual([5, 10, 30, 1, 5]);
   });
 });

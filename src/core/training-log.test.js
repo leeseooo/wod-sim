@@ -500,3 +500,63 @@ describe('일지가 가득 차도 조건별 최고 기록은 남긴다', () => {
     expect(parseLog(JSON.stringify(log)).log.entries[0].runId).toBe('best');
   });
 });
+
+describe('시간 압축 판의 기록은 실시간 기록과 따로 쌓는다', () => {
+  const base = { wodId: 'amrap12', wodVersion: 1, mode: 'A', totalLb: 135, type: 'amrap', completed: false };
+  const entry = (runId, points, timeScale) => ({
+    ...base,
+    runId,
+    points,
+    ...(timeScale && timeScale !== 1 ? { timeScale } : {}),
+  });
+
+  it('1 배속(없거나 1)은 열쇠가 그대로고, 압축 판은 배속이 열쇠에 붙는다', () => {
+    const plain = recordKey(base);
+    expect(recordKey({ ...base, timeScale: 1 })).toBe(plain);
+    expect(recordKey({ ...base, timeScale: 5 })).toBe(`${plain}|x5`);
+    expect(recordKey({ ...base, timeScale: 30 })).not.toBe(recordKey({ ...base, timeScale: 5 }));
+    expect(recordKey({ ...base, timeScale: 7 })).toBe(plain); // 이상한 배속은 1
+  });
+
+  it('실시간 최고 기록과 압축 기록을 서로 견주지 않는다', () => {
+    const log = { v: 1, entries: [entry('real', 150), entry('fast', 400, 5)] };
+    expect(bestOf(log, base).runId).toBe('real');
+    expect(bestOf(log, { ...base, timeScale: 5 }).runId).toBe('fast');
+    expect(bestOf(log, { ...base, timeScale: 10 })).toBeNull();
+    expect(recordStatus(log, entry('n', 160)).kind).toBe('pb');
+    expect(recordStatus(log, entry('m', 100, 10)).kind).toBe('first');
+    expect(bestsOf(log)).toHaveLength(2);
+  });
+
+  it('압축 판 항목에는 timeScale 이 적히고 1 배속 항목에는 없다', () => {
+    const fast = createWod({ mode: 'A', timeScale: 5 });
+    fast.phase = 'done';
+    const e = entryFromWod(fast, { runId: 'x', totalLb: 135 });
+    expect(e.timeScale).toBe(5);
+    expect(recordKey(e)).toContain('|x5');
+    const slow = createWod({ mode: 'A' });
+    slow.phase = 'done';
+    expect('timeScale' in entryFromWod(slow, { runId: 'y', totalLb: 135 })).toBe(false);
+  });
+
+  it('저장하고 읽어도 timeScale 이 남고, 옛 항목은 그대로 읽힌다', () => {
+    const log = { v: 1, entries: [{ ...entry('a', 300, 10), type: 'amrap', at: 1, completed: false }] };
+    const { log: back, invalid } = parseLog(serializeLog(log));
+    expect(invalid).toBe(false);
+    expect(back.entries[0].timeScale).toBe(10);
+    const old = parseLog(
+      JSON.stringify({
+        v: 1,
+        entries: [{ runId: 'o', at: 1, wodId: 'amrap12', type: 'amrap', mode: 'A', totalLb: 135, points: 90 }],
+      }),
+    );
+    expect('timeScale' in old.log.entries[0]).toBe(false);
+  });
+
+  it('조건별 최고 기록 보존(capEntries)도 배속을 따로 센다', () => {
+    const entries = [entry('fast', 400, 5)];
+    for (let i = 0; i < LOG_CAP + 5; i += 1) entries.push(entry(`r${i}`, 10 + (i % 7)));
+    const kept = capEntries(entries);
+    expect(kept.some((e) => e.runId === 'fast')).toBe(true);
+  });
+});

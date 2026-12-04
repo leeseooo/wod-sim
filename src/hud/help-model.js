@@ -1,7 +1,7 @@
 // 도움말 창의 내용과 키 규칙. 순수 모듈이다(DOM, 시계를 모른다). 그리는 일은 help.js 가 한다.
 // 키 설명은 main.js 의 keydown 과 같아야 한다. help-model.test.js 가 코드 이름을 한 번씩 확인한다.
 // 키보드 글자와 패드 버튼 이름은 표기(mode)로 바꾼다(core/hints.js). 인수를 생략하면 지금까지의 키보드 글자다.
-import { dirLabel, keyLabel, keyLabels } from '../core/hints.js';
+import { dirLabel, keyLabel, keyLabelStrict, keyLabels } from '../core/hints.js';
 
 export const HELP_TITLE = '도움말';
 
@@ -36,6 +36,7 @@ const SECTION_SRC = Object.freeze([
       { codes: ['KeyR'], text: '다시 준비하기' },
       { codes: ['Escape'], text: '박스에서 나가기' },
       { codes: ['KeyM'], text: '소리 켜고 끄기' },
+      { codes: ['KeyT'], strict: true, text: '시간 압축 배속 바꾸기(실시간, 5배속, 10배속, 30배속). 시작 전에만' },
     ],
   },
   {
@@ -59,7 +60,13 @@ export function helpSections(mode = 'keyboard') {
     title: s.title,
     lead: s.lead,
     rows: s.rows.map((r) => ({
-      keys: r.keys ?? (r.codes === DIR ? dirLabel(mode) : keyLabels(r.codes, s.ctx, mode)),
+      keys:
+        r.keys ??
+        (r.codes === DIR
+          ? dirLabel(mode)
+          : r.strict
+            ? r.codes.map((c) => keyLabelStrict(c, s.ctx, mode)).join(' ')
+            : keyLabels(r.codes, s.ctx, mode)),
       text: r.text,
     })),
   }));

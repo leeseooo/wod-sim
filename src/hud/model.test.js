@@ -390,3 +390,41 @@ describe('hud model: 조작 S', () => {
     expect(noteText('miss', 'S')).toBe('놓침');
   });
 });
+
+describe('hud model: 시간 압축 배속', () => {
+  it('실시간 판은 배속 표시가 없고 결과에도 안내가 없다', () => {
+    const m = hudModel(createWod());
+    expect(m.scale).toBe(1);
+    expect(m.scaleChip).toBeNull();
+    expect(m.scaleLine).toBe('시간: 실시간 (T 로 압축 배속 바꾸기)');
+    expect(m.result.scaleText).toBeNull();
+  });
+
+  it('압축 판은 배속 칩과 시작 줄, 결과 안내를 만든다', () => {
+    const m = hudModel(createWod({ timeScale: 10 }));
+    expect(m.scale).toBe(10);
+    expect(m.scaleChip).toBe('10배속');
+    expect(m.scaleLine).toContain('10배속 압축');
+    expect(m.result.scaleText).toContain('10배속 압축 판');
+  });
+
+  it('연습은 압축하지 않으니 배속 칩을 숨긴다', () => {
+    const w = createWod({ timeScale: 10 });
+    startPractice(w, 'deadlift');
+    const m = hudModel(w);
+    expect(m.scale).toBe(1);
+    expect(m.scaleChip).toBeNull();
+  });
+
+  it('패드 표기는 도움말로 안내한다', () => {
+    expect(hudModel(createWod(), null, 'pad').scaleLine).toContain('Start');
+  });
+
+  it('시간은 게임 시간(압축 판도 12:00 에서 시작해 게임 시간으로 줄어든다)', () => {
+    const w = createWod({ timeScale: 5 });
+    expect(hudModel(w).time).toBe('12:00');
+    w.phase = 'run';
+    for (let i = 0; i < 630; i += 1) stepWod(w, false, 1 / 60); // 실제 10.5 초
+    expect(hudModel(w).time).toBe('11:07'); // 게임 52.5 초가 지났다(경계값을 피해 7.5 초 남기고 센다)
+  });
+});

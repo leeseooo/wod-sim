@@ -30,6 +30,7 @@ import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
 import { createHold, HOLD_EXERCISES, stepHold } from './hold.js';
 import { createBeat, stepBeat, takeFatigueMul } from './beat.js';
 import { BEAT_EXERCISES } from '../data/beats.js';
+import { repPlan, repWeightAt, rowPlan, sanitizeTimeScale } from './timescale.js';
 
 export const TUNE = {
   // 기본 WOD(amrap12)의 값. 실제 판은 w.def(data/wods.js)를 읽는다. 연습과 기존 테스트가 기본값을 본다.
@@ -79,6 +80,20 @@ function orderOf(w) {
   return w.def.movements.map((m) => m.ex);
 }
 
+// 지금 이 판의 시간 배속. 점수가 걸린 판(run)만 압축하고, 연습과 자유 모드는 실제 시간 그대로다.
+const scaleOf = (w) => (w.practice || w.free ? 1 : w.timeScale);
+// 지금 이 판에 적용되는 시간 압축 배속(연습과 자유 모드는 늘 1). HUD 와 main.js 가 읽는다.
+export const wodTimeScale = scaleOf;
+const repPlanOf = (w, ex) => repPlan(targetOf(w, ex), scaleOf(w));
+const rowPlanOf = (w) => rowPlan(targetOf(w, 'rowing'), scaleOf(w));
+// 코어가 실제로 해야 하는 횟수와 거리(압축 판은 줄어든다)
+const physTargetOf = (w, ex) => (ex === 'rowing' ? rowPlanOf(w).physM : repPlanOf(w, ex).phys);
+// 코어 한 번(렙, 스트로크 한 번의 피로)이 센 무게. 1 배속은 1 이다.
+const weightOf = (w, ex) => (ex === 'rowing' ? rowPlanOf(w).ratio : repPlanOf(w, ex).k);
+// 로잉으로 간 게임 거리(m). 실제 거리에 비율을 곱한다.
+const rowGameM = (w) =>
+  w.row.done ? targetOf(w, 'rowing') : w.row.distance * rowPlanOf(w).ratio;
+
 const LOG_CAP = 20000;
 const STAMINA_KEY = { deadlift: 'deadlift', burpee: 'burpee', rowing: 'row' };
 
@@ -88,12 +103,14 @@ export function createWod({
   wodId = DEFAULT_WOD_ID,
   athlete = null,
   condition = 1,
+  timeScale = 1,
 } = {}) {
   loadRel = sanitizeLoadRel(loadRel);
   const def = getWod(wodId);
   const w = {
     def, // 이 판의 정의(data/wods.js). 판이 도는 동안 바뀌지 않는다
     mode, // 'A' 누르고 있기 | 'B' 리듬 막대 | 'C' 단계별 방향키 커맨드(데드리프트만, 나머지 운동은 B 로 돈다) | 'C2' 쥐고 갈아 누르기(core/hold.js) | 'S' 스페이스 박자 맞추기(core/beat.js)
+    timeScale: sanitizeTimeScale(timeScale), // 시간 압축 배속(1, 5, 10, 30). 1 은 기존 실시간 판. 연습과 자유 모드는 늘 1 처럼 돈다(core/timescale.js)
     phase: 'ready', // ready(시작 대기) | run | done
     free: false, // 개발용: ready 에서도 운동만 자유롭게 돈다(시계만 간다, 체력과 점수 없음)
     practice: false, // 연습: 옆 패널에서 운동 하나를 골라 점수 없이 해 본다(조작 A, B 모두 쓴다)
@@ -147,7 +164,7 @@ function freshCore(w, ex) {
   if (ex === 'deadlift') w.dl = createDeadlift({ loadRel: effLoadOf(w) });
   else if (ex === 'burpee') w.burpee = createBurpee();
   else {
-    w.row = createRowing({ targetM: targetOf(w, 'rowing') });
+    w.row = createRowing({ targetM: physTargetOf(w, 'rowing') });
     w.rowPts = 0;
   }
 }
@@ -233,6 +250,15 @@ export function setWodAthlete(w, athlete) {
   return true;
 }
 
+// 시간 압축 배속을 바꾼다(1, 5, 10, 30). 판이 도는 중(run)에는 못 바꾼다(false).
+// 로잉 코어는 배속마다 실제로 저을 거리가 다르니 다시 만든다(끝난 판의 상태는 건드리지 않는다).
+export function setWodTimeScale(w, timeScale) {
+  if (w.phase === 'run') return false;
+  w.timeScale = sanitizeTimeScale(timeScale);
+  if (w.phase !== 'done' && !w.practice) freshCore(w, 'rowing');
+  return true;
+}
+
 // 기록이 걸린 판이 돌고 있는가(연습과 자유 모드는 아니다). 이때만 시계가 실제 경과 시간을 따라간다.
 export function isRealtimeRun(w) {
   return w.phase === 'run' && !w.practice && !w.free;
@@ -252,6 +278,7 @@ export function resetWod(w) {
     wodId: w.def.id,
     athlete: w.athlete,
     condition: w.condition,
+    timeScale: w.timeScale,
   });
   fresh.free = w.free;
   Object.assign(w, fresh);
@@ -298,9 +325,11 @@ function stepCore(w, signal, lim, dt, cap = 1) {
   return stepRowing(w.row, { pull: signal, limits: lim }, dt);
 }
 
-function spendStamina(w, power, dt) {
-  if (power <= TUNE.restPower) restStep(w.st, dt);
-  else spend(w.st, power * TUNE.powerMul * w.fx.powerMul, dt);
+// 체력 한 걸음. 쉬는 시간은 게임 시간(scale 배)으로 회복하고, 힘쓰는 시간은 workScale 배로 쓴다.
+// workScale 은 코어 한 번이 센 무게(weightOf)라서, 렙 k 번 한 것과 같은 힘을 쓴다. 1 배속은 둘 다 1 이다.
+function spendStamina(w, power, dt, scale = 1, workScale = scale) {
+  if (power <= TUNE.restPower) restStep(w.st, dt * scale);
+  else spend(w.st, power * TUNE.powerMul * w.fx.powerMul, dt * workScale);
 }
 
 function addScore(w, n) {
@@ -323,32 +352,36 @@ function handleEvents(w, events) {
   const rel = fatigueRelOf(ex, effLoadOf(w)) * w.fx.fatigueMul;
   // 조작 S: 렙, 스트로크에 든 박의 품질이 피로를 줄이거나 늘린다(잘 맞춘 박은 덜 지친다)
   const relOf = () => (usesBeat(w) ? rel * takeFatigueMul(w.cmd) : rel);
+  // 시간 압축 판: 코어 한 번이 여러 번 한 것으로 센다(1 배속은 plan.k 가 1 이라 기존과 같다)
+  const plan = ex === 'rowing' ? null : repPlanOf(w, ex);
+  const weight = weightOf(w, ex);
   for (const e of events) {
     if (e === 'rep') {
-      w.reps[ex] += 1;
-      addScore(w, 1);
-      addFatigue(w.st, key, relOf());
-      logEvent(w, 'rep', { ex });
       // 이번 운동에서 센 횟수는 코어의 reps 다(운동마다 새 코어로 시작한다)
       const n = currentCore(w).reps;
-      if (n >= targetOf(w, ex)) finished = true;
-      callOut(w, finished ? 'last' : 'rep', ex, n, targetOf(w, ex));
+      const wt = repWeightAt(plan, n);
+      w.reps[ex] += wt;
+      addScore(w, wt);
+      addFatigue(w.st, key, relOf(), wt);
+      logEvent(w, 'rep', { ex });
+      if (n >= plan.phys) finished = true;
+      callOut(w, finished ? 'last' : 'rep', ex, Math.min(targetOf(w, ex), (n - 1) * plan.k + wt), targetOf(w, ex));
     } else if (e === 'noRep') {
       w.noReps[ex] += 1;
       w.noRepCount += 1;
-      addFatigue(w.st, key, relOf()); // 실패한 시도도 힘은 쓴다
+      addFatigue(w.st, key, relOf(), weight); // 실패한 시도도 힘은 쓴다
       logEvent(w, 'noRep', { ex });
-      callOut(w, 'noRep', ex, currentCore(w).reps, targetOf(w, ex));
+      callOut(w, 'noRep', ex, Math.min(targetOf(w, ex), currentCore(w).reps * plan.k), targetOf(w, ex));
     } else if (e === 'stroke') {
       w.strokes += 1;
-      addFatigue(w.st, key, relOf());
+      addFatigue(w.st, key, relOf(), weight);
       logEvent(w, 'stroke', { ex });
     } else if (e === 'done') {
       finished = true;
     }
   }
   if (ex === 'rowing') {
-    const pts = Math.floor(w.row.distance / w.def.rowMetersPerPoint + 1e-9);
+    const pts = Math.floor(rowGameM(w) / w.def.rowMetersPerPoint + 1e-9);
     while (w.rowPts < pts) {
       w.rowPts += 1;
       addScore(w, 1);
@@ -365,7 +398,7 @@ function finishExercise(w) {
   const order = orderOf(w);
   const idx = order.indexOf(w.ex);
   const next = order[(idx + 1) % order.length];
-  if (w.ex === 'rowing') w.rowMeters += w.row.distance;
+  if (w.ex === 'rowing') w.rowMeters += rowGameM(w);
   if (idx === order.length - 1) {
     w.round += 1;
     w.roundPoints = 0;
@@ -382,7 +415,7 @@ function finishExercise(w) {
 // completed: 포 타임을 시간 제한 안에 끝냈는가. 이때는 마지막 로잉 거리를 finishExercise 가 이미 더했다.
 function endWod(w, completed = false) {
   w.phase = 'done';
-  if (w.ex === 'rowing' && !w.trans && !completed) w.rowMeters += w.row.distance;
+  if (w.ex === 'rowing' && !w.trans && !completed) w.rowMeters += rowGameM(w);
   w.result = { completed, timeSec: w.clock.t };
   logEvent(w, 'end', { points: w.points, completed });
 }
@@ -462,7 +495,9 @@ export function stepWod(w, raw, dt, keys = [], held = []) {
   if (w.phase === 'done') return [];
   if (w.phase === 'ready') return w.free || w.practice ? stepFree(w, raw, dt, keys, held) : [];
 
-  tickClock(w.clock, dt);
+  // 시간 압축: 시계, 회복, 이동은 게임 시간(dt x scale)으로 가고, 코어와 조작 판정은 실제 dt 로 간다
+  const scale = scaleOf(w);
+  tickClock(w.clock, dt, scale);
   if (w.clock.done) {
     endWod(w);
     return ['end'];
@@ -470,13 +505,13 @@ export function stepWod(w, raw, dt, keys = [], held = []) {
 
   const lim = staminaLimits(w.st);
   w.lim = lim;
-  trackStamina(w, dt);
+  trackStamina(w, dt * scale);
 
   // 이동 중: 입력은 막고, 끝난 운동의 코어는 입력 없이 마저 돈다(착지, 내림)
   if (w.trans) {
     stepCore(w, false, lim, dt);
-    spendStamina(w, TUNE.walkPower, dt);
-    w.trans.left -= dt;
+    spendStamina(w, TUNE.walkPower, dt, scale);
+    w.trans.left -= dt * scale;
     if (w.trans.left <= 0) {
       const next = w.trans.next;
       w.trans = null;
@@ -517,7 +552,7 @@ export function stepWod(w, raw, dt, keys = [], held = []) {
     out.push(...r.events);
   }
   const events = [...stepCore(w, signal, coreLim, dt, cap), ...extra];
-  spendStamina(w, core.power, dt);
+  spendStamina(w, core.power, dt, scale, weightOf(w, w.ex));
   const finished = handleEvents(w, events);
   out.push(...events);
   if (finished) finishExercise(w);
@@ -568,6 +603,7 @@ export function setWodDef(w, wodId) {
     wodId,
     athlete: w.athlete,
     condition: w.condition,
+    timeScale: w.timeScale,
   });
   fresh.free = w.free;
   Object.assign(w, fresh);
@@ -593,7 +629,7 @@ export function progressOf(w) {
   if (w.ex === 'rowing') {
     return {
       label: 'ROW',
-      done: Math.floor(w.row.distance),
+      done: Math.floor(rowGameM(w)),
       target: targetOf(w, 'rowing'),
       unit: 'm',
     };
@@ -601,7 +637,7 @@ export function progressOf(w) {
   const c = currentCore(w);
   return {
     label: w.ex === 'burpee' ? 'BURPEE' : 'DEADLIFT',
-    done: c.reps,
+    done: Math.min(targetOf(w, w.ex), c.reps * repPlanOf(w, w.ex).k),
     target: targetOf(w, w.ex),
     unit: '',
   };

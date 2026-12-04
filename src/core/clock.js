@@ -21,14 +21,18 @@ export function frameDt(elapsedSec, { realtime = false, remainingSec = Infinity 
   return Math.min(elapsedSec, Math.max(0, remainingSec) + MAX_STEP);
 }
 
-// 한 판의 시계. 시간 제한을 넘으면 done 이 된다. 일시정지는 따로 두지 않는다(실시간 판).
+// 한 판의 시계. 시간 제한을 넘으면 done 이 된다. 일시정지는 따로 두지 않는다.
+// t 는 게임 시간(점수, 회복, 이동이 읽는다), real 은 실제로 흐른 시간(애니메이션, 봇이 읽는다).
+// 시간 압축 판(STEP 21-2)에서만 둘이 다르고, 1 배속에서는 같다.
 export function createClock(timeCapSec) {
-  return { t: 0, timeCapSec, done: false };
+  return { t: 0, real: 0, timeCapSec, done: false };
 }
 
-export function tickClock(clock, dt) {
+// dt 는 실제로 흐른 시간, scale 은 게임 시간이 몇 배 빠른가(기본 1)
+export function tickClock(clock, dt, scale = 1) {
   if (clock.done) return clock;
-  clock.t = Math.min(clock.t + dt, clock.timeCapSec);
+  clock.real += dt;
+  clock.t = Math.min(clock.t + dt * scale, clock.timeCapSec);
   if (clock.t >= clock.timeCapSec) clock.done = true;
   return clock;
 }

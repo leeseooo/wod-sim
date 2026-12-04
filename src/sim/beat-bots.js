@@ -53,10 +53,10 @@ export function createBeatBot(kind, { seed = 1 } = {}) {
         if (kind === 'mash') {
           raw = step % MASH_EVERY_STEPS === 0;
         } else if (kind === 'random') {
-          if (w.clock.t >= nextRandom) {
+          if ((w.clock.real ?? w.clock.t) >= nextRandom) {
             raw = true;
             holdLeft = TAP_STEPS - 1;
-            nextRandom = w.clock.t + RANDOM_MIN_SEC + rng() * RANDOM_SPAN_SEC;
+            nextRandom = (w.clock.real ?? w.clock.t) + RANDOM_MIN_SEC + rng() * RANDOM_SPAN_SEC;
           }
         } else {
           const b = w.cmd;
@@ -86,7 +86,11 @@ function finish(w, kind, seed) {
   return {
     bot: kind,
     seed,
+    t: w.clock.t,
+    real: w.clock.real,
+    timeScale: w.timeScale,
     points: sc.points,
+    rounds: sc.rounds,
     text: sc.text,
     reps: { ...w.reps },
     rowM: Math.floor(w.rowMeters),
@@ -97,8 +101,8 @@ function finish(w, kind, seed) {
 }
 
 // 한 판(12분 WOD)을 돌린다.
-export function simulateBeat({ bot: kind, seed = 1, wodId } = {}) {
-  const w = createWod({ mode: 'S', wodId });
+export function simulateBeat({ bot: kind, seed = 1, wodId, timeScale = 1 } = {}) {
+  const w = createWod({ mode: 'S', wodId, timeScale });
   startWod(w);
   const bot = createBeatBot(kind, { seed });
   let guard = 0;

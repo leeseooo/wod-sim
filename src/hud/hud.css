@@ -55,6 +55,12 @@ body {
   font-weight: 700;
   opacity: 0.85;
 }
+.tscale {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffd166;
+}
 .exbox {
   position: absolute;
   top: 14px;

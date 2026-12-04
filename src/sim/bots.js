@@ -136,7 +136,7 @@ export function createBot(kind, { seed = 1, mode = 'A', period = 6 } = {}) {
         // period 걸음마다 한 번, 앞의 60% 동안 누른다
         return step % period < Math.ceil(period * 0.6);
       }
-      const t = w.clock.t;
+      const t = w.clock.real ?? w.clock.t; // 압축 판에서도 봇의 손은 실제 시간으로 움직인다
       // 쉬는 규칙(체력이 낮으면 회복할 때까지, 한 번 끝낼 때마다 조금)
       const count = w.reps.deadlift + w.reps.burpee + w.noRepCount + w.strokes;
       if (count !== seen) {
@@ -169,8 +169,9 @@ export function simulate({
   wodId,
   athlete,
   condition,
+  timeScale = 1,
 } = {}) {
-  const w = createWod({ mode, loadRel, wodId, athlete, condition });
+  const w = createWod({ mode, loadRel, wodId, athlete, condition, timeScale });
   startWod(w);
   const bot = createBot(kind, { seed, mode, period });
   let guard = 0;
@@ -194,6 +195,8 @@ export function simulate({
     depletedSec: w.depletedSec,
     endFatigue: { ...w.st.fatigue },
     t: w.clock.t,
+    real: w.clock.real,
+    timeScale: w.timeScale,
   };
 }
 

@@ -119,6 +119,45 @@ describe('보상 계산', () => {
   });
 });
 
+describe('보상 계산: 시간 압축 배율', () => {
+  const base = { points: 145, rounds: 3, noReps: 0, form: 90 };
+
+  it('1 배속(또는 배속 없음)은 기존 값 그대로다', () => {
+    const plain = computeReward(base);
+    expect(computeReward({ ...base, timeScale: 1 }).yen).toBe(plain.yen);
+    expect(computeReward({ ...base, timeScale: 1 }).xp).toBe(plain.xp);
+  });
+
+  it('압축 판은 같은 결과여도 배속이 높을수록 적게 받는다', () => {
+    const y = (s) => computeReward({ ...base, timeScale: s }).yen;
+    expect(y(5)).toBeLessThan(y(1));
+    expect(y(10)).toBeLessThan(y(5));
+    expect(y(30)).toBeLessThan(y(10));
+  });
+
+  it('원과 경험치는 항목 합에 배율을 곱한 값이다', () => {
+    const r = computeReward({ ...base, timeScale: 5 });
+    const sum = Object.values(r.parts.yen).reduce((a, b) => a + b, 0);
+    expect(r.yen).toBe(Math.max(Math.round(ECON.yenMin * r.mul), Math.round(sum * r.mul)));
+    expect(r.mul).toBeLessThan(1);
+  });
+
+  it('최소 보상에도 배율을 곱한다(24초짜리 판이 1000원 바닥을 받으면 연달아 돌리는 쪽이 이득이다)', () => {
+    const zero = computeReward({ points: 0, rounds: 0, noReps: 500, timeScale: 30 });
+    expect(zero.yen).toBe(Math.round(ECON.yenMin * zero.mul));
+    expect(zero.xp).toBe(Math.round(ECON.xpMin * zero.mul));
+    expect(zero.yen).toBeLessThan(ECON.yenMin);
+    // 1 배속의 최소값은 그대로다
+    const plain = computeReward({ points: 0, rounds: 0, noReps: 500 });
+    expect(plain.yen).toBe(ECON.yenMin);
+    expect(plain.xp).toBe(ECON.xpMin);
+  });
+
+  it('이상한 배속은 1 로 본다', () => {
+    expect(computeReward({ ...base, timeScale: 7 }).yen).toBe(computeReward(base).yen);
+  });
+});
+
 describe('운동 결과 요약', () => {
   it('끝나지 않은 판과 연습은 null', () => {
     const w = createWod({ mode: 'A' });
@@ -152,6 +191,15 @@ describe('운동 결과 요약', () => {
     w.cmdBank.perfect = 10;
     w.cmd.stats.perfect = 0;
     expect(summarizeWod(w).form).toBe(100);
+  });
+
+  it('압축 판이면 요약에 timeScale 이 들어가고, 1 배속에는 없다', () => {
+    const w = createWod({ mode: 'A', timeScale: 5 });
+    w.phase = 'done';
+    expect(summarizeWod(w).timeScale).toBe(5);
+    const w1 = createWod({ mode: 'A' });
+    w1.phase = 'done';
+    expect('timeScale' in summarizeWod(w1)).toBe(false);
   });
 
   it('조작 C2 도 판정으로 기술 점수를 계산한다', () => {

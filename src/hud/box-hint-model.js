@@ -2,6 +2,7 @@
 // 글자는 표기(mode)를 따른다: 'keyboard'(기본)는 지금까지의 문구 그대로, 'pad' 는 박스 장면의 패드 버튼 이름.
 // 버튼 이름은 여기 적지 않는다. 박스(gym) 장면에서 그 키를 보내는 버튼을 core/hints.js 가 PAD_MAPS 에서 찾는다.
 import { dirLabel, keyLabel, withReul, withRo } from '../core/hints.js';
+import { rewardMulOf, sanitizeTimeScale, timeScaleLabel } from '../core/timescale.js';
 
 const k = (code, mode) => keyLabel(code, 'gym', mode);
 
@@ -61,3 +62,17 @@ export const practiceKeys = (mode = 'keyboard') => [
 ];
 export const sideNoteText = (mode = 'keyboard') =>
   `WOD 도중에는 못 바꿔요. ${withRo(k('KeyR', mode))} 처음부터. ${withRo(k('KeyM', mode))} 외침 소리 끄기.`;
+
+// 시작 화면의 시간 압축 줄(STEP 21-2). 배속을 고르는 키는 키보드 T, 패드는 도움말(Start)에서 바꾼다.
+export function scaleLineOf(scale, mode = 'keyboard') {
+  const s = sanitizeTimeScale(scale);
+  const how = mode === 'pad' ? `${k('KeyH', mode)} 도움말에서` : `${keyLabel('KeyT', 'gym', mode)} 로`;
+  if (s === 1) return `시간: 실시간 (${how} 압축 배속 바꾸기)`;
+  return `시간: ${s}배속 압축, 보상 ×${rewardMulOf(s)} (${how} 바꾸기)`;
+}
+
+// 결과 화면의 한 줄. 실시간 판에는 없다(null).
+export function resultScaleText(scale) {
+  const s = sanitizeTimeScale(scale);
+  return s === 1 ? null : `${timeScaleLabel(s)} 압축 판 기록입니다. 실시간 기록과 따로 쌓여요`;
+}

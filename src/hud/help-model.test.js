@@ -4,6 +4,7 @@ import {
   HELP_KEY_HINTS,
   HELP_SECTIONS,
   helpIntent,
+  helpSections,
   shouldAutoOpenIntro,
 } from './help-model.js';
 
@@ -71,5 +72,21 @@ describe('첫 방문 안내', () => {
     expect(shouldAutoOpenIntro({ wasNewPlayer: true, introSeen: false })).toBe(true);
     expect(shouldAutoOpenIntro({ wasNewPlayer: true, introSeen: true })).toBe(false);
     expect(shouldAutoOpenIntro({ wasNewPlayer: false, introSeen: false })).toBe(false);
+  });
+});
+
+describe('시간 압축 줄(STEP 21-2)', () => {
+  const gymRow = (mode) =>
+    helpSections(mode)
+      .find((s) => s.id === 'gym')
+      .rows.find((r) => r.text.includes('시간 압축'));
+
+  it('박스 안 운동에 배속 바꾸기 줄이 있고 키보드는 T 다', () => {
+    expect(gymRow('keyboard').keys).toBe('T');
+    expect(gymRow('keyboard').text).toContain('실시간');
+  });
+
+  it('패드 표기에서는 패드 버튼이 없으니 「키보드 T」로 적는다', () => {
+    expect(gymRow('pad').keys).toBe('키보드 T');
   });
 });

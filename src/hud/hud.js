@@ -20,6 +20,7 @@ export function createHud() {
     mode: $('mode'),
     timer: $('timer'),
     round: $('round'),
+    tscale: $('tscale'),
     exName: $('ex-name'),
     exCount: $('ex-count'),
     score: $('score'),
@@ -43,6 +44,7 @@ export function createHud() {
     help: $('help'),
     start: $('start'),
     startMode: $('start-mode'),
+    startScale: $('start-scale'),
     startDesc: $('start-desc'),
     startWod: $('start-wod'),
     result: $('result'),
@@ -53,6 +55,7 @@ export function createHud() {
     resBurpee: $('res-burpee'),
     resRow: $('res-row'),
     resMode: $('res-mode'),
+    resScale: $('res-scale'),
     resForm: $('res-form'),
     exButtons: [...document.querySelectorAll('#side button[data-ex]')],
     startKeys: $('start-keys'),
@@ -157,6 +160,16 @@ export function createHud() {
       setText(el.mode, m.modeLabel);
       setText(el.startMode, m.modeLabel);
       setText(el.resMode, m.modeLabel);
+      // 시간 압축: 시작 줄은 늘 보이고(실시간이어도 고르는 법을 알려 준다), 시계 옆 칩과 결과 안내는 압축 판에만 있다
+      if (el.startScale) setText(el.startScale, m.scaleLine);
+      if (el.tscale) {
+        el.tscale.hidden = !m.scaleChip || m.phase === 'ready';
+        setText(el.tscale, m.scaleChip ?? '');
+      }
+      if (el.resScale) {
+        el.resScale.hidden = !m.result.scaleText;
+        setText(el.resScale, m.result.scaleText ?? '');
+      }
       setText(el.help, m.help);
       setText(el.timer, m.practice ? '연습' : m.time);
       setText(el.round, m.practice ? '점수 없음' : m.roundLabel);

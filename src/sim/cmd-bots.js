@@ -43,9 +43,9 @@ export function createCmdBot(kind, { seed = 1 } = {}) {
         return false;
       }
       if (kind === 'random') {
-        if (w.clock.t >= nextRandom) {
+        if ((w.clock.real ?? w.clock.t) >= nextRandom) {
           bot.keys = [ARROWS[Math.floor(rng() * ARROWS.length)]];
-          nextRandom = w.clock.t + 0.35;
+          nextRandom = (w.clock.real ?? w.clock.t) + 0.35;
         }
         return false;
       }

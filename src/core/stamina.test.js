@@ -141,3 +141,23 @@ describe('stamina: 부위 피로', () => {
     expect(() => addFatigue(createStamina(), 'nope', 1)).toThrow();
   });
 });
+
+describe('addFatigue: times(시간 압축 판)', () => {
+  it('times 는 더하는 양만 곱하고 중량 곡선(loadK)은 건드리지 않는다', () => {
+    const a = createStamina();
+    const b = createStamina();
+    addFatigue(a, 'deadlift', 0.8);
+    addFatigue(b, 'deadlift', 0.8, 5);
+    for (const p of Object.keys(a.fatigue)) {
+      if (a.fatigue[p] > 0) expect(b.fatigue[p]).toBeCloseTo(a.fatigue[p] * 5, 9);
+    }
+  });
+
+  it('times 를 안 주면 1 이라 기존과 같다', () => {
+    const a = createStamina();
+    const b = createStamina();
+    addFatigue(a, 'burpee', 1);
+    addFatigue(b, 'burpee', 1, 1);
+    expect(b.fatigue).toEqual(a.fatigue);
+  });
+});

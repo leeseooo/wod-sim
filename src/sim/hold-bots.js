@@ -101,9 +101,9 @@ export function createHoldBot(kind, { seed = 1 } = {}) {
         if (kind === 'mash') {
           if (step % MASH_EVERY_STEPS === 0) want.add(startKey(w.ex));
         } else if (kind === 'random') {
-          if (w.clock.t >= nextRandom) {
+          if ((w.clock.real ?? w.clock.t) >= nextRandom) {
             want.add(ARROWS[Math.floor(rng() * ARROWS.length)]);
-            nextRandom = w.clock.t + RANDOM_EVERY_SEC;
+            nextRandom = (w.clock.real ?? w.clock.t) + RANDOM_EVERY_SEC;
           }
         } else {
           decide(w, want);
@@ -123,7 +123,11 @@ function finish(w, kind, seed) {
   return {
     bot: kind,
     seed,
+    t: w.clock.t,
+    real: w.clock.real,
+    timeScale: w.timeScale,
     points: sc.points,
+    rounds: sc.rounds,
     text: sc.text,
     reps: { ...w.reps },
     rowM: Math.floor(w.rowMeters),
@@ -134,8 +138,8 @@ function finish(w, kind, seed) {
 }
 
 // 한 판(12분 WOD)을 돌린다.
-export function simulateHold({ bot: kind, seed = 1, wodId } = {}) {
-  const w = createWod({ mode: 'C2', wodId });
+export function simulateHold({ bot: kind, seed = 1, wodId, timeScale = 1 } = {}) {
+  const w = createWod({ mode: 'C2', wodId, timeScale });
   startWod(w);
   const bot = createHoldBot(kind, { seed });
   let guard = 0;
