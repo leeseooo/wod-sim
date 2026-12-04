@@ -52,11 +52,12 @@ npx eslint .                                # 린트
 node scripts/beat-compare.mjs               # 조작 S 봇 비교(정확, 사람, 늦음, 무작위, 연타)
 node scripts/timescale-compare.mjs          # WOD 시간 압축(배속) 기준 비교
 node scripts/world-walk.mjs                 # 집에서 박스까지 걷기 봇
+node scripts/pose-continuity.mjs <주소> [초]  # 운동 포즈가 끊기는 프레임과 발 가라앉음 점검(개발 서버 필요, 한도 0.03 m)
 node scripts/review-pack.mjs <주소> [male|female]  # ChatGPT 검수용 영상과 스크린샷(개발 서버 필요, review-pack/ 에 생성)
 ```
 
 - 화면 점검 스크립트(`scripts/shot.mjs` 등)는 개발 서버를 먼저 띄우고 시스템 Chrome 으로 Playwright 를 돌린다.
-- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 22-0, 2026-12-04): Vitest 106파일 1799개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 136.8 / late 123.0 / random 131.2 / mash 0. 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
+- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 22, 2026-12-04): Vitest 109파일 1854개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 136.8 / late 123.0 / random 131.2 / mash 0. 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
 
 ## 개인 정보와 배포
 

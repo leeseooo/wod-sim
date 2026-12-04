@@ -237,6 +237,36 @@ describe('로잉 팔 모양', () => {
     expect(stretchChord(reach + 0.1, 0)).toBeCloseTo(reach + 0.1, 6);
   });
 
+  it('모델의 실제 팔 길이를 주면 그 길이까지만 늘려 준다(표보다 짧은 팔도 곧게 닿는다)', () => {
+    const shorter = (ARM.upper + ARM.lower) * 0.99;
+    expect(stretchChord(0.4, 0, shorter)).toBeCloseTo(shorter, 9);
+    expect(stretchChord(0.4, 1, shorter)).toBeCloseTo(0.4, 9);
+    // 팔 길이보다 멀면 그대로다
+    expect(stretchChord(shorter + 0.05, 0, shorter)).toBeCloseTo(shorter + 0.05, 9);
+  });
+
+  it('팔이 풀리는 동안 늘려 주는 거리가 매끈하게 줄어든다(굽힘이 한 프레임에 확 변하지 않는다)', () => {
+    const reach = (ARM.upper + ARM.lower) * 0.999;
+    const chord = 0.4;
+    const f = (arms) => stretchChord(chord, arms, reach);
+    const h = 1 / 120;
+    let prev = f(0);
+    let prevStep = 0;
+    for (let a = h; a <= 1 + 1e-9; a += h) {
+      const cur = f(a);
+      const step = cur - prev;
+      // 단조롭게 chord 로 줄고
+      expect(step, `arms ${a.toFixed(3)}`).toBeLessThanOrEqual(1e-12);
+      // 한 걸음의 변화량이 이웃 걸음과 크게 다르지 않다
+      expect(Math.abs(step - prevStep), `arms ${a.toFixed(3)}`).toBeLessThan(0.0015);
+      prev = cur;
+      prevStep = step;
+    }
+    // 풀리는 끝(ARM_STRAIGHT_END)부터는 chord 그대로다
+    expect(f(ARM_STRAIGHT_END)).toBeCloseTo(chord, 9);
+    expect(f(1)).toBeCloseTo(chord, 9);
+  });
+
   it('어깨 위치 표는 몸통을 숙일수록 앞으로 나가고 값이 이어진다', () => {
     let prev = shoulderOffset(-20);
     for (let d = -19; d <= 28; d += 1) {

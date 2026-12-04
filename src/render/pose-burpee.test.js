@@ -1,8 +1,9 @@
 import { Bone, Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { createBurpee, stepBurpee } from '../core/burpee.js';
 import { BURPEE_KEYS, STAND, burpeePoseAt, sampleBurpeeKeys } from '../data/poses/burpee.js';
-import { applyBurpee } from './pose-burpee.js';
-import { createRig } from './pose.js';
+import { SOFT_CAP, SOFT_START, applyBurpee, easeArmTarget } from './pose-burpee.js';
+import { SLUMP_NECK, SLUMP_SPINE, createRig, fatigueSlump, uprightOf } from './pose.js';
 
 const PHASES = ['stand', 'squat', 'plank', 'chest', 'push', 'tuck', 'jump'];
 const FIELDS = Object.keys(STAND);
@@ -384,5 +385,202 @@ describe('버피 다리와 손 관절(맨 뼈대 순방향 계산)', () => {
           expect(m.at('ball_leaf_l').y, `${tag} 발가락`).toBeGreaterThanOrEqual(-0.005);
       }
     }
+  });
+});
+
+describe('버피 피로 자세', () => {
+  // 목뼈가 위를 향하는 방향(월드). 고개가 앞으로 떨어질수록 z 가 커진다(선수는 +z 를 본다)
+  const neckUp = (m) =>
+    new Vector3(0, 1, 0).applyQuaternion(m.rig.bones.neck_01.getWorldQuaternion(new Quaternion()));
+
+  it('피로가 0 이거나 없으면 옵션 없이 쓴 것과 같은 자세다', () => {
+    const a = makeRig();
+    const b = makeRig();
+    for (const [phase, p] of [['stand', 0], ['squat', 0.5], ['plank', 0.5], ['chest', 1], ['jump', 0.65]]) {
+      applyBurpee(a.rig, at(phase, p));
+      applyBurpee(b.rig, at(phase, p), { fatigue: 0 });
+      for (const name of ['neck_01', 'hand_l', 'foot_l', 'pelvis']) {
+        expect(b.at(name).distanceTo(a.at(name)), `${phase} ${p} ${name}`).toBeLessThan(1e-9);
+      }
+    }
+  });
+
+  it('서 있을 때 지칠수록 고개가 앞으로 떨어진다', () => {
+    const m = makeRig();
+    let prev = -Infinity;
+    for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+      applyBurpee(m.rig, at('stand', 0), { fatigue: f });
+      const z = neckUp(m).z;
+      expect(z, `fatigue ${f}`).toBeGreaterThan(prev);
+      prev = z;
+    }
+    // 피로 1 에서 고개가 숙는 각도는 처짐 값(목 + 등) 정도다
+    applyBurpee(m.rig, at('stand', 0), { fatigue: 0 });
+    const base = neckUp(m);
+    applyBurpee(m.rig, at('stand', 0), { fatigue: 1 });
+    const angle = (base.angleTo(neckUp(m)) * 180) / Math.PI;
+    expect(angle).toBeGreaterThan(SLUMP_NECK * 0.8);
+    expect(angle).toBeLessThan(SLUMP_NECK + SLUMP_SPINE + 1);
+  });
+
+  it('피로가 가득해도 발과 다리는 그대로고, 손을 짚는 자세에서 손도 제자리다', () => {
+    const a = makeRig();
+    const b = makeRig();
+    for (const phase of PHASES) {
+      for (let i = 0; i <= 20; i += 1) {
+        const state = at(phase, i / 20);
+        applyBurpee(a.rig, state);
+        applyBurpee(b.rig, state, { fatigue: 1 });
+        const tag = `${phase} ${i / 20}`;
+        for (const name of ['foot_l', 'foot_r', 'ball_l', 'calf_l', 'pelvis']) {
+          expect(b.at(name).distanceTo(a.at(name)), `${tag} ${name}`).toBeLessThan(1e-6);
+        }
+        const k = burpeePoseAt(state);
+        if (k.handFlat >= 0.99) {
+          // 손이 바닥에 평평하게 닿는 자세: 손은 같은 자리이고 바닥을 뚫지 않는다
+          expect(b.at('hand_l').distanceTo(a.at('hand_l')), `${tag} 손`).toBeLessThan(0.005);
+          expect(b.at('thumb_04_leaf_l').y, `${tag} 엄지`).toBeGreaterThanOrEqual(-0.01);
+        }
+      }
+    }
+  });
+
+  it('바닥에 엎드린 자세(몸이 40도 넘게 숙은 자세)에는 처짐을 주지 않는다', () => {
+    expect(uprightOf(0)).toBe(1);
+    expect(uprightOf(40)).toBe(0);
+    expect(uprightOf(80)).toBe(0);
+    expect(fatigueSlump(1, uprightOf(79))).toEqual({ neck: 0, spine: 0 });
+    const m = makeRig();
+    applyBurpee(m.rig, at('plank', 1));
+    const base = neckUp(m);
+    applyBurpee(m.rig, at('plank', 1), { fatigue: 1 });
+    expect(neckUp(m).distanceTo(base)).toBeLessThan(1e-9);
+  });
+
+  it('처짐은 피로에 비례해 커지고 범위 밖이거나 이상한 값은 안전하게 막는다', () => {
+    expect(fatigueSlump(0)).toEqual({ neck: 0, spine: 0 });
+    expect(fatigueSlump(1)).toEqual({ neck: SLUMP_NECK, spine: SLUMP_SPINE });
+    expect(fatigueSlump(0.5).neck).toBeCloseTo(SLUMP_NECK / 2, 9);
+    expect(fatigueSlump(3)).toEqual(fatigueSlump(1));
+    expect(fatigueSlump(-1)).toEqual(fatigueSlump(0));
+    expect(fatigueSlump(Number.NaN)).toEqual({ neck: 0, spine: 0 });
+    expect(fatigueSlump(undefined, undefined).neck).toBe(0);
+  });
+});
+
+describe('팔 끝까지 뻗는 곳의 부드러운 한계(easeArmTarget)', () => {
+  const m = makeRig();
+  applyBurpee(m.rig, at('stand', 0));
+  m.scene.updateMatrixWorld(true);
+  const { upperarm_l: upper, lowerarm_l: lower, hand_l: hand } = m.rig.bones;
+  const A = upper.getWorldPosition(new Vector3());
+  const full = A.distanceTo(lower.getWorldPosition(new Vector3())) + lower.getWorldPosition(new Vector3()).distanceTo(hand.getWorldPosition(new Vector3()));
+  const dir = new Vector3(0.3, -0.5, 0.8).normalize();
+  const ease = (d, w = 1) => easeArmTarget(upper, lower, hand, A.clone().addScaledVector(dir, d), w);
+  const dist = (v) => v.distanceTo(A);
+
+  it('닿는 거리의 88% 안쪽 목표는 그대로 둔다', () => {
+    for (const r of [0.2, 0.5, 0.8, SOFT_START - 1e-6]) {
+      const t = A.clone().addScaledVector(dir, full * r);
+      expect(easeArmTarget(upper, lower, hand, t, 1).distanceTo(t), `r=${r}`).toBeLessThan(1e-9);
+    }
+  });
+
+  it('아무리 멀어도 닿는 거리의 98.5% 를 넘지 못한다(팔이 끝까지 펴져 멈추지 않는다)', () => {
+    for (const r of [0.9, 1, 1.1, 1.5, 3]) {
+      expect(dist(ease(full * r)), `r=${r}`).toBeLessThanOrEqual(full * SOFT_CAP + 1e-9);
+    }
+  });
+
+  it('목표가 멀어질수록 손 자리도 같거나 멀어지고(뒤집히지 않고) 방향은 그대로다', () => {
+    let prev = -Infinity;
+    for (let i = 0; i <= 200; i += 1) {
+      const d = (full * 1.6 * i) / 200;
+      const out = ease(d);
+      expect(dist(out), `d=${d.toFixed(3)}`).toBeGreaterThanOrEqual(prev - 1e-12);
+      prev = dist(out);
+      if (d > 0.01) expect(out.clone().sub(A).normalize().distanceTo(dir)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('눌러 주는 구간에서 기울기가 한 번에 꺾이지 않는다', () => {
+    const h = 1e-4;
+    const slope = (d) => (dist(ease(d + h)) - dist(ease(d - h))) / (2 * h);
+    const s0 = slope(full * SOFT_START - 5e-4);
+    const s1 = slope(full * SOFT_START + 5e-4);
+    expect(Math.abs(s1 - s0)).toBeLessThan(0.05);
+    expect(slope(full * 0.95)).toBeGreaterThan(0);
+    expect(slope(full * 0.95)).toBeLessThan(1);
+  });
+
+  it('weight 가 0 이면 멀리 있어도 그대로 두고, 절반이면 중간까지만 누른다', () => {
+    const far = A.clone().addScaledVector(dir, full * 1.4);
+    expect(easeArmTarget(upper, lower, hand, far, 0).distanceTo(far)).toBe(0);
+    const full1 = dist(ease(full * 1.4, 1));
+    const half = dist(ease(full * 1.4, 0.5));
+    expect(half).toBeCloseTo((full1 + full * 1.4) / 2, 9);
+  });
+
+  it('손바닥을 바닥에 짚는 자세(handFlat 1)에서는 눌러 주지 않아 손이 목표에 닿는다', () => {
+    const k = burpeePoseAt(at('plank', 1));
+    expect(k.handFlat).toBeGreaterThanOrEqual(0.99);
+    applyBurpee(m.rig, at('plank', 1));
+    m.scene.updateMatrixWorld(true);
+    expect(m.at('hand_l').y).toBeCloseTo(k.handY, 2);
+    expect(m.at('hand_l').z).toBeCloseTo(k.handZ, 2);
+  });
+});
+
+describe('버피 한 사이클을 60fps 로 돌린 이어짐(맨 뼈대)', () => {
+  const BONES = ['hand_l', 'lowerarm_l', 'upperarm_l', 'calf_l', 'foot_l', 'pelvis', 'spine_03', 'neck_01'];
+  const DT = 1 / 60;
+
+  // 코어를 사람처럼 눌러 3렙을 돌리며 단계마다 3차 차분(프레임 사이 가속 변화, m)의 최댓값을 구한다
+  function run(fatigue = 0) {
+    const m = makeRig();
+    const s = createBurpee();
+    const frames = [];
+    let guard = 0;
+    while (s.reps < 4 && guard++ < 6000) {
+      let press = false;
+      if (s.phase === 'stand') press = !s.needRelease;
+      else if (s.phase === 'squat' || s.phase === 'plank') press = true;
+      else if (s.phase === 'chest') press = s.progress < 1;
+      else if (s.phase === 'tuck') press = s.progress >= 1;
+      else if (s.phase === 'jump') press = !s.landing;
+      stepBurpee(s, { press, fatigue }, DT);
+      applyBurpee(m.rig, { phase: s.phase, progress: s.progress, landing: s.landing, chestDepth: s.chestDepth }, { fatigue });
+      m.scene.updateMatrixWorld(true);
+      const row = { ph: s.phase + (s.landing ? '-land' : '') };
+      for (const b of BONES) row[b] = m.rig.bones[b].getWorldPosition(new Vector3());
+      frames.push(row);
+    }
+    const worst = {};
+    for (let i = 0; i < frames.length - 3; i += 1) {
+      const ph = frames[i + 1].ph;
+      for (const b of BONES) {
+        const [a, c, d, e] = [0, 1, 2, 3].map((k) => frames[i + k][b]);
+        const acc = e.clone().sub(d.clone().multiplyScalar(3)).add(c.clone().multiplyScalar(3)).sub(a).length();
+        worst[ph] = Math.max(worst[ph] ?? 0, acc);
+      }
+    }
+    return { worst, reps: s.reps };
+  }
+
+  // 한계 0.036 m: 이 게임에서 가장 빠른 동작(버피 점프의 팔 휘두르기)이 매끈할 때 0.012 쯤이고, 그 3배다.
+  // plank 는 발이 1 m 가까이 13~15프레임에 날아가서 아무리 매끈해도 0.02~0.03 아래로는 못 내려간다. 맨 뼈대에서는 0.031 이 나온다.
+  // 옛 자세는 plank 시작에서 0.27~0.54 로 튀었다. 이 시험은 그때로 되돌아가는 것을 막는다.
+  const LIMIT = 0.036;
+
+  it('피로가 없을 때 모든 단계에서 프레임 사이 가속이 한계를 넘지 않는다', () => {
+    const { worst, reps } = run(0);
+    expect(reps).toBeGreaterThanOrEqual(4);
+    expect(Object.keys(worst).sort()).toEqual(['chest', 'jump', 'jump-land', 'plank', 'push', 'squat', 'stand', 'tuck']);
+    for (const [ph, v] of Object.entries(worst)) expect(v, ph).toBeLessThan(LIMIT);
+  });
+
+  it('피로가 가득할 때도 한계를 넘지 않는다(처짐이 단계 사이에서 튀지 않는다)', () => {
+    const { worst } = run(1);
+    for (const [ph, v] of Object.entries(worst)) expect(v, ph).toBeLessThan(LIMIT);
   });
 });

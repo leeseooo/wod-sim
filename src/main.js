@@ -79,6 +79,7 @@ import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
+import { createFollower, followTo, snapFollower } from './render/pose-smooth.js';
 import { attachBox } from './render/box.js';
 import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
 import { loadTownKit } from './render/real/kit.js';
@@ -261,6 +262,7 @@ const tagPx = { x: 0, y: 0 };
 
 const wod = createWod(); // 조작은 S(스페이스 박자 맞추기) 하나다
 const game = {
+  dlView: createFollower(), // 데드리프트 그림이 코어 progress 를 부드럽게 따라가는 값(속도가 계단으로 바뀌는 곳이 튀지 않게)
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
@@ -821,14 +823,22 @@ function drawGym() {
   const rower = game.model.rowing?.scene;
   if (rower) rower.visible = wod.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
   if (game.rig) {
-    if (wod.ex === 'burpee') applyBurpee(game.rig, wod.burpee, { time: t });
+    if (wod.ex === 'burpee') applyBurpee(game.rig, wod.burpee, { time: t, fatigue: wod.lim?.level ?? 0 });
     else if (wod.ex === 'rowing')
-      applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, { time: t });
-    else
-      applyDeadlift(game.rig, bar ?? null, wod.dl, {
+      applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, {
         time: t,
-        restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
+        fatigue: wod.lim?.level ?? 0,
       });
+    else
+      applyDeadlift(
+        game.rig,
+        bar ?? null,
+        { ...wod.dl, progress: followTo(game.dlView, wod.dl.progress, t) },
+        {
+          time: t,
+          restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
+        },
+      );
   }
   refreshStartLog();
   game.boxFx?.setTimer(clockText(wod));
@@ -1453,6 +1463,7 @@ if (DEV) {
     // 포즈 확인용: 코어를 거치지 않고 progress 를 바로 지정한다
     setProgress: (p) => {
       wod.dl.progress = p;
+      snapFollower(game.dlView, p); // 스크린샷과 접촉 점검은 지정한 자세를 바로 봐야 한다
       draw();
     },
     // 접촉 점검용: 손, 발, 손잡이의 월드 좌표(m)
@@ -1511,6 +1522,12 @@ if (DEV) {
     },
     patchState: (patch) => {
       Object.assign(currentCore(wod), patch);
+      if (typeof patch.progress === 'number') snapFollower(game.dlView, patch.progress);
+      draw();
+    },
+    // 피로 자세 확인용(개발): 연습에서도 피로 수준(0..1)을 정한다. 코어 규칙은 거치지 않고 그리는 쪽만 바뀐다.
+    setFatigue: (level) => {
+      wod.lim = { ...(wod.lim ?? {}), level };
       draw();
     },
     // 바벨 원판(보여주기용): 지금 구성을 읽고 바꾼다

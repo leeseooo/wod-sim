@@ -104,14 +104,16 @@ export function shoulderOffset(lean) {
 // 회복 때 손잡이가 드라이브 길보다 위로 뜨는 최대 높이(m). 스트로크 가운데에서 가장 높다
 export const RECOVERY_LIFT = 0.04;
 
-// 팔이 곧게 펴지는 정도: arms 가 0 이면 1(곧게), ARM_STRAIGHT_END 를 넘으면 0
-export const ARM_STRAIGHT_END = 0.35;
+// 팔이 곧게 펴지는 정도: arms 가 0 이면 1(곧게), ARM_STRAIGHT_END 를 넘으면 0.
+// 좁게(0.35) 잡으면 팔꿈치가 0.1초 안에 5도에서 90도로 접혔다가 갑자기 느려져 한 프레임에 튄다(STEP 22).
+// 팔을 당기는 구간 거의 전체(0.8)에 걸쳐 풀어야 굽힘 속도가 매끈하다.
+export const ARM_STRAIGHT_END = 0.8;
 export const armStraightness = (arms) => 1 - smooth(arms / ARM_STRAIGHT_END);
 
 // 손목까지 거리(chord)를 팔이 곧게 펴져야 할 때는 팔 길이 끝까지 늘린다.
 // 목표가 조금 모자라도 팔꿈치가 굽은 채 드라이브하는 일이 없게 한다(손잡이는 손이 쥔 곳을 따라온다).
-export function stretchChord(chord, arms) {
-  const reach = (ARM.upper + ARM.lower) * 0.999;
+// reach 는 실제 팔 길이에 맞춘 값이다(모델마다 팔 길이가 달라서, 표의 ARM 보다 짧은 모델은 표 값까지 늘리면 닿지 못해 곧은 채로 멈췄다가 갑자기 접힌다).
+export function stretchChord(chord, arms, reach = (ARM.upper + ARM.lower) * 0.999) {
   const w = armStraightness(arms);
   return chord < reach ? chord + (reach - chord) * w : chord;
 }
