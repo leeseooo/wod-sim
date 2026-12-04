@@ -68,12 +68,13 @@ export function restStep(st, dt) {
 }
 
 // 반복(스트로크) 한 번의 피로를 더한다. rel 은 선택 중량 대 그 부위 능력(0 초과, 보통 0..1.2).
-export function addFatigue(st, exercise, rel = 1) {
+// times 는 한 번이 몇 번 한 것으로 치는지다(시간 압축 판). 중량 곡선(loadK)은 건드리지 않고 더하는 양만 곱한다.
+export function addFatigue(st, exercise, rel = 1, times = 1) {
   const L = TUNE.load[exercise];
   if (!L) throw new Error(`알 수 없는 운동: ${exercise}`);
   const r = Math.max(0, rel) ** TUNE.loadK;
   for (const p of PARTS) {
-    st.fatigue[p] = clamp01(st.fatigue[p] + L[p] * r);
+    st.fatigue[p] = clamp01(st.fatigue[p] + L[p] * r * times);
   }
 }
 

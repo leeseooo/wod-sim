@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frameDt, splitDt } from './core/clock.js';
-import { getWod, isWodId, nextWodId } from './data/wods.js';
+import { FIRST_WOD_ID, getWod, isWodId, nextWodId } from './data/wods.js';
 import { boardLinesOf } from './hud/model.js';
 import { setMuted } from './hud/voice.js';
+import { playSfx } from './hud/sfx.js';
 import {
   cmdTotals,
   createWod,
@@ -17,12 +18,13 @@ import {
   selectExercise,
   setWodDef,
   setWodLoad,
-  setWodMode,
+  setWodTimeScale,
   startPractice,
   startWod,
   stepWod,
   clockText,
   wodScore,
+  wodTimeScale,
 } from './core/wod.js';
 import { createRig, applyDeadlift } from './render/pose.js';
 import {
@@ -37,6 +39,7 @@ import { createWardrobe } from './hud/wardrobe.js';
 import { createHelp } from './hud/help.js';
 import { downloadText } from './hud/save-panel.js';
 import { showNoticeBanner } from './hud/notice-banner.js';
+import { worldDayTextOf } from './hud/day-text-model.js';
 import { showReloadBanner } from './hud/reload-banner.js';
 import { canOpenHelp, shouldAutoOpenIntro } from './hud/help-model.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
@@ -102,12 +105,15 @@ import {
   nextDeadzone,
   nextHintPref,
   nextReduceMotion,
+  nextTimeScaleSetting,
   padEnabledLabel,
   padEnabledOf,
   patchSettings,
   saveSettings,
   soundLabel,
+  timeScaleOf,
 } from './core/settings.js';
+import { rewardMulOf } from './core/timescale.js';
 import { stickTuneOf } from './core/gamepad.js';
 import { getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
 import { createEmitGuard, createMouseGate } from './core/hints.js';
@@ -169,6 +175,7 @@ import {
   bestOf,
   bestsOf,
   entryFromWod,
+  isFirstRun,
   loadLog,
   recentEntries,
   recordLine,
@@ -199,8 +206,6 @@ const DEV = import.meta.env.DEV;
 const PLATFORM_H = 0.05; // 리프팅 플랫폼 두께(public/models/platform.glb 윗면 높이)
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
-const MODE_NEXT = { A: 'B', B: 'C', C: 'A' };
 
 // localStorage 는 막혀 있을 수 있다(접근만 해도 던지는 브라우저가 있다). 못 쓰면 null.
 function realStorage() {
@@ -254,14 +259,13 @@ const boxNpcs = createBoxNpcs(view.scene);
 const tagV = new Vector3();
 const tagPx = { x: 0, y: 0 };
 
-const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
+const wod = createWod(); // 조작은 S(스페이스 박자 맞추기) 하나다
 const game = {
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
-  keys: [], // 조작 C: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
   model: { player: null, barbell: null, rowing: null, platform: null, box: null },
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
@@ -390,21 +394,26 @@ function rawInput() {
   return game.pull && !game.swallow;
 }
 
-// 리듬(B)과 커맨드(C) 사건을 HUD 글로
+// 조작 S 의 박 하나: 화면 글과 효과음(콤보가 쌓일수록 음이 오른다)
+function sNote(kind) {
+  hud.note(kind);
+  playSfx(kind, wod.cmd.combo);
+}
+
+// 박 사건을 화면 글과 효과음으로
 function emit(events) {
   for (const e of events) {
-    if (e === 'beat') hud.note(wod.rhythm.last?.kind);
-    else if (e === 'locked') hud.note('locked');
-    else if (e === 'miss') hud.note('miss');
-    else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C');
+    if (e === 'tap' || e === 'tapNote') sNote(wod.cmd.last?.kind);
+    else if (e === 'tapEarly') sNote('early');
+    else if (e === 'tapMiss') sNote('miss');
   }
 }
 
-// stepWod 한 번. 쌓인 방향키는 첫 조각에만 넘긴다(지금 실제 시각에 눌린 것이라 한 번만 센다).
+// stepWod 한 번.
 function stepOnce(raw, dt) {
   const before = wod.phase;
   if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
-  emit(stepWod(wod, raw, dt, game.keys.splice(0)));
+  emit(stepWod(wod, raw, dt));
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
 }
@@ -488,8 +497,18 @@ function setSettings(patch) {
   help.refresh();
   return game.settings;
 }
+// 시간 압축 배속을 다음 값으로 돌린다. 판이 돌고 있거나 연습 중일 때는 안 바뀐다. 바뀌면 true
+function cycleTimeScale() {
+  if (wod.phase === 'run' || wod.practice) return false;
+  const next = nextTimeScaleSetting(game.settings);
+  if (!setWodTimeScale(wod, next)) return false;
+  setSettings({ timeScale: next });
+  draw();
+  return true;
+}
 motionQuery?.addEventListener?.('change', applySettings); // OS 설정이 바뀌면 따라간다(직접 정하지 않았을 때)
 applySettings();
+setWodTimeScale(wod, timeScaleOf(game.settings)); // 저장된 시간 압축 배속(실시간이 기본이라 저장에는 안 붙는다)
 
 // 도움말(H). 조작 키, 하루 흐름, 소리와 움직임 줄이기. 첫 방문에는 캐릭터를 만든 직후 한 번 자동으로 뜬다.
 const help = createHelp({
@@ -636,7 +655,7 @@ function refreshStartLog() {
   const lb = totalLb(game.barbell);
   const stats = athleteLine(game.athlete);
   const today = dayLine(game.day);
-  const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
+  const plan = planLine(todayPlan(game.day, game.log), (id) => getWod(id).short);
   const ev = eventLine(game.day);
   const goal = goalLine({ log: game.log, day: game.day });
   const comp = game.comp
@@ -699,8 +718,10 @@ function settleRunIfDone() {
   }
   if (game.settled) return;
   game.settled = true;
-  const summary = summarizeWod(wod);
-  if (!summary) return;
+  const base = summarizeWod(wod);
+  if (!base) return;
+  // 처음 해 보는 WOD 는 한 번 보너스를 받는다(정산 전에 일지로 가른다)
+  const summary = isFirstRun(game.log, wod.def.id) ? { ...base, firstRun: true } : base;
   game.runId ??= newRunId();
   const runId = game.runId;
   const r = settleOnce(game.wallet, game.log, runId, summary, ({ wallet, reward }) =>
@@ -725,7 +746,7 @@ function settleRunIfDone() {
   // 피곤한 채로 한 훈련은 덜 큰다(그 판을 시작할 때의 컨디션으로 정한다)
   const grown = growFromEntry(game.athlete, r.entry, {
     pb: r.record.kind === 'pb',
-    mul: growthMulOf(r.entry.condition),
+    mul: growthMulOf(r.entry.condition) * rewardMulOf(r.entry.timeScale), // 시간 압축 판은 보상과 같은 배율로 덜 큰다
   });
   game.athlete = grown.athlete;
   game.lastGrowth = grown.gain;
@@ -784,7 +805,7 @@ function advance(sec, rawOverride = null) {
 
 // 박스 장면 그리기(기존 그대로)
 function drawGym() {
-  const t = wod.clock.t;
+  const t = wod.clock.real; // 애니메이션은 정상 속도다(시간 압축은 게임 시계만 빠르다)
   hud.update(wod, cmdTotals(wod));
   platesUi.update();
   applySceneShift(platesUi.shift());
@@ -824,15 +845,16 @@ function projectTag(id) {
   return tagPx;
 }
 
-// 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련 줄이 한 줄 더 붙는다
+// 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련과 지금 몸 줄이 더 붙는다(hud/day-text-model.js)
 function worldDayText() {
-  const line = dayLine(game.day);
-  const goal = goalLine({ log: game.log, day: game.day });
-  const ev = eventLine(game.day);
-  if (game.world.place === 'home')
-    return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}\n${goal}${ev ? `\n${ev}` : ''}`;
-  if (game.world.place === 'box') return `${line}\n${goal}`;
-  return line;
+  return worldDayTextOf({
+    place: game.world.place,
+    day: game.day,
+    log: game.log,
+    level: game.wallet.level,
+    athlete: game.athlete,
+    wodName: (id) => getWod(id).short,
+  });
 }
 
 // 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
@@ -916,8 +938,15 @@ function enterGymScene(instant) {
   releaseAll(game.winput);
   game.pull = false;
   game.swallow = false;
-  game.keys.length = 0;
   changeView(() => applyScene(SCENE_GYM), instant);
+}
+
+// 처음 박스에 들어서는 사람(일지가 비었다)은 시작 화면에 첫 WOD 가 올라와 있다(STEP 21-3).
+// 문으로 들어올 때만 고른다. 개발 훅(goto, 예전 훅)은 기본 WOD 그대로 둔다. 대회 접수나 자유 훈련, 연습 중에는 건드리지 않는다.
+function pickIntroWod() {
+  if (game.log.entries.length > 0 || game.comp) return false;
+  if (wod.phase !== 'ready' || wod.practice || wod.free) return false;
+  return setWodDef(wod, FIRST_WOD_ID);
 }
 
 // 침대에서 잔다: 검은 막 사이에 다음 날이 된다. 컨디션이 돌아오고 오늘의 훈련이 정해진다.
@@ -929,10 +958,9 @@ function sleepNow(instant = false) {
     game.day = applyMorningEvent(sleep(game.day));
     saveDay(safeStorage(), game.day);
     setWodCondition(wod, game.day.condition);
-    const plan = todayPlan(game.day);
+    const plan = todayPlan(game.day, game.log);
     if (plan.wodId && wod.phase === 'ready' && !wod.practice && !wod.free) {
       setWodDef(wod, plan.wodId);
-      game.keys.length = 0;
     }
   }, instant);
   return true;
@@ -957,7 +985,6 @@ function enterCompetition(instant = false) {
   if (totalLb(game.barbell) < compOf(FIRST_COMP_ID).minLb)
     setBarbell(createBarbell({ barId: 'bar45', plates: ['p45'] }));
   game.comp = { compId: FIRST_COMP_ID, stageId };
-  game.keys.length = 0;
   enterGymScene(instant);
   return true;
 }
@@ -975,6 +1002,7 @@ function handleWorldEvents(events, instant = false) {
   if (events.some((e) => e.type === 'station' && e.kind === 'bed')) sleepNow(instant);
   const next = sceneAfterEvents(game.scene, events);
   if (next.changed) {
+    pickIntroWod();
     enterGymScene(instant);
     return;
   }
@@ -991,7 +1019,6 @@ function leaveGym(instant = false) {
   resetWod(wod);
   game.bot = null;
   game.comp = null; // 박스에서 나가면 접수한 대회 판은 취소된다(다시 접수판에서 E)
-  game.keys.length = 0;
   game.pull = false;
   game.swallow = false;
   arriveInBox(game.world); // 운동 장면에서 나오면 박스 안 운동 자리 앞에 선다
@@ -1050,7 +1077,13 @@ function frame(now) {
     } else {
       // 기록이 걸린 판은 탭이 가려졌거나 프레임이 밀려도 실제 경과 시간만큼 간다(시계가 느려지지 않게). 그 밖은 한 프레임에 조금만.
       const realtime = isRealtimeRun(wod);
-      advance(frameDt(elapsed, { realtime, remainingSec: wod.clock.timeCapSec - wod.clock.t }));
+      // 시간 압축 판은 게임 시계가 배속만큼 빨리 가므로, 남은 실제 초는 배속으로 나눈다
+      advance(
+        frameDt(elapsed, {
+          realtime,
+          remainingSec: (wod.clock.timeCapSec - wod.clock.t) / wodTimeScale(wod),
+        }),
+      );
       draw(frameDt(elapsed));
     }
   }
@@ -1062,7 +1095,6 @@ function frame(now) {
 function chooseNextWod() {
   if (wod.phase === 'run' || wod.practice) return;
   setWodDef(wod, nextWodId(wod.def.id));
-  game.keys.length = 0;
   draw();
 }
 
@@ -1071,7 +1103,6 @@ function restart() {
   game.runId = null; // 포기하거나 다시 하면 그 판의 id 는 버린다
   game.swallow = game.pull; // 누르고 있던 스페이스로 바로 시작하지 않는다
   game.bot = null;
-  game.keys.length = 0;
   draw();
 }
 
@@ -1080,7 +1111,6 @@ const PRACTICE_KEY = { Digit1: 'deadlift', Digit2: 'burpee', Digit3: 'rowing' };
 function practice(ex) {
   if (!startPractice(wod, ex)) return;
   game.swallow = game.pull; // 누르고 있던 스페이스는 새 운동의 첫 입력이 아니다
-  game.keys.length = 0;
   draw();
 }
 document.getElementById('side').addEventListener('click', (e) => {
@@ -1091,11 +1121,6 @@ document.getElementById('side').addEventListener('click', (e) => {
   else if (b.dataset.ex) practice(b.dataset.ex);
   else restart();
 });
-
-// 방향키 한 번을 큐에 쌓는다(조작 C 가 아닐 때 쌓인 것은 stepWod 가 무시한다)
-function queueKey(code) {
-  if (game.keys.length < MAX_QUEUED_KEYS) game.keys.push(code);
-}
 
 // 글을 치는 칸(음악 검색 등)에서는 H 가 글자다
 function isTypingTarget(t) {
@@ -1136,8 +1161,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (platesUi.handleKey(e)) return; // 원판 패널 키(방향키 좌우, Enter, Backspace, Delete, B, 4 5 6 7)
   if (ARROWS.has(e.code)) {
-    e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
-    if (!e.repeat) queueKey(e.code);
+    e.preventDefault(); // 박스 안에서 방향키는 쓰지 않는다. 페이지 스크롤과 포커스 이동만 막는다
     return;
   }
   if (PRACTICE_KEY[e.code]) {
@@ -1155,11 +1179,7 @@ window.addEventListener('keydown', (e) => {
     }
     game.pull = true;
   } else if (e.code === 'Tab') {
-    e.preventDefault();
-    if (e.repeat) return;
-    setWodMode(wod, MODE_NEXT[wod.mode]);
-    game.keys.length = 0; // 이전 조작에서 쌓인 방향키는 버린다
-    if (game.manual) draw();
+    e.preventDefault(); // 포커스가 브라우저 바깥으로 새지 않게 막는다(조작 바꾸기는 없어졌다)
   } else if (e.code === 'KeyW') {
     if (e.repeat) return;
     chooseNextWod();
@@ -1169,6 +1189,9 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyM') {
     if (e.repeat) return;
     setSettings({ muted: !game.settings.muted }); // 렙 외침 소리 켜고 끄기(저장한다)
+  } else if (e.code === 'KeyT') {
+    if (e.repeat) return;
+    cycleTimeScale(); // 시간 압축 배속 바꾸기(실시간, 5배, 10배, 30배). 시작 전에만
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -1183,7 +1206,6 @@ function releaseEverything() {
   releaseAll(game.winput);
   game.pull = false;
   game.swallow = false;
-  game.keys.length = 0;
 }
 window.addEventListener('blur', releaseEverything);
 document.addEventListener('visibilitychange', releaseEverything);
@@ -1332,6 +1354,7 @@ if (DEV) {
       const c = currentCore(wod);
       return {
         t: wod.clock.t,
+        real: wod.clock.real,
         ex: wod.ex,
         phase: c.phase,
         progress: c.progress ?? c.pos ?? 0,
@@ -1343,13 +1366,15 @@ if (DEV) {
     // WOD 전체 상태(점수, 시계, 체력, 리듬)
     wodState: () => {
       const sc = wodScore(wod);
-      const r = wod.rhythm;
       return {
         phase: wod.phase,
         mode: wod.mode,
         loadRel: wod.loadRel,
         ex: wod.ex,
         t: wod.clock.t,
+        real: wod.clock.real,
+        timeScale: wod.timeScale, // 고른 배속(1, 5, 10, 30)
+        scale: wodTimeScale(wod), // 지금 실제로 도는 배속(연습과 자유 모드는 1)
         timeLeft: clockText(wod),
         wodId: wod.def.id,
         result: wod.result ? { ...wod.result } : null,
@@ -1364,10 +1389,8 @@ if (DEV) {
         noRep: wod.noRepCount,
         W: wod.st.W,
         depleted: wod.st.depleted,
-        rhythm: { state: r.state, unit: r.unit, fill: r.fill, last: r.last },
         cmd: { ...wod.cmd, stats: { ...wod.cmd.stats }, totals: cmdTotals(wod) },
         trans: !!wod.trans,
-        modeSwitches: wod.modeSwitches,
       };
     },
     // 12분 전체가 빨리 가도록 큰 값도 받는다(잘게 나눠 돈다)
@@ -1391,9 +1414,20 @@ if (DEV) {
       wod.free = false;
       draw();
     },
+    // 조작은 S 하나다(STEP 21-4). 예전 E2E 와 호환하려고 남겼고, 'S' 가 아니면 false.
     setMode: (mode) => {
-      setWodMode(wod, mode);
+      if (mode !== 'S') return false;
       draw();
+      return true;
+    },
+    // 시간 압축 배속을 정한다(1, 5, 10, 30). 시작 전에만 되고, 성공하면 true. 설정에도 저장한다
+    setTimeScale: (ts) => {
+      const ok = setWodTimeScale(wod, ts);
+      if (ok) {
+        setSettings({ timeScale: wod.timeScale });
+        draw();
+      }
+      return ok;
     },
     // WOD 정의를 바꾼다(시작 대기나 끝난 뒤만). 성공하면 true
     setWod: (id) => {
@@ -1404,15 +1438,13 @@ if (DEV) {
     },
     restart,
     practice,
-    // 방향키 한 번(코드 예: 'ArrowUp'). 다음 advance 의 첫 조각에 들어간다
-    pressKey: (code) => queueKey(code),
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
+    // 조작 S 봇으로 옮긴다(pace, rush 는 exact, early 는 human, spam 은 mash). 막대를 보고 스페이스를 톡 누른다.
     botAdvance: async (kind, sec) => {
-      const bots = await import('./sim/bots.js');
-      // 조작 C 에서 버피와 로잉은 B 리듬 막대로 돈다. 그래서 봇도 B 방식으로 누른다.
-      const botMode = wod.mode === 'C' ? 'B' : wod.mode;
-      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== botMode)
-        game.bot = bots.createBot(kind, { seed: 1, mode: botMode });
+      const beat = await import('./sim/beat-bots.js');
+      const beatKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
+      if (!game.bot || game.bot.kind !== beatKind)
+        game.bot = beat.createBeatBot(beatKind, { seed: 1 });
       for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
       draw();
     },
@@ -1637,7 +1669,7 @@ if (DEV) {
       runId: game.runId,
     }),
     // 하루(개발용): 지금 날짜, 컨디션, 오늘 한 판 수와 오늘의 훈련. setDay 는 직접 정한다(시험용, 도는 중에는 못 바꾼다). sleep 은 침대에서 자는 것과 같다.
-    day: () => ({ ...game.day, plan: todayPlan(game.day), line: dayLine(game.day) }),
+    day: () => ({ ...game.day, plan: todayPlan(game.day, game.log), line: dayLine(game.day) }),
     setDay: (d) => {
       if (wod.phase === 'run') return null;
       game.day = sanitizeDay({ ...game.day, ...d });

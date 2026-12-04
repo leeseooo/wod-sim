@@ -55,6 +55,12 @@ body {
   font-weight: 700;
   opacity: 0.85;
 }
+.tscale {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffd166;
+}
 .exbox {
   position: absolute;
   top: 14px;
@@ -135,6 +141,25 @@ body {
   border-right: 2px solid #4ade80;
   box-sizing: border-box;
 }
+/* 조작 S: 바깥 연한 초록이 좋음 구간, 안쪽 진한 초록이 완벽 구간 */
+#rhythm-perfect {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: rgba(74, 222, 128, 0.85);
+  box-sizing: border-box;
+}
+.rhythm[data-scheme='S'] #rhythm-win {
+  background: rgba(74, 222, 128, 0.28);
+  border-color: rgba(74, 222, 128, 0.6);
+}
+.rhythm[data-scheme='S'][data-state='wait'] .track {
+  border-color: #fbbf24;
+  opacity: 0.65;
+}
+.rhythm[data-scheme='S'] #rhythm-lock {
+  background: rgba(251, 191, 36, 0.55);
+}
 #rhythm-lock {
   position: absolute;
   left: 0;
@@ -145,121 +170,52 @@ body {
 .rhythm[data-state='locked'] .track {
   border-color: #f87171;
 }
-.rhythm[data-state='act'] #rhythm-fill {
-  background: rgba(74, 222, 128, 0.5);
-  width: 100% !important;
+/* 조작 S: 동작이 도는 동안 막대는 동작 진행률을 채우고, 후속 박은 세로 표시로 올라온다(STEP 21-3) */
+.rhythm[data-scheme='S'][data-state='act'] #rhythm-fill {
+  background: rgba(255, 255, 255, 0.3);
+}
+#rhythm-notes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#rhythm-notes i {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
+}
+#rhythm-notes i[data-kind='perfect'] {
+  background: #4ade80;
+}
+#rhythm-notes i[data-kind='good'] {
+  background: #bef264;
+}
+#rhythm-notes i[data-kind='late'],
+#rhythm-notes i[data-kind='early'],
+#rhythm-notes i[data-kind='bad'] {
+  background: #fbbf24;
+}
+#rhythm-notes i[data-kind='miss'] {
+  background: #f87171;
+}
+#rhythm-combo {
+  height: 20px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+#rhythm-combo[data-hot='1'] {
+  color: #fb923c;
 }
 .rhythm[data-state='idle'] .track {
   opacity: 0.5;
-}
-/* 조작 C: 단계 칩 + 타이밍 막대. 막대 시간축은 0 부터 시간 초과까지다. */
-.cmd {
-  position: absolute;
-  left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
-  width: min(520px, 86vw);
-}
-.cmd-chips {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-bottom: 8px;
-}
-.cmd-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 96px;
-  padding: 4px 12px;
-  border-radius: 10px;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  background: rgba(20, 20, 24, 0.75);
-  opacity: 0.78;
-}
-.cmd-chip b {
-  font-size: 24px;
-  line-height: 1.2;
-}
-.cmd-chip span {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-.cmd-chip[data-state='done'] {
-  border-color: #4ade80;
-  color: #4ade80;
-}
-.cmd-chip[data-state='now'] {
-  border-color: #ffd166;
-  background: rgba(255, 209, 102, 0.22);
-  color: #ffd166;
-  opacity: 1;
-}
-.cmd[data-ready='true'] .cmd-chip[data-state='now'] {
-  box-shadow: 0 0 0 3px rgba(255, 209, 102, 0.45);
-}
-.cmd-bar {
-  position: relative;
-  height: 26px;
-  border-radius: 6px;
-  border: 2px solid rgba(255, 255, 255, 0.55);
-  background: rgba(20, 20, 24, 0.75);
-  overflow: hidden;
-}
-.cmd-bar > div {
-  position: absolute;
-  top: 0;
-  height: 100%;
-  box-sizing: border-box;
-}
-/* 키 표시가 뜨기 전 구간: 비스듬한 줄로 "아직"을 보인다 */
-#cmd-pre {
-  left: 0;
-  background: repeating-linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.14) 0 6px,
-    rgba(255, 255, 255, 0.03) 6px 12px
-  );
-}
-#cmd-good {
-  background: rgba(74, 222, 128, 0.35);
-}
-#cmd-perfect {
-  background: rgba(34, 197, 94, 0.9);
-}
-#cmd-center {
-  width: 2px;
-  margin-left: -1px;
-  background: #fff;
-}
-#cmd-marker {
-  width: 4px;
-  margin-left: -2px;
-  background: #ffd166;
-  box-shadow: 0 0 6px rgba(255, 209, 102, 0.9);
-}
-#cmd-lock {
-  left: 0;
-  width: 100%;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: rgba(220, 60, 60, 0.82);
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-.cmd[data-locked='true'] #cmd-lock {
-  display: flex;
-}
-.cmd[data-locked='true'] .cmd-bar {
-  border-color: #f87171;
-}
-/* 이동 중에는 막대를 흐리게 하고 마커는 숨긴다. 내리는 중도 같다 */
-.cmd[data-status='move'] .cmd-bar,
-.cmd[data-status='lower'] .cmd-bar {
-  opacity: 0.4;
 }
 .note {
   height: 28px;
@@ -311,6 +267,11 @@ body {
   font-size: 13px;
   line-height: 1.4;
   opacity: 0.75;
+}
+.help[data-tip='on'] {
+  opacity: 1;
+  font-size: 15px;
+  font-weight: 600;
 }
 .overlay {
   position: absolute;
@@ -395,51 +356,22 @@ body {
   .stamina {
     width: 150px;
   }
-  .cmd-chip {
-    min-width: 0;
-    flex: 1;
-    gap: 6px;
-    padding: 3px 8px;
-  }
-  .cmd-chip b {
-    font-size: 20px;
-  }
-  .cmd-chip span {
-    font-size: 12px;
-  }
 }
 #hud[data-phase='ready'][data-practice='false'] .rhythm,
-#hud[data-phase='ready'][data-practice='false'] .cmd,
-#hud[data-phase='done'] .rhythm,
-#hud[data-phase='done'] .cmd {
+#hud[data-phase='done'] .rhythm {
   display: none;
 }
 /* 폰(좁은 세로, 낮은 가로): 연습 패널을 좁히고 긴 도움말은 접는다 */
 @media (max-width: 820px), (max-height: 520px) {
-  .help {
+  .help:not([data-tip='on']) {
     display: none;
   }
 }
 
-/* 낮은 가로 폰: 조작 C 블록을 낮추고 줄여 선수를 덜 가리고 스태미나 막대와 겹치지 않게 한다 */
+/* 낮은 가로 폰: 스태미나 막대를 줄이고 판정 글을 낮춰 선수를 덜 가린다 */
 @media (max-height: 520px) {
   .stamina {
     width: 150px;
-  }
-  .cmd {
-    bottom: 54px;
-    /* 왼쪽 스태미나 막대(20 + 150)와 오른쪽 연습 패널 쪽 빈자리를 같게 비운다 */
-    width: clamp(300px, calc(100vw - 360px), 480px);
-  }
-  .cmd-chips {
-    margin-bottom: 5px;
-  }
-  .cmd-chip {
-    min-width: 0;
-    padding: 2px 10px;
-  }
-  .cmd-chip b {
-    font-size: 18px;
   }
   .note {
     height: 22px;

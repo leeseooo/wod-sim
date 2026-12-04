@@ -16,7 +16,7 @@ import {
   TUNE,
 } from './athlete.js';
 import { createWod, setWodAthlete, startWod, stepWod } from './wod.js';
-import { createBot, DT, simulate } from '../sim/bots.js';
+import { createBeatBot, DT, simulateBeat } from '../sim/beat-bots.js';
 import { createWallet, summarizeWod } from './economy.js';
 import { createLog, entryFromWod, settleOnce } from './training-log.js';
 
@@ -32,10 +32,10 @@ const memStorage = () => {
 const at = (n) => ({ strength: n, endurance: n, skill: n });
 
 // 12분 AMRAP 한 판을 봇으로 끝까지 돌려 일지 항목을 만든다
-function entryOf({ athlete = createAthlete(), totalLb = 135, bot = 'pace', wodId } = {}) {
+function entryOf({ athlete = createAthlete(), totalLb = 135, bot = 'exact', wodId } = {}) {
   const w = createWod({ athlete, wodId, loadRel: (totalLb - 45) / 180 });
   startWod(w);
-  const b = createBot(bot, { seed: 1 });
+  const b = createBeatBot(bot, { seed: 1 });
   for (let i = 0; i < 60 * 900 && w.phase === 'run'; i += 1) stepWod(w, b.think(w), DT);
   return entryFromWod(w, { runId: 'x', at: 1, totalLb, reward: { yen: 0, xp: 0 }, level: 1 });
 }
@@ -46,35 +46,30 @@ describe('능력치 0 은 기존 판과 같다', () => {
     expect(effectsOf(null)).toEqual({ loadMul: 1, powerMul: 1, fatigueMul: 1 });
   });
 
-  it('기준선 점수 149(A), 143(B) 가 그대로다', () => {
-    expect(simulate({ bot: 'pace', mode: 'A', seed: 1 }).points).toBe(149);
-    expect(simulate({ bot: 'pace', mode: 'B', seed: 1 }).points).toBe(143);
-    expect(simulate({ bot: 'pace', mode: 'A', seed: 1, athlete: createAthlete() }).points).toBe(
-      149,
-    );
+  it('기준선 점수 162(S 정확한 봇) 가 그대로다', () => {
+    // exact 봇, 시드 1, 기본 WOD(12분 AMRAP). 옛 A, B 기준선 149, 143 을 S 봇으로 다시 쟀다
+    expect(simulateBeat({ bot: 'exact', seed: 1 }).points).toBe(162);
+    expect(simulateBeat({ bot: 'exact', seed: 1, athlete: createAthlete() }).points).toBe(162);
   });
 });
 
 describe('능력치가 판에 주는 효과', () => {
   it('능력치가 높을수록 점수가 같거나 높고, 올라도 한계가 있다(+25% 미만)', () => {
-    for (const mode of ['A', 'B']) {
-      const base = simulate({ bot: 'pace', mode, seed: 1 }).points;
-      const mid = simulate({ bot: 'pace', mode, seed: 1, athlete: at(50) }).points;
-      const max = simulate({ bot: 'pace', mode, seed: 1, athlete: at(100) }).points;
-      expect(mid).toBeGreaterThanOrEqual(base);
-      expect(max).toBeGreaterThanOrEqual(mid);
-      expect(max).toBeGreaterThan(base);
-      expect(max).toBeLessThan(base * 1.25);
-    }
+    const base = simulateBeat({ bot: 'exact', seed: 1 }).points;
+    const mid = simulateBeat({ bot: 'exact', seed: 1, athlete: at(50) }).points;
+    const max = simulateBeat({ bot: 'exact', seed: 1, athlete: at(100) }).points;
+    expect(mid).toBeGreaterThanOrEqual(base);
+    expect(max).toBeGreaterThanOrEqual(mid);
+    expect(max).toBeGreaterThan(base);
+    expect(max).toBeLessThan(base * 1.25);
   });
 
   it('근력은 무거운 판에서 더 크게 먹는다', () => {
     const gain = (lb) => {
       const loadRel = (lb - 45) / 180;
-      const base = simulate({ bot: 'pace', mode: 'A', seed: 1, loadRel }).points;
-      const strong = simulate({
-        bot: 'pace',
-        mode: 'A',
+      const base = simulateBeat({ bot: 'exact', seed: 1, loadRel }).points;
+      const strong = simulateBeat({
+        bot: 'exact',
         seed: 1,
         loadRel,
         athlete: { strength: 100, endurance: 0, skill: 0 },
@@ -186,7 +181,7 @@ describe('성장', () => {
   it('같은 runId 는 일지가 막아서 성장도 한 번만 일어난다', () => {
     const w = createWod();
     startWod(w);
-    const b = createBot('pace', { seed: 1 });
+    const b = createBeatBot('exact', { seed: 1 });
     for (let i = 0; i < 60 * 900 && w.phase === 'run'; i += 1) stepWod(w, b.think(w), DT);
     const build = ({ wallet, reward }) =>
       entryFromWod(w, { runId: 'r1', at: 1, totalLb: 135, reward, level: wallet.level });
@@ -275,5 +270,15 @@ describe('화면 문구', () => {
     expect(growthLine(createAthlete())).toBe('');
     expect(growthLine(null)).toBe('');
     expect(athleteLine(null)).toBe('근력 0, 지구력 0, 숙련 0');
+  });
+
+  it('소수 자릿수를 주면 반올림해서 그만큼 보여 준다(성장 줄과 같은 반올림)', () => {
+    expect(athleteLine({ strength: 0.25, endurance: 0.2025, skill: 0.3 }, 1)).toBe(
+      '근력 0.3, 지구력 0.2, 숙련 0.3',
+    );
+    expect(athleteLine({ strength: 12.9, endurance: 8, skill: 5.24 }, 1)).toBe(
+      '근력 12.9, 지구력 8.0, 숙련 5.2',
+    );
+    expect(athleteLine(null, 1)).toBe('근력 0.0, 지구력 0.0, 숙련 0.0');
   });
 });

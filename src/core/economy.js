@@ -4,7 +4,8 @@
 // 지갑은 { v, yen, xp, level, runs, owned, equipped } 다. 바꾸는 함수는 모두 새 지갑을 돌려주고 원본은 건드리지 않는다.
 // 수치(TUNE 값)는 ECON 한 곳에 모았다. 균형은 여기만 고치면 된다.
 
-import { formScore } from './command.js';
+import { formScore, hasFormScore } from './beat.js';
+import { rewardMulOf, sanitizeTimeScale } from './timescale.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById } from '../data/shop-items.js';
 
 // ---------- 튜닝 값 ----------
@@ -15,7 +16,7 @@ export const ECON = Object.freeze({
   yenBase: 2000, // TUNE: 끝까지 하면 기본으로 받는다
   yenPerPoint: 45, // TUNE: 점수 1점당
   yenPerRound: 500, // TUNE: 끝낸 라운드마다 보너스
-  yenFormMax: 1500, // TUNE: 조작 C 기술 점수 100점이면 받는 보너스(점수에 비례)
+  yenFormMax: 1500, // TUNE: 조작 S 기술 점수 100점이면 받는 보너스(점수에 비례)
   yenPerNoRep: 150, // TUNE: 노렙 한 번당 깎는다
   yenMin: 1000, // TUNE: 깎인 뒤에도 이만큼은 받는다
   // 경험치
@@ -25,6 +26,9 @@ export const ECON = Object.freeze({
   xpFormMax: 100, // TUNE: 기술 점수 100점이면 받는 보너스
   xpPerNoRep: 5, // TUNE: 노렙 한 번당 깎는다
   xpMin: 30, // TUNE
+  // 처음 해 보는 WOD 는 한 번 보너스를 받는다(STEP 21-3). 첫날 첫 WOD 만으로 레벨 2 가 되는 선(기술 점수가 없는 가장 서툰 판도 322 xp)이다.
+  yenFirstRun: 3000, // TUNE
+  xpFirstRun: 200, // TUNE
 });
 
 // 레벨 L 에 닿는 데 필요한 누적 경험치. 인덱스 0 이 레벨 1(0 xp), 인덱스 29 가 레벨 30.
@@ -72,6 +76,7 @@ export function summarizeWod(w) {
   if (!w || w.phase !== 'done' || w.practice || w.free) return null;
   const stats = { ...w.cmdBank };
   for (const k of Object.keys(stats)) stats[k] += w.cmd?.stats?.[k] ?? 0;
+  const scale = sanitizeTimeScale(w.timeScale);
   return {
     points: w.points,
     rounds: w.round,
@@ -80,7 +85,8 @@ export function summarizeWod(w) {
     burpee: w.reps?.burpee ?? 0,
     rowM: Math.floor(w.rowMeters ?? 0),
     mode: w.mode,
-    form: w.mode === 'C' ? formScore(stats) : null, // 조작 C 만 기술 점수가 있다(0..100, 없으면 null)
+    form: hasFormScore(w.mode) ? formScore(stats) : null, // 지금 판의 기술 점수(0..100, 판정이 없으면 null)
+    ...(scale !== 1 ? { timeScale: scale } : {}), // 시간 압축 판만 적는다(1 배속 요약의 모양은 그대로)
   };
 }
 
@@ -106,10 +112,19 @@ export function computeReward(result, tune = ECON) {
     form: Math.round((tune.xpFormMax * form) / 100),
     noReps: -noReps * tune.xpPerNoRep,
   };
+  // 처음 해 보는 WOD 의 보너스(해당할 때만 칸이 생긴다. 안 하면 예전 parts 모양 그대로다)
+  if (result?.firstRun === true) {
+    yenParts.firstRun = tune.yenFirstRun;
+    xpParts.firstRun = tune.xpFirstRun;
+  }
   const sum = (p) => Object.values(p).reduce((a, b) => a + b, 0);
+  // 시간 압축 판은 같은 실제 시간에 더 많이 벌기 때문에 배속마다 배율을 곱한다(1 배속은 1, 항목 합이 정수라 값이 그대로다)
+  const mul = rewardMulOf(result?.timeScale);
   return {
-    yen: Math.max(tune.yenMin, sum(yenParts)),
-    xp: Math.max(tune.xpMin, sum(xpParts)),
+    // 최소 보상에도 배율을 곱한다. 안 그러면 24초짜리 판이 바닥(1000원)을 받아 짧은 판을 연달아 도는 쪽이 이득이다
+    yen: Math.max(Math.round(tune.yenMin * mul), Math.round(sum(yenParts) * mul)),
+    xp: Math.max(Math.round(tune.xpMin * mul), Math.round(sum(xpParts) * mul)),
+    mul,
     parts: { yen: yenParts, xp: xpParts },
   };
 }
@@ -154,6 +169,7 @@ export function settleRun(wallet, result, tune = ECON) {
       yen: r.yen,
       xp: r.xp,
       parts: r.parts,
+      ...(r.mul !== 1 ? { mul: r.mul } : {}), // 시간 압축 배율(실시간이면 안 붙는다). 결과 줄이 보너스를 배율대로 보여 줄 때 쓴다
       levelFrom: up.from,
       levelTo: up.to,
       levelsGained: up.gained,
@@ -279,9 +295,11 @@ export function saveWallet(storage, wallet) {
 
 export const yenText = (n) => `${Math.round(n).toLocaleString('en-US')}원`;
 
-// 결과 화면 한 줄: "+8,250원, +420 xp, 레벨 3 -> 4"
+// 결과 화면 한 줄: "+8,250원, +420 xp, 레벨 3 -> 4". 처음 해 보는 WOD 면 "(첫 도전 보너스 +200 xp)" 가 붙는다
 export function rewardLine(reward) {
   const parts = [`+${yenText(reward.yen)}`, `+${reward.xp} xp`];
+  const bonusXp = reward.parts?.xp?.firstRun;
+  if (bonusXp > 0) parts.push(`첫 도전 보너스 +${Math.round(bonusXp * (reward.mul ?? 1))} xp`);
   if (reward.levelsGained > 0) parts.push(`레벨 ${reward.levelFrom} -> ${reward.levelTo} 올랐다`);
   return parts.join(', ');
 }

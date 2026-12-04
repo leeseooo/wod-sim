@@ -40,7 +40,6 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
         Space: 'a',
         Escape: 'b',
         KeyR: 'x',
-        Tab: 'y',
         Digit1: 'lb',
         Digit2: 'rb',
         Digit3: 'lt',
@@ -82,7 +81,8 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
     expect(keyLabel('Space', 'gym', 'pad')).toBe('A');
     expect(keyLabel('Escape', 'gym', 'pad')).toBe('B');
     expect(keyLabel('KeyR', 'gym', 'pad')).toBe('X');
-    expect(keyLabel('Tab', 'gym', 'pad')).toBe('Y');
+    // 박스의 Y 는 비었다(조작 바꾸기가 없어졌다, STEP 21-4). 메뉴의 Tab 은 그대로 LB
+    expect(keyLabel('Tab', 'gym', 'pad')).toBe('Tab');
     expect(keyLabel('Tab', 'menu', 'pad')).toBe('LB');
     expect(keyLabel('Digit1', 'menu', 'pad')).toBe('X');
     expect(keyLabel('Digit1', 'gym', 'pad')).toBe('LB');

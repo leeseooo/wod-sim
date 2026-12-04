@@ -21,8 +21,11 @@ import {
   WOD_IDS,
   WODS,
 } from '../data/wods.js';
-import { createBot, DT, simulate } from '../sim/bots.js';
+import { createBeatBot, DT, simulateBeat } from '../sim/beat-bots.js';
 import { boardLinesOf, hudModel, wodDesc } from '../hud/model.js';
+
+// simulateBeat 결과에는 completed 가 없다. 포 타임을 끝까지 하면 글이 mm:ss(완주 시간)이고, AMRAP 이나 CAP 은 아니다
+const finished = (r) => /^\d\d:\d\d$/.test(r.text);
 
 describe('WOD 정의 데이터', () => {
   it('기본 WOD 는 기존 12분 AMRAP 과 값이 같다(회귀 기준)', () => {
@@ -67,18 +70,19 @@ describe('WOD 정의 데이터', () => {
 describe('기존 12분판 회귀', () => {
   it('wodId 를 안 줘도 amrap12 를 줘도 점수와 기록이 같다', () => {
     for (const seed of [1, 2, 3]) {
-      const a = simulate({ bot: 'pace', mode: 'A', seed });
-      const b = simulate({ bot: 'pace', mode: 'A', seed, wodId: 'amrap12' });
+      const a = simulateBeat({ bot: 'human', seed });
+      const b = simulateBeat({ bot: 'human', seed, wodId: 'amrap12' });
       expect(b.points).toBe(a.points);
       expect(b.text).toBe(a.text);
       expect(b.reps).toEqual(a.reps);
     }
   });
 
-  it('기준선: pace A seed 1 은 149점(3 + 29)', () => {
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1 });
-    expect(r.points).toBe(149);
-    expect(r.text).toBe('3 + 29');
+  it('기준선: exact S seed 1 은 162점(4 + 2)', () => {
+    // exact 봇, 시드 1. 옛 pace A seed 1 의 149점(3 + 29)을 S 봇으로 다시 쟀다
+    const r = simulateBeat({ bot: 'exact', seed: 1 });
+    expect(r.points).toBe(162);
+    expect(r.text).toBe('4 + 2');
   });
 });
 
@@ -87,17 +91,17 @@ describe('입문 5분 AMRAP', () => {
     const w = createWod({ wodId: 'intro5' });
     expect(w.clock.timeCapSec).toBe(300);
     expect(roundPointsOf(w.def)).toBe(20);
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'intro5' });
+    const r = simulateBeat({ bot: 'exact', seed: 1, wodId: 'intro5' });
     expect(r.t).toBe(300);
     expect(r.points).toBeGreaterThan(20);
     expect(r.rounds).toBeGreaterThanOrEqual(1);
-    expect(r.completed).toBe(false);
+    expect(finished(r)).toBe(false);
   });
 
   it('목표 횟수가 정의를 따른다(데드리프트 5회면 버피로 넘어간다)', () => {
     const w = createWod({ wodId: 'intro5' });
     startWod(w);
-    const bot = createBot('rush', { seed: 1 });
+    const bot = createBeatBot('exact', { seed: 1 });
     for (let i = 0; i < 120 / DT && w.reps.deadlift < 5; i += 1) stepWod(w, bot.think(w), DT);
     expect(w.reps.deadlift).toBe(5);
     for (let i = 0; i < 5 / DT && !w.trans && w.ex === 'deadlift'; i += 1) {
@@ -108,15 +112,14 @@ describe('입문 5분 AMRAP', () => {
 });
 
 describe('3라운드 포 타임', () => {
-  const run = (bot = 'rush', seed = 1, mode = 'A') =>
-    simulate({ bot, mode, seed, wodId: 'fortime3' });
+  const run = (bot = 'exact', seed = 1) => simulateBeat({ bot, seed, wodId: 'fortime3' });
 
   it('봇이 시간 제한 안에 완주하고 완주 시간이 기록된다', () => {
     const r = run();
-    expect(r.completed).toBe(true);
+    expect(finished(r)).toBe(true);
     expect(r.rounds).toBe(3);
     expect(r.points).toBe(60);
-    expect(r.reps.rowM).toBe(300);
+    expect(r.rowM).toBe(300);
     expect(r.t).toBeLessThan(600);
     expect(r.text).toMatch(/^\d\d:\d\d$/);
   });
@@ -124,7 +127,7 @@ describe('3라운드 포 타임', () => {
   it('완주하면 끝 사건을 한 번 내고 그 뒤에는 아무것도 바뀌지 않는다', () => {
     const w = createWod({ wodId: 'fortime3' });
     startWod(w);
-    const bot = createBot('rush', { seed: 1 });
+    const bot = createBeatBot('exact', { seed: 1 });
     let ends = 0;
     for (let i = 0; i < 60 * 600 && w.phase === 'run'; i += 1) {
       ends += stepWod(w, bot.think(w), DT).filter((e) => e === 'end').length;
@@ -151,18 +154,12 @@ describe('3라운드 포 타임', () => {
     expect(wodScore(w).completed).toBe(false);
   });
 
-  it('체력 전략이 완주 시간에 영향을 준다(쉬는 pace 봇과 안 쉬는 rush 봇의 시간이 다르다)', () => {
-    const rush = run('rush');
-    const pace = run('pace');
-    expect(rush.completed && pace.completed).toBe(true);
-    expect(rush.t).not.toBeCloseTo(pace.t, 0);
-    expect(Math.max(rush.t, pace.t)).toBeLessThan(WODS.fortime3.timeCapSec);
-  });
-
-  it('조작 B 로도 완주한다', () => {
-    const r = run('rush', 1, 'B');
-    expect(r.completed).toBe(true);
-    expect(r.points).toBe(60);
+  it('플레이 수준이 완주 시간에 영향을 준다(정확한 봇과 늦게만 누르는 봇의 시간이 다르다)', () => {
+    const exact = run('exact');
+    const late = run('late');
+    expect(finished(exact) && finished(late)).toBe(true);
+    expect(exact.t).not.toBeCloseTo(late.t, 0);
+    expect(Math.max(exact.t, late.t)).toBeLessThan(WODS.fortime3.timeCapSec);
   });
 
   it('시계는 완주 전에는 지난 시간, AMRAP 은 남은 시간을 보여 준다', () => {
@@ -179,10 +176,10 @@ describe('3라운드 포 타임', () => {
 
 describe('setWodDef', () => {
   it('시작 대기에서 바꾸면 조작과 중량이 이어진다', () => {
-    const w = createWod({ mode: 'B', loadRel: 0.8 });
+    const w = createWod({ loadRel: 0.8 });
     expect(setWodDef(w, 'intro5')).toBe(true);
     expect(w.def.id).toBe('intro5');
-    expect(w.mode).toBe('B');
+    expect(w.mode).toBe('S');
     expect(w.loadRel).toBe(0.8);
     expect(w.clock.timeCapSec).toBe(300);
   });
@@ -251,16 +248,16 @@ describe('STEP 10 새 WOD', () => {
     const w = createWod({ wodId: 'sprint8' });
     expect(w.clock.timeCapSec).toBe(480);
     expect(roundPointsOf(w.def)).toBe(31);
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'sprint8' });
+    const r = simulateBeat({ bot: 'exact', seed: 1, wodId: 'sprint8' });
     expect(r.t).toBe(480);
     expect(r.rounds).toBeGreaterThanOrEqual(2);
-    expect(r.completed).toBe(false);
+    expect(finished(r)).toBe(false);
   });
 
   it('5라운드 포 타임은 100점이고 제한 안에 완주한다', () => {
     expect(totalPointsOf(WODS.fortime5)).toBe(100);
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'fortime5' });
-    expect(r.completed).toBe(true);
+    const r = simulateBeat({ bot: 'exact', seed: 1, wodId: 'fortime5' });
+    expect(finished(r)).toBe(true);
     expect(r.points).toBe(100);
     expect(r.t).toBeLessThan(WODS.fortime5.timeCapSec);
   });
@@ -268,8 +265,8 @@ describe('STEP 10 새 WOD', () => {
   it('칩퍼는 한 라운드에 80점을 순서대로 끝내고 제한 안에 완주한다', () => {
     expect(WODS.chipper.rounds).toBe(1);
     expect(totalPointsOf(WODS.chipper)).toBe(80);
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: 'chipper' });
-    expect(r.completed).toBe(true);
+    const r = simulateBeat({ bot: 'exact', seed: 1, wodId: 'chipper' });
+    expect(finished(r)).toBe(true);
     expect(r.points).toBe(80);
     expect(r.t).toBeLessThan(WODS.chipper.timeCapSec);
   });

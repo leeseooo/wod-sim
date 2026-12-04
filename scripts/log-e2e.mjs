@@ -88,15 +88,15 @@ let afterFirst;
 {
   await page.evaluate(() => window.__wodSim.start());
   const s = await playOut();
-  assert.equal(s.points, 149);
+  assert.equal(s.points, 162);
   const l = await log();
   assert.equal(l.entries.length, 1);
   const e = l.entries[0];
   assert.equal(e.wodId, 'amrap12');
   assert.equal(e.wodVersion, 1);
-  assert.equal(e.mode, 'A');
+  assert.equal(e.mode, 'S');
   assert.equal(e.totalLb, 135);
-  assert.equal(e.points, 149);
+  assert.equal(e.points, 162);
   assert.ok(e.runId.length > 3);
   assert.equal(l.lastRecord.kind, 'first');
   assert.equal(await text('#res-best'), '이 조건의 첫 기록');
@@ -137,9 +137,9 @@ let afterFirst;
   const lifts = JSON.parse(await stored('wod-sim.liftHistory'));
   assert.deepEqual(lifts[0], { ex: 'deadlift', lb: 135, done: true });
   assert.ok(lifts.length >= 2, '바벨 기록도 이어서 쌓인다');
-  assert.match(await text('#start-log'), /내 최고 149점/);
-  assert.match(await text('#start-log'), /12분 AMRAP 149점 \(A, 135 lb\)/);
-  ok('새로고침', '일지 1줄, 지갑, 프로필, 바벨 기록 유지, 시작 화면에 "내 최고 149점"');
+  assert.match(await text('#start-log'), /내 최고 162점/);
+  assert.match(await text('#start-log'), /12분 AMRAP 162점 \(S, 135 lb\)/);
+  ok('새로고침', '일지 1줄, 지갑, 프로필, 바벨 기록 유지, 시작 화면에 "내 최고 162점"');
   await page.screenshot({
     path: new URL('../docs/assets/step5/start-log.png', import.meta.url).pathname,
   });
@@ -193,12 +193,12 @@ let afterFirst;
   l = await log();
   assert.equal(l.entries.length, 3);
   assert.equal(l.lastRecord.kind, null, '같은 점수는 신기록이 아니다');
-  assert.equal(await text('#res-best'), '이 조건 최고 149점');
+  assert.equal(await text('#res-best'), '이 조건 최고 162점');
   assert.equal(new Set(l.entries.map((e) => e.runId)).size, 3);
   assert.equal(l.bests.length, 2);
   ok(
     '조건별 비교',
-    '포 타임은 첫 기록, 같은 12분 같은 점수는 "이 조건 최고 149점", runId 3개 모두 다름',
+    '포 타임은 첫 기록, 같은 12분 같은 점수는 "이 조건 최고 162점", runId 3개 모두 다름',
   );
   await page.screenshot({
     path: new URL('../docs/assets/step5/same-score.png', import.meta.url).pathname,

@@ -4,7 +4,7 @@
 //  1b) 걷기 상태가 지워져도 스틱을 민 채면 이어 걷는다(repeat)
 //  2) Start 로 도움말이 열리고 B 로 닫힌다. A 로 집 문을 열고 동네로 나간다
 //  2b) 캐릭터 만들기를 스틱과 A 로 끝낸다
-//  3) 동네에서 박스 문까지 걷고 A 로 문을 열고, 박스 장면(훅으로 이동)에서 패드만으로 WOD 를 시작해 동작하고 끝낸다(Y 조작 바꾸기, X 다시 하기)
+//  3) 동네에서 박스 문까지 걷고 A 로 문을 열고, 박스 장면(훅으로 이동)에서 패드만으로 WOD 를 시작해 동작하고 끝낸다(X 다시 하기)
 //  4) 눌린 채 창이 포커스를 잃으면(blur, 가려짐) 눌림이 풀리고, 계속 눌러 둬도 다시 걷지 않는다
 //  5) 패드가 없거나 getGamepads 가 없거나 던지는 환경에서도 오류가 0건이다
 import assert from 'node:assert/strict';
@@ -233,17 +233,11 @@ const sleep = (ms) => page.waitForTimeout(ms);
   await sleep(500);
   assert.equal(await page.evaluate(() => window.__wodSim.gamepadContext()), 'gym');
 
-  // Y 로 조작 바꾸기(Tab): A, B, C 로 돈다. 리듬 막대(B)로 맞춘다
-  const m0 = (await wod()).mode;
+  // 조작은 S 하나다(STEP 21-4). Y 는 박스 안에서 아무 일도 하지 않는다(예전엔 조작 바꾸기였다).
+  assert.equal((await wod()).mode, 'S');
   await inject(pad(['y']));
   await inject(pad());
-  const m1 = (await wod()).mode;
-  assert.notEqual(m1, m0, 'Y 로 조작이 안 바뀐다');
-  for (let i = 0; i < 4 && (await wod()).mode !== 'B'; i += 1) {
-    await inject(pad(['y']));
-    await inject(pad());
-  }
-  assert.equal((await wod()).mode, 'B');
+  assert.equal((await wod()).mode, 'S', 'Y 를 눌러도 조작은 S 그대로여야 한다');
   // Back 으로 다음 WOD(W), 한 바퀴 돌아 처음 것으로 돌아온다
   const w0 = (await wod()).wodId;
   await inject(pad(['back']));
@@ -273,8 +267,11 @@ const sleep = (ms) => page.waitForTimeout(ms);
     });
     let presses = 0;
     for (let i = 0; i < 4000 && hook.wodState().phase === 'run'; i += 1) {
-      const r = hook.wodState().rhythm;
-      if (r.state === 'bar' && r.fill >= 0.72 && presses < 40) {
+      const c = hook.wodState().cmd;
+      // 막대가 좋은 구간에 차면 한 번, 동작 중에는 다음 후속 박에 닿을 때 한 번 누른다
+      const next = c.notes?.[c.ni];
+      const hit = (c.state === 'bar' && c.fill >= 0.72) || (c.state === 'act' && next && c.pos >= next.at);
+      if (hit && presses < 80) {
         hook.gamepadInject(P(true));
         hook.advance(0.07);
         hook.gamepadInject(P(false));

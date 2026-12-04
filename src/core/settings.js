@@ -8,10 +8,14 @@
 //   hintMode: 'auto'(기본, 입력 장치를 따른다) | 'keyboard' | 'pad'   화면 안내 글자 표기
 //   padEnabled: 패드를 쓰는가(기본 true, false 면 패드 입력을 무시한다)
 //   deadzone: 'small' | 'normal'(기본, 기존 값) | 'large'   왼쪽 스틱 데드존 크기
+// 시간 압축 배속(STEP 21-2)도 기본(1, 실시간)이면 저장에 쓰지 않는다.
+//   timeScale: 1(기본) | 5 | 10 | 30   WOD 가 흘러가는 배속
 // 저장 키는 새로 만든다(wod-sim.settings). 기존 키는 건드리지 않는다.
 
 export const SETTINGS_VERSION = 1;
 export const SETTINGS_KEY = 'wod-sim.settings';
+
+import { nextTimeScale, sanitizeTimeScale } from './timescale.js';
 
 export const HINT_PREFS = Object.freeze(['auto', 'keyboard', 'pad']);
 export const DEADZONES = Object.freeze(['small', 'normal', 'large']);
@@ -34,6 +38,7 @@ export function sanitizeSettings(s) {
     if (s.padEnabled === false) out.padEnabled = false;
     if (DEADZONES.includes(s.deadzone) && s.deadzone !== DEADZONE_DEFAULT)
       out.deadzone = s.deadzone;
+    if (sanitizeTimeScale(s.timeScale) !== 1) out.timeScale = sanitizeTimeScale(s.timeScale);
   }
   return out;
 }
@@ -69,6 +74,7 @@ export function serializeSettings(settings) {
   if ('hintMode' in s) out.hintMode = s.hintMode;
   if ('padEnabled' in s) out.padEnabled = s.padEnabled;
   if ('deadzone' in s) out.deadzone = s.deadzone;
+  if ('timeScale' in s) out.timeScale = s.timeScale;
   return JSON.stringify(out);
 }
 
@@ -133,3 +139,7 @@ const DEADZONE_LABEL = { small: '작게', normal: '보통', large: '크게' };
 export const hintPrefLabel = (settings) => HINT_LABEL[hintPrefOf(settings)];
 export const padEnabledLabel = (settings) => (padEnabledOf(settings) ? '켬' : '끔');
 export const deadzoneLabel = (settings) => DEADZONE_LABEL[deadzoneOf(settings)];
+
+// ---- 시간 압축 (STEP 21-2) ----
+export const timeScaleOf = (settings) => sanitizeTimeScale(sanitizeSettings(settings).timeScale);
+export const nextTimeScaleSetting = (settings) => nextTimeScale(timeScaleOf(settings));

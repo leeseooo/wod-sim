@@ -1,8 +1,9 @@
 // STEP 2: 운동 조작감을 사람 없이 볼 수 있는 만큼 Chrome 으로 점검한다(개발 서버가 떠 있어야 한다).
 // 사용: node scripts/feel-e2e.mjs [url]   기본 http://127.0.0.1:5173/index.html
 //  1) 데드리프트 접촉: 손이 바 손잡이에서 멀어지지 않는가
-//  2) 조작 A, B, C 로 운동 3종을 각 2분 연습: 렙이 쌓이고 오류가 없는가
-//  3) 조작 A, B 로 WOD 12분 한 판: 끝 화면과 보상이 나오는가
+//  2) 조작 S 로 운동 3종을 각 2분 연습: 렙이 쌓이고 오류가 없는가
+//  3) 조작 S 로 WOD 12분 한 판: 끝 화면과 보상이 나오는가
+//  (조작은 S 하나다. STEP 21-4 에서 A, B, C, C2 를 없앴다. 화면은 docs/assets/step21-1 에 남긴다)
 // 재미와 손맛은 사람이 판단한다. 이 스크립트는 깨졌는지만 본다.
 import assert from 'node:assert/strict';
 import process from 'node:process';
@@ -18,6 +19,7 @@ const browser = await chromium.launch({
 });
 const errors = [];
 let step = '';
+const SHOT_DIR = 'docs/assets/step21-1';
 
 async function session() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -36,22 +38,6 @@ async function session() {
   await page.evaluate(() => window.__wodSim.setManual(true));
   return { ctx, page };
 }
-
-// 페이지 안에서 C 커맨드를 정확한 타이밍으로 누르는 봇(데드리프트만). sec 초 동안 돈다.
-const C_DRIVER = async (sec) => {
-  const { cueWindow } = await import('/src/core/command.js');
-  const h = window.__wodSim;
-  const dt = 1 / 60;
-  for (let i = 0; i < sec / dt; i += 1) {
-    const s = h.wodState();
-    const c = s.cmd;
-    if (s.ex === 'deadlift' && c.status === 'arm' && c.lock <= 0) {
-      const win = cueWindow(c, 'deadlift', null);
-      if (c.cueT >= win.center) h.pressKey(win.step.key);
-    }
-    await h.advance(dt);
-  }
-};
 
 const rows = {};
 try {
@@ -84,35 +70,28 @@ try {
 
   // ---- 2) 연습 2분 ----
   const EXS = ['deadlift', 'burpee', 'rowing'];
-  for (const mode of ['A', 'B', 'C']) {
+  for (const mode of ['S']) {
     for (const ex of EXS) {
       step = `연습 ${mode} ${ex}`;
       const { ctx, page } = await session();
-      await page.evaluate((m) => window.__wodSim.setMode(m), mode);
       await page.evaluate((e) => window.__wodSim.practice(e), ex);
-      if (mode === 'C' && ex === 'deadlift') {
-        await page.evaluate(C_DRIVER, 120);
-      } else {
-        // 버피와 로잉은 C 에서도 B 리듬으로 돈다
-        const kind = mode === 'A' ? 'pace' : 'rush';
-        await page.evaluate((k) => window.__wodSim.botAdvance(k, 120), kind);
-      }
+      await page.evaluate(() => window.__wodSim.botAdvance('pace', 120)); // S 정확 봇이 막대를 보고 톡 누른다
       const st = await page.evaluate(() => window.__wodSim.state());
       rows[`연습 ${mode} ${ex}`] = {
         렙또는스트로크: st.reps,
         노렙: st.noReps,
         거리m: Math.round(st.distance),
       };
-      await page.screenshot({ path: `docs/assets/step2/practice-${mode}-${ex}.png` });
+      assert.ok(st.reps > 0, `${mode} ${ex}: 2분 연습에 렙이 안 쌓였다`);
+      await page.screenshot({ path: `${SHOT_DIR}/practice-${mode}-${ex}.png` });
       await ctx.close();
     }
   }
 
   // ---- 3) WOD 한 판 ----
-  for (const mode of ['A', 'B']) {
+  for (const mode of ['S']) {
     step = `WOD ${mode}`;
     const { ctx, page } = await session();
-    await page.evaluate((m) => window.__wodSim.setMode(m), mode);
     await page.evaluate(() => window.__wodSim.setManual(false));
     await page.evaluate(() => window.__wodSim.setManual(true));
     await page.evaluate(() => window.__wodSim.start());
@@ -121,7 +100,7 @@ try {
     assert.equal(s.phase, 'done', `${mode}: 12분 뒤 끝나야 한다`);
     assert.ok(s.points > 100, `${mode}: 점수가 너무 낮다 ${s.points}`);
     rows[`WOD ${mode}`] = { 점수: s.points, 기록: s.text, 노렙: s.noReps ?? '-' };
-    await page.screenshot({ path: `docs/assets/step2/wod-${mode}-result.png` });
+    await page.screenshot({ path: `${SHOT_DIR}/wod-${mode}-result.png` });
     await ctx.close();
   }
 

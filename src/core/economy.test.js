@@ -25,7 +25,8 @@ import {
 } from './economy.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById, itemsBySlot } from '../data/shop-items.js';
 import { createWod, startWod } from './wod.js';
-import { simulate } from '../sim/bots.js';
+import { simulateBeat } from '../sim/beat-bots.js';
+import { FIRST_WOD_ID, WODS, totalPointsOf } from '../data/wods.js';
 
 const memStorage = () => {
   const m = new Map();
@@ -112,16 +113,116 @@ describe('보상 계산', () => {
   });
 
   it('봇이 실제로 한 판의 결과로도 균형이 맞는다', () => {
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1 });
-    const reward = computeReward({ points: r.points, rounds: r.rounds, noReps: r.noReps });
+    const r = simulateBeat({ bot: 'exact', seed: 1 });
+    const reward = computeReward({
+      points: r.points,
+      rounds: r.rounds,
+      noReps: r.noReps,
+      form: r.form,
+    });
     expect(reward.yen).toBeGreaterThanOrEqual(3000);
     expect(reward.yen).toBeLessThanOrEqual(15000);
   });
 });
 
+describe('보상 계산: 첫 도전 보너스(STEP 21-3)', () => {
+  const base = { points: 100, rounds: 2, noReps: 0, form: null };
+
+  it('firstRun 이면 원과 경험치가 정해진 만큼 늘고 parts 에 적힌다', () => {
+    const plain = computeReward(base);
+    const first = computeReward({ ...base, firstRun: true });
+    expect(first.yen).toBe(plain.yen + ECON.yenFirstRun);
+    expect(first.xp).toBe(plain.xp + ECON.xpFirstRun);
+    expect(first.parts.yen.firstRun).toBe(ECON.yenFirstRun);
+    expect(first.parts.xp.firstRun).toBe(ECON.xpFirstRun);
+  });
+
+  it('firstRun 이 아니면 예전과 똑같다(parts 에 칸도 안 생긴다)', () => {
+    for (const r of [base, { ...base, firstRun: false }, { ...base, firstRun: 'yes' }]) {
+      const out = computeReward(r);
+      expect(out.parts.yen).not.toHaveProperty('firstRun');
+      expect(out.parts.xp).not.toHaveProperty('firstRun');
+      expect(out.xp).toBe(computeReward(base).xp);
+    }
+  });
+
+  it('시간 압축 판은 보너스도 같은 배율로 줄어든다', () => {
+    const packed = computeReward({ ...base, firstRun: true, timeScale: 10 });
+    const plain = computeReward({ ...base, timeScale: 10 });
+    expect(packed.xp).toBeGreaterThan(plain.xp);
+    expect(packed.xp).toBeLessThan(computeReward({ ...base, firstRun: true }).xp);
+  });
+
+  it('첫 WOD 를 가장 서툰 S 봇(늦게만 누르는 봇)으로 끝내도 첫날 안에 레벨 2 가 된다', () => {
+    const r = simulateBeat({ bot: 'late', seed: 1, wodId: FIRST_WOD_ID });
+    expect(r.points).toBe(totalPointsOf(WODS[FIRST_WOD_ID])); // 끝까지 완주했다
+    const reward = computeReward({
+      points: r.points,
+      rounds: r.rounds,
+      noReps: r.noReps,
+      form: null, // 기술 점수 보너스가 없는 가장 낮은 경우로 잰다
+      firstRun: true,
+    });
+    expect(levelForXp(reward.xp)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('보너스는 한 번 받는 선물이다(보통 12분 AMRAP 한 판 보상의 60% 이하)', () => {
+    const amrap = computeReward({ points: 100, rounds: 2, noReps: 0 });
+    expect(ECON.xpFirstRun).toBeLessThanOrEqual(amrap.xp * 0.6);
+    expect(ECON.yenFirstRun).toBeLessThanOrEqual(amrap.yen * 0.6);
+  });
+
+  it('settleRun 은 첫 도전 보너스를 지갑에 넣고, 시간 압축이면 받은 배율을 알려 준다', () => {
+    const plain = settleRun(createWallet(), { ...RUN_OK, firstRun: true });
+    expect(plain.reward.parts.xp.firstRun).toBe(ECON.xpFirstRun);
+    expect(plain.reward).not.toHaveProperty('mul');
+    const packed = settleRun(createWallet(), { ...RUN_OK, firstRun: true, timeScale: 10 });
+    expect(packed.reward.mul).toBeLessThan(1);
+  });
+});
+
+describe('보상 계산: 시간 압축 배율', () => {
+  const base = { points: 145, rounds: 3, noReps: 0, form: 90 };
+
+  it('1 배속(또는 배속 없음)은 기존 값 그대로다', () => {
+    const plain = computeReward(base);
+    expect(computeReward({ ...base, timeScale: 1 }).yen).toBe(plain.yen);
+    expect(computeReward({ ...base, timeScale: 1 }).xp).toBe(plain.xp);
+  });
+
+  it('압축 판은 같은 결과여도 배속이 높을수록 적게 받는다', () => {
+    const y = (s) => computeReward({ ...base, timeScale: s }).yen;
+    expect(y(5)).toBeLessThan(y(1));
+    expect(y(10)).toBeLessThan(y(5));
+    expect(y(30)).toBeLessThan(y(10));
+  });
+
+  it('원과 경험치는 항목 합에 배율을 곱한 값이다', () => {
+    const r = computeReward({ ...base, timeScale: 5 });
+    const sum = Object.values(r.parts.yen).reduce((a, b) => a + b, 0);
+    expect(r.yen).toBe(Math.max(Math.round(ECON.yenMin * r.mul), Math.round(sum * r.mul)));
+    expect(r.mul).toBeLessThan(1);
+  });
+
+  it('최소 보상에도 배율을 곱한다(24초짜리 판이 1000원 바닥을 받으면 연달아 돌리는 쪽이 이득이다)', () => {
+    const zero = computeReward({ points: 0, rounds: 0, noReps: 500, timeScale: 30 });
+    expect(zero.yen).toBe(Math.round(ECON.yenMin * zero.mul));
+    expect(zero.xp).toBe(Math.round(ECON.xpMin * zero.mul));
+    expect(zero.yen).toBeLessThan(ECON.yenMin);
+    // 1 배속의 최소값은 그대로다
+    const plain = computeReward({ points: 0, rounds: 0, noReps: 500 });
+    expect(plain.yen).toBe(ECON.yenMin);
+    expect(plain.xp).toBe(ECON.xpMin);
+  });
+
+  it('이상한 배속은 1 로 본다', () => {
+    expect(computeReward({ ...base, timeScale: 7 }).yen).toBe(computeReward(base).yen);
+  });
+});
+
 describe('운동 결과 요약', () => {
   it('끝나지 않은 판과 연습은 null', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     expect(summarizeWod(w)).toBeNull();
     startWod(w);
     expect(summarizeWod(w)).toBeNull();
@@ -130,8 +231,8 @@ describe('운동 결과 요약', () => {
     expect(summarizeWod(w)).toBeNull();
   });
 
-  it('끝난 판에서 값을 뽑는다(A 는 기술 점수 없음, C 는 판정으로 계산)', () => {
-    const w = createWod({ mode: 'A' });
+  it('끝난 판에서 값을 뽑는다(판정이 없으면 기술 점수 없음, 있으면 판정으로 계산)', () => {
+    const w = createWod();
     w.phase = 'done';
     w.points = 87;
     w.round = 2;
@@ -145,13 +246,38 @@ describe('운동 결과 요약', () => {
       deadlift: 20,
       burpee: 18,
       rowM: 412,
-      mode: 'A',
+      mode: 'S',
       form: null,
     });
-    w.mode = 'C';
     w.cmdBank.perfect = 10;
     w.cmd.stats.perfect = 0;
     expect(summarizeWod(w).form).toBe(100);
+  });
+
+  it('압축 판이면 요약에 timeScale 이 들어가고, 1 배속에는 없다', () => {
+    const w = createWod({ timeScale: 5 });
+    w.phase = 'done';
+    expect(summarizeWod(w).timeScale).toBe(5);
+    const w1 = createWod();
+    w1.phase = 'done';
+    expect('timeScale' in summarizeWod(w1)).toBe(false);
+  });
+
+  it('조작 S 도 판정으로 기술 점수를 계산한다(일찍 누른 것은 세지 않는다)', () => {
+    const w = createWod();
+    w.phase = 'done';
+    w.cmdBank.perfect = 3;
+    w.cmd.stats.good = 1;
+    w.cmd.stats.early = 40;
+    expect(summarizeWod(w).form).toBe(93);
+    expect(summarizeWod(w).mode).toBe('S');
+  });
+
+  it('조작 S 에서 연타만 해서 판정이 하나도 없으면 기술 점수는 없다(null)', () => {
+    const w = createWod();
+    w.phase = 'done';
+    w.cmd.stats.early = 99;
+    expect(summarizeWod(w).form).toBeNull();
   });
 });
 
@@ -421,5 +547,14 @@ describe('문구', () => {
     expect(rewardLine({ yen: 8250, xp: 420, levelsGained: 1, levelFrom: 3, levelTo: 4 })).toBe(
       '+8,250원, +420 xp, 레벨 3 -> 4 올랐다',
     );
+  });
+
+  it('첫 도전 보너스를 받았으면 한 줄 끝에 알려 준다(가운뎃점과 줄표 없이)', () => {
+    const r = computeReward({ points: 11, rounds: 1, noReps: 0, firstRun: true });
+    const line = rewardLine({ ...r, levelsGained: 0 });
+    expect(line).toContain('첫 도전 보너스');
+    expect(line).toContain(`+${ECON.xpFirstRun} xp`);
+    expect(line).not.toMatch(/[·—]/);
+    expect(rewardLine({ yen: 8250, xp: 420, levelsGained: 0 })).not.toContain('첫 도전');
   });
 });

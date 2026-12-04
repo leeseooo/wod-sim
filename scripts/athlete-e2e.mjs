@@ -1,6 +1,6 @@
 // STEP 6: 선수 성장을 Chrome 에서 점검한다(개발 서버가 떠 있어야 한다).
 // 사용: node scripts/athlete-e2e.mjs [url]   기본 http://127.0.0.1:5173/index.html
-//  1) 처음 선수는 능력치 0 이고 기준선 점수(149)가 그대로 나온다
+//  1) 처음 선수는 능력치 0 이고 기준선 점수(162)가 그대로 나온다
 //  2) 한 판이 끝나면 능력치가 오르고 결과 화면에 성장 줄이 나온다
 //  3) 정산을 다시 불러도(settled 표시를 지워도) 능력치가 두 번 오르지 않는다
 //  4) 새로고침해도 능력치가 이어지고 시작 화면에 능력치 줄이 보인다
@@ -82,9 +82,9 @@ let first;
   assert.match(await text('#start-log'), /능력치 근력 0, 지구력 0, 숙련 0/);
   await page.evaluate(() => window.__wodSim.start());
   const s = await playOut();
-  assert.equal(s.points, 149, '능력치 0 이면 기준선 점수가 그대로다');
+  assert.equal(s.points, 162, '능력치 0 이면 기준선 점수가 그대로다');
   first = await athlete();
-  ok('처음 선수', `능력치 0, 첫 판 ${s.points}점(기준선 149)`);
+  ok('처음 선수', `능력치 0, 첫 판 ${s.points}점(기준선 162)`);
 }
 
 // 2) 판이 끝나면 오른다
@@ -161,8 +161,8 @@ let afterFirst;
   const lb = await page.evaluate(() => window.__wodSim.wodState().loadRel);
   await page.evaluate(() => window.__wodSim.start());
   const s = await playOut();
-  assert.ok(s.points > 149, `높은 능력치 점수 ${s.points}`);
-  assert.ok(s.points < 149 * 1.25, `+25% 미만 ${s.points}`);
+  assert.ok(s.points > 162, `높은 능력치 점수 ${s.points}`);
+  assert.ok(s.points < 162 * 1.25, `+25% 미만 ${s.points}`);
   assert.equal(s.loadRel, lb, '바벨의 절대 중량은 능력치와 상관없이 그대로다');
   const a = await athlete();
   assert.ok(stats(a).every((v) => v <= 100));
@@ -173,7 +173,7 @@ let afterFirst;
   });
   ok(
     '높은 능력치',
-    `149 -> ${s.points}점(+${Math.round((s.points / 149 - 1) * 100)}%), 능력치는 100 에서 멈춤`,
+    `162 -> ${s.points}점(+${Math.round((s.points / 162 - 1) * 100)}%), 능력치는 100 에서 멈춤`,
   );
 }
 

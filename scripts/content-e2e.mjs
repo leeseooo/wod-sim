@@ -6,7 +6,7 @@
 //  4) 새 WOD 도 판 이름이 화면(시작 카드)에 보인다
 //  5) 오늘의 훈련대로 잠에서 깨면 WOD 가 맞춰진다
 //  6) 새로고침해도 날짜와 컨디션이 이어진다(이벤트가 두 번 적용되지 않는다)
-//  7) 기존 12분 AMRAP 점수는 그대로다(149)
+//  7) 기존 12분 AMRAP 점수는 그대로다(조작 S 정확 봇 162)
 import assert from 'node:assert/strict';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
@@ -105,6 +105,12 @@ async function runWod(wodId) {
 await openHome();
 // 1) 요일 계획
 {
+  // STEP 21-3: 일지가 비어 있으면 요일과 상관없이 첫 WOD(first1)를 권한다.
+  //   요일 계획을 보려면 일지에 한 판이라도 있어야 하므로, 입문 WOD 한 판을 실제로 끝내서 일지를 채운 뒤 본다.
+  await hook(() => window.__wodSim.setDay({ day: 4, condition: 1, runs: 0 }));
+  assert.equal((await day()).plan.wodId, 'first1', '빈 일지는 요일과 상관없이 첫 WOD');
+  const first = await runWod('first1');
+  assert.equal(first.completed, true, '첫 WOD 는 완주한다');
   const want = { 4: 'sprint8', 5: 'fortime5', 6: 'chipper', 7: null, 8: 'amrap12' };
   for (const [d, wodId] of Object.entries(want)) {
     const r = await hook(

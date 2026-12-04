@@ -136,7 +136,7 @@ await hook(() => window.__wodSim.setAthlete({ strength: 0, endurance: 0, skill: 
   await page.waitForSelector('#plates:not([hidden])', { timeout: 5000 });
   await hook(() => window.__wodSim.start());
   const s = await playOut();
-  assert.equal(s.points, 149);
+  assert.equal(s.points, 162);
   await backToWorld();
   const c = await career();
   assert.equal(c.eligible, true, `조건 충족: ${JSON.stringify(c.reasons)}`);
@@ -174,10 +174,10 @@ let w0;
 
   w0 = await wallet();
   const s = await runCompetition(playOut);
-  assert.equal(s.points, 149);
+  assert.equal(s.points, 162);
   const t2 = await text('#res-comp');
   assert.match(t2, /예선 5명 중 1위\. 본선에 올랐다\. 보너스 \+500원, \+50 xp\./);
-  assert.match(t2, /1위 나 149점/);
+  assert.match(t2, /1위 나 162점/);
   const c2 = await career();
   assert.equal(c2.stage, 'final');
   assert.equal(c2.results.length, 2);

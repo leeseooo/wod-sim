@@ -9,7 +9,7 @@ import {
   TUNE,
   wodScore,
 } from './wod.js';
-import { createBot, DT } from '../sim/bots.js';
+import { createBeatBot, DT } from '../sim/beat-bots.js';
 
 describe('frameDt', () => {
   it('연습과 자유 모드는 한 프레임에 MAX_FRAME_SEC 까지만 간다', () => {
@@ -32,9 +32,9 @@ describe('frameDt', () => {
 
 describe('긴 프레임을 잘게 나눠 넣어도 기록은 같다', () => {
   const play = (chunker) => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     startWod(w);
-    const bot = createBot('pace', { seed: 3 });
+    const bot = createBeatBot('exact', { seed: 3 });
     // 봇은 매 걸음 정해진 입력을 낸다. 같은 걸음 수를 한 번에 덩어리로 묶어 부르는 것과 하나씩 부르는 것을 견준다.
     let steps = 0;
     while (w.phase === 'run' && steps < 60 * 800) {
@@ -65,13 +65,13 @@ describe('긴 프레임을 잘게 나눠 넣어도 기록은 같다', () => {
 
 describe('타임캡 뒤에는 아무것도 세지 않는다', () => {
   it('한 번에 큰 dt 를 넣어도 타임캡에서 끝나고 그 뒤 걸음은 점수를 바꾸지 않는다', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     startWod(w);
     stepWod(w, true, TUNE.timeCapSec + 50);
     expect(w.phase).toBe('done');
     expect(w.clock.t).toBe(TUNE.timeCapSec);
     const before = JSON.stringify({ p: w.points, r: w.reps, n: w.noRepCount, rm: w.rowMeters });
-    const bot = createBot('rush', { seed: 1 });
+    const bot = createBeatBot('exact', { seed: 1 });
     for (let i = 0; i < 600; i += 1) stepWod(w, bot.think(w), DT);
     const after = JSON.stringify({ p: w.points, r: w.reps, n: w.noRepCount, rm: w.rowMeters });
     expect(after).toBe(before);
@@ -79,7 +79,7 @@ describe('타임캡 뒤에는 아무것도 세지 않는다', () => {
   });
 
   it('타임캡 직전 마지막 걸음에서 막 끝난 렙은 세지 않는다(캡 걸음은 입력을 처리하지 않는다)', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     startWod(w);
     w.clock.t = TUNE.timeCapSec - DT / 2;
     const events = stepWod(w, true, DT);
@@ -90,11 +90,11 @@ describe('타임캡 뒤에는 아무것도 세지 않는다', () => {
 
 describe('연습과 자유 모드', () => {
   it('연습은 경쟁 판이 아니고, 한 판 시간(720초)이 넘어도 멈추지 않는다', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     expect(isRealtimeRun(w)).toBe(false);
     startPractice(w, 'deadlift');
     expect(isRealtimeRun(w)).toBe(false);
-    const bot = createBot('rush', { seed: 1 });
+    const bot = createBeatBot('exact', { seed: 1 });
     let reps = 0;
     for (let i = 0; i < 60 * 800; i += 1) {
       stepWod(w, bot.think(w), DT);
@@ -107,7 +107,7 @@ describe('연습과 자유 모드', () => {
   });
 
   it('경쟁 판이 돌 때만 realtime 이다', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     expect(isRealtimeRun(w)).toBe(false);
     startWod(w);
     expect(isRealtimeRun(w)).toBe(true);

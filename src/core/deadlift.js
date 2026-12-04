@@ -1,6 +1,6 @@
 // 데드리프트 상태 기계. DOM, 시계, Math.random 을 모른다.
 // 입력: { pull: boolean, fatigue?: 0..1, limits?: stamina.limits(st) 의 결과 }. 포즈는 phase 와 progress 만 읽는다.
-// cap(0..1, 기본 1)이 있으면 pull 로 올라가던 progress 가 cap 에서 멈춘다(조작 후보 C 의 체크포인트). 붙들고 있는 동안 held=true.
+// cap(0..1, 기본 1)이 있으면 pull 로 올라가던 progress 가 cap 에서 멈춘다(옛 조작 C 의 체크포인트, 지금은 쓰지 않는다). 붙들고 있는 동안 held=true.
 // limits 가 있으면 fatigue 대신 limits.speedMul 과 limits.powerCap 을 쓴다(체력 모델 연결).
 //
 // phase: ready(바닥) -> lift(들어 올리는 중) -> lockout(락아웃 유지) -> lower(내림) -> ready
@@ -20,7 +20,7 @@ export const TUNE = {
     lift: 400, // TUNE: 당기는 중
     lockout: 250, // TUNE: 락아웃에서 버티는 중
     lower: 120, // TUNE: 내리는 중
-    hold: 250, // TUNE: 체크포인트에서 버티는 중(조작 후보 C)
+    hold: 250, // TUNE: 체크포인트에서 버티는 중(옛 조작 C)
   },
 };
 

@@ -2,7 +2,8 @@
 // DOM, three.js, 시계, Math.random 을 모른다. runId 와 시각(at)은 부르는 쪽(main.js)이 만들어 넘긴다.
 //
 // 항목: { runId, at, wodId, wodVersion, type, mode, totalLb, points, rounds, noReps, completed,
-//         timeSec, durationSec, rowM, deadlift, burpee, form, yen, xp, level, athlete, day, condition }
+//         timeSec, durationSec, rowM, deadlift, burpee, form, yen, xp, level, athlete, day, condition, timeScale? }
+// timeScale(시간 압축 배속)은 압축 판에만 적는다. 없으면 실시간(1 배속)이고, 배속이 다르면 기록을 서로 견주지 않는다.
 // athlete 는 그 판을 시작할 때의 능력치(근력, 지구력, 숙련), day 는 게임 안 날짜, condition 은 그 판의 시작 컨디션이다.
 // 옛 항목에는 없어서 능력치는 0, 날짜는 0(모름), 컨디션은 1 로 읽는다.
 // 기록 비교는 같은 WOD, 같은 WOD 정의 버전, 같은 조작, 같은 바벨 무게끼리만 한다(조건이 다르면 점수를 견주지 않는다).
@@ -12,6 +13,7 @@
 import { settleRun } from './economy.js';
 import { createAthlete, sanitizeAthlete } from './athlete.js';
 import { sanitizeCondition } from './day.js';
+import { sanitizeTimeScale } from './timescale.js';
 
 export const LOG_VERSION = 1;
 export const LOG_KEY = 'wod-sim.trainingLog';
@@ -27,13 +29,20 @@ export function createLog() {
 export const hasRun = (log, runId) =>
   typeof runId === 'string' && log.entries.some((e) => e.runId === runId);
 
+// 그 WOD 를 지금까지 한 번도 안 했는가(일지에 항목이 없다). 판을 정산하기 전에 물어야 한다(정산하면 그 판이 일지에 들어간다).
+export const isFirstRun = (log, wodId) => !log.entries.some((e) => e.wodId === wodId);
+
 // ---------- 기록 비교 ----------
 
 // WOD 정의 버전(없거나 이상하면 처음 버전 1)
 export const versionOf = (e) => count(e?.wodVersion) || 1;
 
-// 같은 조건 열쇠: WOD, WOD 정의 버전, 조작, 바벨 무게
-export const recordKey = (e) => `${e.wodId}|v${versionOf(e)}|${e.mode}|${e.totalLb}`;
+// 같은 조건 열쇠: WOD, WOD 정의 버전, 조작, 바벨 무게, 시간 압축 배속
+// 1 배속(실시간)은 열쇠가 예전과 같고, 압축 판만 끝에 |x배속 이 붙어서 서로 견주지 않는다.
+export const recordKey = (e) => {
+  const scale = sanitizeTimeScale(e?.timeScale);
+  return `${e.wodId}|v${versionOf(e)}|${e.mode}|${e.totalLb}${scale !== 1 ? `|x${scale}` : ''}`;
+};
 
 // a 가 b 보다 나은 기록인가. 같은 조건끼리만 부른다.
 //  amrap: 점수가 높을수록
@@ -132,6 +141,7 @@ export function entryFromWod(w, meta) {
     athlete: sanitizeAthlete(w.athlete),
     day: count(meta.day),
     condition: sanitizeCondition(w.condition),
+    ...(sanitizeTimeScale(w.timeScale) !== 1 ? { timeScale: sanitizeTimeScale(w.timeScale) } : {}),
   };
 }
 
@@ -195,6 +205,7 @@ function cleanEntry(e) {
     athlete: e.athlete ? sanitizeAthlete(e.athlete) : createAthlete(),
     day: count(e.day),
     condition: sanitizeCondition(e.condition),
+    ...(sanitizeTimeScale(e.timeScale) !== 1 ? { timeScale: sanitizeTimeScale(e.timeScale) } : {}),
   };
 }
 

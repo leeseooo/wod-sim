@@ -13,6 +13,7 @@ import {
 import { createLog } from './training-log.js';
 import { createDay } from './day.js';
 import { createTalk, pressTalk } from '../world/npc-talk.js';
+import { FIRST_WOD_ID, WODS } from '../data/wods.js';
 
 // 합성 일지 항목(필요한 필드만 쓴다)
 const entry = (o = {}) => ({
@@ -59,11 +60,32 @@ describe('라이벌 기록', () => {
 });
 
 describe('첫 주 목표', () => {
-  it('빈 일지에서는 아무것도 안 했고 첫 목표가 12분 AMRAP 이다', () => {
+  it('빈 일지에서는 아무것도 안 했고 첫 목표가 첫 WOD 이다(STEP 21-3: 12분 AMRAP 에서 바뀜)', () => {
     const p = goalProgress(ctxOf(createLog()));
     expect(p.done).toBe(0);
     expect(p.total).toBe(FIRST_WEEK.length);
-    expect(p.current.id).toBe('first-amrap');
+    expect(FIRST_WEEK).toHaveLength(7);
+    expect(p.current.id).toBe('first-wod');
+    expect(p.current.text).toBe('첫 WOD 끝내기');
+  });
+
+  it('목표 순서: 첫 WOD, 입문 5분, 포 타임, 12분 AMRAP, 무게, 쉬기, 승우', () => {
+    expect(FIRST_WEEK.map((g) => g.id)).toEqual([
+      'first-wod',
+      'intro',
+      'fortime',
+      'first-amrap',
+      'heavy',
+      'rest',
+      'rival',
+    ]);
+  });
+
+  it('첫 WOD 목표: 어떤 판이든 한 판이라도 있으면 채워진다(예전 저장도 이미 끝난 것으로 본다)', () => {
+    const done = (log) => goalStates(ctxOf(log)).find((g) => g.id === 'first-wod').done;
+    expect(done(createLog())).toBe(false);
+    expect(done(logOf(entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45 })))).toBe(true);
+    expect(done(logOf(entry()))).toBe(true); // 12분 AMRAP 부터 한 예전 저장
   });
 
   it('한 일에 따라 하나씩 채워진다', () => {
@@ -75,7 +97,7 @@ describe('첫 주 목표', () => {
     const ids = goalStates(ctxOf(log))
       .filter((g) => g.done)
       .map((g) => g.id);
-    expect(ids).toEqual(['first-amrap', 'intro', 'fortime', 'heavy']);
+    expect(ids).toEqual(['first-wod', 'intro', 'fortime', 'first-amrap', 'heavy']);
   });
 
   it('포 타임은 완주해야 채워진다(CAP 은 안 된다)', () => {
@@ -105,8 +127,8 @@ describe('첫 주 목표', () => {
   });
 
   it('줄글: 진행 수와 지금 목표, 다 하면 달성 문구', () => {
-    expect(goalLine(ctxOf(createLog()))).toBe('첫 주 목표 0/6 12분 AMRAP 한 판 끝내기');
-    expect(goalLine(ctxOf(logOf(entry())))).toMatch(/^첫 주 목표 2\/6 /);
+    expect(goalLine(ctxOf(createLog()))).toBe('첫 주 목표 0/7 첫 WOD 끝내기');
+    expect(goalLine(ctxOf(logOf(entry())))).toMatch(/^첫 주 목표 3\/7 /);
     const all = logOf(
       entry({ day: 1, points: 999 }),
       entry({ wodId: 'intro5', day: 1 }),
@@ -128,14 +150,88 @@ describe('코치 상현', () => {
   const lines = (log, day, phase) => npcContextLines('sanghyun', phase, ctxOf(log, day));
 
   it('운동 전: 오늘의 훈련을 권하고 목표 줄이 따라온다', () => {
-    const out = lines(createLog(), dayOf(1), 'before');
+    const out = lines(logOf(entry({ wodId: 'intro5' })), dayOf(1), 'before');
     expect(out[0]).toContain('12분 AMRAP');
     expect(out.at(-1)).toMatch(/^첫 주 목표/);
   });
 
+  it('처음 온 날(일지가 비었다): 첫 WOD 를 권하고 부담을 덜어 준다', () => {
+    const out = lines(createLog(), dayOf(1), 'before');
+    expect(out[0]).toContain('첫 WOD');
+    expect(out[0]).toContain('1라운드');
+    expect(out[0]).not.toContain('12분 AMRAP');
+    expect(out.at(-1)).toBe('첫 주 목표 0/7 첫 WOD 끝내기');
+    // 컨디션이 낮아도, 일요일이어도 처음 온 날은 첫 WOD 다
+    expect(lines(createLog(), dayOf(1, 0.3), 'before')[0]).toContain('첫 WOD');
+    expect(lines(createLog(), dayOf(7), 'before')[0]).toContain('첫 WOD');
+  });
+
+  it('첫 WOD 를 끝낸 직후: 축하하고 내일 할 일을 말한다(노렙을 나무라지 않는다)', () => {
+    const first = logOf(
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, noReps: 5, completed: true }),
+    );
+    const out = lines(first, dayOf(1), 'after');
+    expect(out[0]).toContain('첫 WOD');
+    expect(out[0]).not.toContain('노렙');
+    expect(out.some((l) => l.includes('내일') && l.includes(WODS.intro5.short))).toBe(true);
+    expect(out.at(-1)).toBe('첫 주 목표 1/7 입문 5분 한 판 끝내기');
+  });
+
+  it('첫 WOD 를 또 하면 평범한 코치 말로 돌아온다(축하와 내일 줄이 없다)', () => {
+    const again = logOf(
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, points: 30, completed: true }),
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, points: 20, completed: true }),
+    );
+    const out = lines(again, dayOf(1), 'after');
+    expect(out.some((l) => l.includes('내일'))).toBe(false);
+    expect(out[0]).toContain('20점');
+  });
+
+  // 리뷰 지적(STEP 21-3): 축하는 「첫 WOD 를 처음 완주한 판」에만 나온다
+  it('첫 WOD 를 시간 안에 못 끝냈으면 완주 축하도 내일 줄도 없다', () => {
+    const dnf = logOf(
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, completed: false }),
+    );
+    const out = lines(dnf, dayOf(1), 'after');
+    expect(out.join('\n')).not.toContain('완주예요');
+    expect(out.some((l) => l.includes('내일'))).toBe(false);
+  });
+
+  it('못 끝낸 뒤 다시 해서 처음 완주하면 그 판에 축하한다', () => {
+    const retry = logOf(
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, completed: false }),
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, completed: true }),
+    );
+    const out = lines(retry, dayOf(1), 'after');
+    expect(out[0]).toContain('완주예요');
+    expect(out.some((l) => l.includes('내일'))).toBe(true);
+  });
+
+  it('이미 완주한 첫 WOD 를 다른 무게로 다시 해도 축하를 되풀이하지 않는다', () => {
+    const heavier = logOf(
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, completed: true }),
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 135, completed: true }),
+    );
+    const out = lines(heavier, dayOf(2), 'after');
+    expect(out.join('\n')).not.toContain('완주예요');
+    expect(out.some((l) => l.includes('내일'))).toBe(false);
+  });
+
+  it('내일이 쉬는 날이면 훈련이 아니라 쉬는 날이라고 말한다', () => {
+    const first = logOf(
+      entry({ wodId: FIRST_WOD_ID, type: 'fortime', totalLb: 45, completed: true }),
+    );
+    const out = lines(first, dayOf(6), 'after'); // 7일차는 쉬는 날
+    const tomorrow = out.find((l) => l.includes('내일'));
+    expect(tomorrow).toContain('쉬는 날');
+    expect(tomorrow).not.toContain(WODS.intro5.short);
+  });
+
   it('쉬는 날(일요일)과 컨디션이 낮은 날은 쉬라고 한다', () => {
-    expect(lines(createLog(), dayOf(7), 'before')[0]).toContain('쉬는 날');
-    expect(lines(createLog(), dayOf(1, 0.4), 'before')[0]).toContain('컨디션이 낮아요');
+    // 일지가 비었으면 처음 온 날이라 첫 WOD 를 권한다(위 테스트). 쉬는 날과 낮은 컨디션은 한 판이라도 한 뒤의 이야기다
+    const played = logOf(entry({ wodId: 'intro5' }));
+    expect(lines(played, dayOf(7), 'before')[0]).toContain('쉬는 날');
+    expect(lines(played, dayOf(1, 0.4), 'before')[0]).toContain('컨디션이 낮아요');
   });
 
   it('운동 후: 첫 기록, 신기록, 노렙 많음을 구분한다', () => {
@@ -160,9 +256,7 @@ describe('코치 상현', () => {
   });
 
   it('운동 후 판이 없어도 깨지지 않는다', () => {
-    expect(lines(createLog(), dayOf(1), 'after')).toEqual([
-      '첫 주 목표 0/6 12분 AMRAP 한 판 끝내기',
-    ]);
+    expect(lines(createLog(), dayOf(1), 'after')).toEqual(['첫 주 목표 0/7 첫 WOD 끝내기']);
   });
 });
 

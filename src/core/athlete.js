@@ -80,7 +80,7 @@ export function stimuliOf(entry, athlete = createAthlete()) {
   const work = expected > 0 ? clamp01(num(entry.points) / expected) : 0;
   const endurance =
     work * (0.6 * clamp01(dur / TUNE.refSec) + 0.4 * clamp01(num(entry.rowM) / TUNE.refRowM));
-  // 숙련: 노렙 없이 깔끔하게 한 횟수(조작 C 의 기술 점수가 있으면 조금 더)
+  // 숙련: 노렙 없이 깔끔하게 한 횟수(조작 S 의 기술 점수가 있으면 조금 더)
   const clean = reps > 0 ? reps / (reps + 3 * noReps) : 0;
   const formBonus = 1 + clamp(num(entry.form), 0, 100) / 200;
   const skill = clamp01((clamp01(reps / TUNE.refReps) * clean * formBonus) / 1.5) * 1.5;
@@ -164,10 +164,12 @@ export function saveAthlete(storage, athlete) {
 
 const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
-// "근력 12, 지구력 8, 숙련 5"
-export const athleteLine = (athlete) => {
+// "근력 12, 지구력 8, 숙련 5". digits 를 주면(1) 그 자리까지 반올림해 "근력 12.3, 지구력 8.0, 숙련 5.2" 로 보여 준다(성장 줄과 같은 반올림).
+export const athleteLine = (athlete, digits = 0) => {
   const a = sanitizeAthlete(athlete);
-  return AXES.map((k) => `${AXIS_LABELS[k]} ${Math.floor(a[k])}`).join(', ');
+  const shown = (v) =>
+    digits > 0 ? (Math.round(v * 10 ** digits) / 10 ** digits).toFixed(digits) : Math.floor(v);
+  return AXES.map((k) => `${AXIS_LABELS[k]} ${shown(a[k])}`).join(', ');
 };
 
 // "성장 근력 +2.5, 지구력 +2.4, 숙련 +1.1". 늘어난 축이 없으면 빈 글.
