@@ -26,6 +26,7 @@ import {
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById, itemsBySlot } from '../data/shop-items.js';
 import { createWod, startWod } from './wod.js';
 import { simulate } from '../sim/bots.js';
+import { FIRST_WOD_ID } from '../data/wods.js';
 
 const memStorage = () => {
   const m = new Map();
@@ -116,6 +117,62 @@ describe('보상 계산', () => {
     const reward = computeReward({ points: r.points, rounds: r.rounds, noReps: r.noReps });
     expect(reward.yen).toBeGreaterThanOrEqual(3000);
     expect(reward.yen).toBeLessThanOrEqual(15000);
+  });
+});
+
+describe('보상 계산: 첫 도전 보너스(STEP 21-3)', () => {
+  const base = { points: 100, rounds: 2, noReps: 0, form: null };
+
+  it('firstRun 이면 원과 경험치가 정해진 만큼 늘고 parts 에 적힌다', () => {
+    const plain = computeReward(base);
+    const first = computeReward({ ...base, firstRun: true });
+    expect(first.yen).toBe(plain.yen + ECON.yenFirstRun);
+    expect(first.xp).toBe(plain.xp + ECON.xpFirstRun);
+    expect(first.parts.yen.firstRun).toBe(ECON.yenFirstRun);
+    expect(first.parts.xp.firstRun).toBe(ECON.xpFirstRun);
+  });
+
+  it('firstRun 이 아니면 예전과 똑같다(parts 에 칸도 안 생긴다)', () => {
+    for (const r of [base, { ...base, firstRun: false }, { ...base, firstRun: 'yes' }]) {
+      const out = computeReward(r);
+      expect(out.parts.yen).not.toHaveProperty('firstRun');
+      expect(out.parts.xp).not.toHaveProperty('firstRun');
+      expect(out.xp).toBe(computeReward(base).xp);
+    }
+  });
+
+  it('시간 압축 판은 보너스도 같은 배율로 줄어든다', () => {
+    const packed = computeReward({ ...base, firstRun: true, timeScale: 10 });
+    const plain = computeReward({ ...base, timeScale: 10 });
+    expect(packed.xp).toBeGreaterThan(plain.xp);
+    expect(packed.xp).toBeLessThan(computeReward({ ...base, firstRun: true }).xp);
+  });
+
+  it('첫 WOD 를 가장 서툰 조작(A)으로 끝내도 첫날 안에 레벨 2 가 된다', () => {
+    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: FIRST_WOD_ID });
+    expect(r.completed).toBe(true);
+    const reward = computeReward({
+      points: r.points,
+      rounds: r.rounds,
+      noReps: r.noReps,
+      form: null,
+      firstRun: true,
+    });
+    expect(levelForXp(reward.xp)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('보너스는 한 번 받는 선물이다(보통 12분 AMRAP 한 판 보상의 60% 이하)', () => {
+    const amrap = computeReward({ points: 100, rounds: 2, noReps: 0 });
+    expect(ECON.xpFirstRun).toBeLessThanOrEqual(amrap.xp * 0.6);
+    expect(ECON.yenFirstRun).toBeLessThanOrEqual(amrap.yen * 0.6);
+  });
+
+  it('settleRun 은 첫 도전 보너스를 지갑에 넣고, 시간 압축이면 받은 배율을 알려 준다', () => {
+    const plain = settleRun(createWallet(), { ...RUN_OK, firstRun: true });
+    expect(plain.reward.parts.xp.firstRun).toBe(ECON.xpFirstRun);
+    expect(plain.reward).not.toHaveProperty('mul');
+    const packed = settleRun(createWallet(), { ...RUN_OK, firstRun: true, timeScale: 10 });
+    expect(packed.reward.mul).toBeLessThan(1);
   });
 });
 
@@ -495,5 +552,14 @@ describe('문구', () => {
     expect(rewardLine({ yen: 8250, xp: 420, levelsGained: 1, levelFrom: 3, levelTo: 4 })).toBe(
       '+8,250원, +420 xp, 레벨 3 -> 4 올랐다',
     );
+  });
+
+  it('첫 도전 보너스를 받았으면 한 줄 끝에 알려 준다(가운뎃점과 줄표 없이)', () => {
+    const r = computeReward({ points: 11, rounds: 1, noReps: 0, firstRun: true });
+    const line = rewardLine({ ...r, levelsGained: 0 });
+    expect(line).toContain('첫 도전 보너스');
+    expect(line).toContain(`+${ECON.xpFirstRun} xp`);
+    expect(line).not.toMatch(/[·—]/);
+    expect(rewardLine({ yen: 8250, xp: 420, levelsGained: 0 })).not.toContain('첫 도전');
   });
 });

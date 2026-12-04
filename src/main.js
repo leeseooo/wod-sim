@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frameDt, splitDt } from './core/clock.js';
-import { getWod, isWodId, nextWodId } from './data/wods.js';
+import { FIRST_WOD_ID, getWod, isWodId, nextWodId } from './data/wods.js';
 import { boardLinesOf } from './hud/model.js';
 import { setMuted } from './hud/voice.js';
 import { playSfx } from './hud/sfx.js';
@@ -41,6 +41,7 @@ import { createWardrobe } from './hud/wardrobe.js';
 import { createHelp } from './hud/help.js';
 import { downloadText } from './hud/save-panel.js';
 import { showNoticeBanner } from './hud/notice-banner.js';
+import { worldDayTextOf } from './hud/day-text-model.js';
 import { showReloadBanner } from './hud/reload-banner.js';
 import { canOpenHelp, shouldAutoOpenIntro } from './hud/help-model.js';
 import { FADE_MS, createWorldHud } from './hud/world.js';
@@ -176,6 +177,7 @@ import {
   bestOf,
   bestsOf,
   entryFromWod,
+  isFirstRun,
   loadLog,
   recentEntries,
   recordLine,
@@ -662,7 +664,7 @@ function refreshStartLog() {
   const lb = totalLb(game.barbell);
   const stats = athleteLine(game.athlete);
   const today = dayLine(game.day);
-  const plan = planLine(todayPlan(game.day), (id) => getWod(id).short);
+  const plan = planLine(todayPlan(game.day, game.log), (id) => getWod(id).short);
   const ev = eventLine(game.day);
   const goal = goalLine({ log: game.log, day: game.day });
   const comp = game.comp
@@ -725,8 +727,10 @@ function settleRunIfDone() {
   }
   if (game.settled) return;
   game.settled = true;
-  const summary = summarizeWod(wod);
-  if (!summary) return;
+  const base = summarizeWod(wod);
+  if (!base) return;
+  // 처음 해 보는 WOD 는 한 번 보너스를 받는다(정산 전에 일지로 가른다)
+  const summary = isFirstRun(game.log, wod.def.id) ? { ...base, firstRun: true } : base;
   game.runId ??= newRunId();
   const runId = game.runId;
   const r = settleOnce(game.wallet, game.log, runId, summary, ({ wallet, reward }) =>
@@ -850,15 +854,16 @@ function projectTag(id) {
   return tagPx;
 }
 
-// 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련 줄이 한 줄 더 붙는다
+// 월드 화면에 띄울 날짜 글: 집에서는 오늘의 훈련과 지금 몸 줄이 더 붙는다(hud/day-text-model.js)
 function worldDayText() {
-  const line = dayLine(game.day);
-  const goal = goalLine({ log: game.log, day: game.day });
-  const ev = eventLine(game.day);
-  if (game.world.place === 'home')
-    return `${line}\n${planLine(todayPlan(game.day), (id) => getWod(id).short)}\n${goal}${ev ? `\n${ev}` : ''}`;
-  if (game.world.place === 'box') return `${line}\n${goal}`;
-  return line;
+  return worldDayTextOf({
+    place: game.world.place,
+    day: game.day,
+    log: game.log,
+    level: game.wallet.level,
+    athlete: game.athlete,
+    wodName: (id) => getWod(id).short,
+  });
 }
 
 // 월드 장면 그리기: dt 는 카메라가 따라가는 데 쓰는 실제 경과 시간(초)
@@ -946,6 +951,14 @@ function enterGymScene(instant) {
   changeView(() => applyScene(SCENE_GYM), instant);
 }
 
+// 처음 박스에 들어서는 사람(일지가 비었다)은 시작 화면에 첫 WOD 가 올라와 있다(STEP 21-3).
+// 문으로 들어올 때만 고른다. 개발 훅(goto, 예전 훅)은 기본 WOD 그대로 둔다. 대회 접수나 자유 훈련, 연습 중에는 건드리지 않는다.
+function pickIntroWod() {
+  if (game.log.entries.length > 0 || game.comp) return false;
+  if (wod.phase !== 'ready' || wod.practice || wod.free) return false;
+  return setWodDef(wod, FIRST_WOD_ID);
+}
+
 // 침대에서 잔다: 검은 막 사이에 다음 날이 된다. 컨디션이 돌아오고 오늘의 훈련이 정해진다.
 // 판이 도는 중이거나 연습, 자유 훈련 중이면 WOD 는 그대로 둔다(날짜와 컨디션만 넘어간다).
 function sleepNow(instant = false) {
@@ -955,7 +968,7 @@ function sleepNow(instant = false) {
     game.day = applyMorningEvent(sleep(game.day));
     saveDay(safeStorage(), game.day);
     setWodCondition(wod, game.day.condition);
-    const plan = todayPlan(game.day);
+    const plan = todayPlan(game.day, game.log);
     if (plan.wodId && wod.phase === 'ready' && !wod.practice && !wod.free) {
       setWodDef(wod, plan.wodId);
       game.keys.length = 0;
@@ -1001,6 +1014,7 @@ function handleWorldEvents(events, instant = false) {
   if (events.some((e) => e.type === 'station' && e.kind === 'bed')) sleepNow(instant);
   const next = sceneAfterEvents(game.scene, events);
   if (next.changed) {
+    pickIntroWod();
     enterGymScene(instant);
     return;
   }
@@ -1720,7 +1734,7 @@ if (DEV) {
       runId: game.runId,
     }),
     // 하루(개발용): 지금 날짜, 컨디션, 오늘 한 판 수와 오늘의 훈련. setDay 는 직접 정한다(시험용, 도는 중에는 못 바꾼다). sleep 은 침대에서 자는 것과 같다.
-    day: () => ({ ...game.day, plan: todayPlan(game.day), line: dayLine(game.day) }),
+    day: () => ({ ...game.day, plan: todayPlan(game.day, game.log), line: dayLine(game.day) }),
     setDay: (d) => {
       if (wod.phase === 'run') return null;
       game.day = sanitizeDay({ ...game.day, ...d });

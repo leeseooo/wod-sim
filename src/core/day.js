@@ -8,6 +8,7 @@
 // 그래서 매일 세 판씩 하면 컨디션이 서서히 깎이고, 하루 쉬면 다시 오른다(훈련과 휴식의 선택).
 // 저장 키는 새로 만든다(wod-sim.day). 기존 키는 건드리지 않는다.
 
+import { FIRST_WOD_ID } from '../data/wods.js';
 import { PARTS, TUNE as STAMINA_TUNE } from './stamina.js';
 
 export const DAY_VERSION = 1;
@@ -110,15 +111,22 @@ export function sleep(day) {
   };
 }
 
-// 오늘의 훈련 권유: { wodId, rest, tired }
+// 오늘의 훈련 권유: { wodId, rest, tired, intro?, done? }
 //   wodId 는 요일 계획(일요일은 null), 컨디션이 낮으면 가벼운 입문 5분으로 바꾸고 쉬어도 좋다고 한다.
-export function todayPlan(day) {
+//   log(훈련일지)를 주고 한 판도 없으면 처음 하는 사람이라 첫 WOD 를 권한다(intro). 컨디션과 요일은 보지 않는다.
+//   첫날(일지의 판이 전부 오늘 한 판)에 한 판이라도 끝냈으면 done 이다(오늘 훈련은 끝, 집에 가서 자게 안내한다).
+//   첫날 사이클의 안내라서 예전부터 하던 사람의 평소 날에는 붙이지 않는다. intro 와 done 은 해당할 때만 붙는다.
+export function todayPlan(day, log = null) {
   const d = sanitizeDay(day);
+  const firstDay = Array.isArray(log?.entries) && log.entries.length <= d.runs;
+  const done = d.runs > 0 && firstDay ? { done: true } : {};
+  if (log && Array.isArray(log.entries) && log.entries.length === 0)
+    return { wodId: FIRST_WOD_ID, rest: false, tired: false, intro: true, ...done };
   const planned = WEEK_PLAN[(d.day - 1) % 7];
   const tired = d.condition < TUNE.tiredBelow;
   const rest = planned === null || tired;
   const wodId = planned === null ? null : tired ? 'intro5' : planned;
-  return { wodId, rest, tired };
+  return { wodId, rest, tired, ...done };
 }
 
 // ---------- 저장 ----------
@@ -184,7 +192,9 @@ export function dayLine(day) {
 
 // "오늘의 훈련 12분 AMRAP" 이나 "오늘은 쉬는 날", "컨디션이 낮아요 쉬어도 좋아요". wodName 은 wodId 를 이름으로 바꾸는 함수.
 export function planLine(plan, wodName = (id) => id) {
+  if (plan.done) return '오늘 훈련은 끝났어요, 집에 가서 자요'; // 첫날 한 판을 했으면 요일과 컨디션보다 먼저 말한다
   if (plan.wodId === null) return '오늘은 쉬는 날';
+  if (plan.intro) return `오늘의 훈련 ${wodName(plan.wodId)}, 1분이면 끝나요`;
   if (plan.tired) return `컨디션이 낮아요, 쉬거나 가볍게 ${wodName(plan.wodId)}`;
   return `오늘의 훈련 ${wodName(plan.wodId)}`;
 }

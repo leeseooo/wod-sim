@@ -31,7 +31,27 @@ export function modeHelpOf(modeKey, mode = 'keyboard') {
     return `${dirLabel(mode)}: 데드리프트는 위를 쥐고 올리다가 표식이 서면 오른쪽, 다시 위로 갈아 누른다. 버피는 아래를 쥐고 내려가고, 일어나 발을 당긴 뒤 위를 누르면 점프. 로잉은 아래를 쥐고 당기고 놓고를 되풀이.`;
   }
   if (modeKey === 'S') {
-    return `막대가 차오를 때 밝은 구간에서 ${startKeyReul(mode)} 한 번 톡 누른다. 구간을 벗어나도 동작은 나가지만 느려진다. 너무 일찍 누르면 막대가 잠깐 멈췄다 처음부터 찬다. 무겁거나 지치면 구간이 좁아진다.`;
+    return `막대가 차오를 때 밝은 구간에서 ${startKeyReul(mode)} 한 번 톡 누르면 동작이 시작되고, 동작 중에 뜨는 표시에 맞춰 이어서 톡톡 누른다. 구간을 벗어나도 동작은 나가지만 느려진다. 너무 일찍 누르면 막대가 잠깐 멈췄다 처음부터 찬다. 무겁거나 지치면 구간이 좁아진다.`;
+  }
+  return undefined;
+}
+
+// 첫 WOD(STEP 21-3)가 도는 동안 지금 운동의 조작을 알려 주는 한 줄. 조작 A 와 S 만 있고, 나머지는 undefined(평소 도움말이 나온다).
+// 운동마다 한 번 보면 되도록 짧게 쓴다. 키 이름은 표기(keyboard, pad)를 따른다.
+export function firstWodTip(ex, modeKey, mode = 'keyboard') {
+  const key = startKeyReul(mode);
+  if (modeKey === 'A') {
+    if (ex === 'deadlift') return `데드리프트: ${key} 꾹 눌러 올리고, 맨 위에서 놓아요.`;
+    if (ex === 'burpee')
+      return `버피: ${key} 꾹 눌러 내려가고, 닿으면 놓아요. 일어난 뒤 한 번 더 누르면 점프.`;
+    if (ex === 'rowing') return `로잉: ${key} 눌러 당기고, 놓고, 다시 당겨요. 박자를 타요.`;
+  }
+  if (modeKey === 'S') {
+    if (ex === 'deadlift')
+      return `데드리프트: 밝은 구간에서 ${key} 톡. 올라가는 동안 뜨는 표시에 맞춰 톡톡.`;
+    if (ex === 'burpee')
+      return `버피: 세 번 톡. 내려가기, 일어나기, 점프 때 표시에 맞춰 ${key} 눌러요.`;
+    if (ex === 'rowing') return `로잉: 당길 때 ${key} 톡, 이어서 한두 번 더 톡. 박자를 타요.`;
   }
   return undefined;
 }

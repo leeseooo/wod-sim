@@ -276,4 +276,14 @@ describe('화면 문구', () => {
     expect(growthLine(null)).toBe('');
     expect(athleteLine(null)).toBe('근력 0, 지구력 0, 숙련 0');
   });
+
+  it('소수 자릿수를 주면 반올림해서 그만큼 보여 준다(성장 줄과 같은 반올림)', () => {
+    expect(athleteLine({ strength: 0.25, endurance: 0.2025, skill: 0.3 }, 1)).toBe(
+      '근력 0.3, 지구력 0.2, 숙련 0.3',
+    );
+    expect(athleteLine({ strength: 12.9, endurance: 8, skill: 5.24 }, 1)).toBe(
+      '근력 12.9, 지구력 8.0, 숙련 5.2',
+    );
+    expect(athleteLine(null, 1)).toBe('근력 0.0, 지구력 0.0, 숙련 0.0');
+  });
 });

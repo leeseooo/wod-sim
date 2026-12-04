@@ -187,6 +187,7 @@ export function createHud() {
         setText(el.resScale, m.result.scaleText ?? '');
       }
       setText(el.help, m.help);
+      el.help.dataset.tip = m.helpTip ? 'on' : '';
       setText(el.timer, m.practice ? '연습' : m.time);
       setText(el.round, m.practice ? '점수 없음' : m.roundLabel);
       setText(el.startDesc, m.wodDesc);

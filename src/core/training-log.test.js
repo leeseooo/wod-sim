@@ -8,6 +8,7 @@ import {
   entryFromWod,
   hasRun,
   isBetter,
+  isFirstRun,
   LOG_CAP,
   LOG_KEY,
   loadLog,
@@ -47,6 +48,21 @@ const settle = (wallet, log, runId, w, totalLb = 135, at = 1000) =>
   settleOnce(wallet, log, runId, summarizeWod(w), ({ wallet: next, reward }) =>
     entryFromWod(w, { runId, at, totalLb, reward, level: next.level }),
   );
+
+describe('첫 도전 판별(STEP 21-3)', () => {
+  it('그 WOD 를 한 번도 안 했을 때만 첫 도전이다', () => {
+    const w = playOut({ wodId: 'intro5' });
+    const first = settle(createWallet(), createLog(), 'r1', w);
+    expect(isFirstRun(createLog(), 'intro5')).toBe(true);
+    expect(isFirstRun(first.log, 'intro5')).toBe(false); // 했다
+    expect(isFirstRun(first.log, 'amrap12')).toBe(true); // 다른 WOD 는 아직이다
+  });
+
+  it('이상한 입력에도 깨지지 않는다', () => {
+    expect(isFirstRun(createLog(), undefined)).toBe(true);
+    expect(isFirstRun({ entries: [] }, 'x')).toBe(true);
+  });
+});
 
 describe('기록 비교', () => {
   const base = { wodId: 'amrap12', mode: 'A', totalLb: 135, type: 'amrap' };

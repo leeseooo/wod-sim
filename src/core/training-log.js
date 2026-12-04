@@ -29,6 +29,9 @@ export function createLog() {
 export const hasRun = (log, runId) =>
   typeof runId === 'string' && log.entries.some((e) => e.runId === runId);
 
+// 그 WOD 를 지금까지 한 번도 안 했는가(일지에 항목이 없다). 판을 정산하기 전에 물어야 한다(정산하면 그 판이 일지에 들어간다).
+export const isFirstRun = (log, wodId) => !log.entries.some((e) => e.wodId === wodId);
+
 // ---------- 기록 비교 ----------
 
 // WOD 정의 버전(없거나 이상하면 처음 버전 1)

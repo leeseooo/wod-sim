@@ -7,7 +7,7 @@
 //
 // npcContextLines(id, phase, ctx) 가 NPC 의 상황 대사를 돌려준다(없으면 []). npc-talk 가 정해진 대사 앞에 붙인다.
 
-import { WODS } from '../data/wods.js';
+import { FIRST_WOD_ID, WODS } from '../data/wods.js';
 import { TUNE as DAY_TUNE, sanitizeDay, todayPlan } from './day.js';
 import { bestOf, isBetter } from './training-log.js';
 
@@ -49,11 +49,13 @@ function hasRestDay(log, day) {
 }
 
 // 목표 하나: { id, text, done(ctx) }. 순서대로 하나씩 코치가 권한다.
+// STEP 21-3: 첫 목표를 12분 AMRAP 에서 1분짜리 첫 WOD 로 바꿨다(첫날 3~5분 사이클). 12분 AMRAP 은 네 번째로 물러났다.
+// 첫 WOD 는 어떤 판이든 한 판이라도 있으면 채워진다. 예전 저장(12분 AMRAP 부터 한 사람)도 이미 끝난 것으로 본다.
 export const FIRST_WEEK = Object.freeze([
   Object.freeze({
-    id: 'first-amrap',
-    text: '12분 AMRAP 한 판 끝내기',
-    done: ({ log }) => ran(log, 'amrap12'),
+    id: 'first-wod',
+    text: '첫 WOD 끝내기',
+    done: ({ log }) => log.entries.length > 0,
   }),
   Object.freeze({
     id: 'intro',
@@ -64,6 +66,11 @@ export const FIRST_WEEK = Object.freeze([
     id: 'fortime',
     text: '3라운드 포 타임 완주하기',
     done: ({ log }) => log.entries.some((e) => e.wodId === 'fortime3' && e.completed),
+  }),
+  Object.freeze({
+    id: 'first-amrap',
+    text: '12분 AMRAP 한 판 끝내기',
+    done: ({ log }) => ran(log, 'amrap12'),
   }),
   Object.freeze({
     id: 'heavy',
@@ -101,7 +108,7 @@ export function goalProgress(ctx) {
   };
 }
 
-// 화면 한 줄: "첫 주 목표 2/6 3라운드 포 타임 완주하기" 나 "첫 주 목표 모두 달성"
+// 화면 한 줄: "첫 주 목표 2/7 3라운드 포 타임 완주하기" 나 "첫 주 목표 모두 달성"
 export function goalLine(ctx) {
   const p = goalProgress(ctx);
   return p.current ? `첫 주 목표 ${p.done}/${p.total} ${p.current.text}` : '첫 주 목표 모두 달성';
@@ -120,10 +127,20 @@ function lastStatus(log) {
   return isBetter(last, prev) ? 'pb' : null;
 }
 
+// 방금 한 판이 「첫 WOD 를 처음 완주한 판」인가(축하와 내일 줄의 조건).
+// 시간 안에 못 끝낸 판은 아니고, 이미 완주한 적이 있으면(다른 조작이나 무게로 또 해도) 아니다.
+function finishedFirstWod(log) {
+  const last = log.entries[log.entries.length - 1];
+  if (last?.wodId !== FIRST_WOD_ID || last.completed !== true) return false;
+  return !log.entries.slice(0, -1).some((e) => e.wodId === FIRST_WOD_ID && e.completed === true);
+}
+
 // 방금 한 판에 대한 코치 한마디(판이 없으면 null). 가장 중요한 한 가지만 말한다.
 function lastRunFeedback(log) {
   const last = log.entries[log.entries.length - 1];
   if (!last) return null;
+  // 첫 WOD 를 처음 끝낸 판은 노렙을 나무라지 않고 축하부터 한다(실패 부담을 줄인다)
+  if (finishedFirstWod(log)) return '첫 WOD 완주예요. 오늘부터 선수예요.';
   if (last.noReps >= 3) return `노렙이 ${last.noReps}번 나왔어요. 속도보다 자세부터 잡읍시다.`;
   const st = lastStatus(log);
   if (st === 'pb') return `${nameOf(last.wodId)} 신기록이에요. 좋았어요.`;
@@ -133,6 +150,14 @@ function lastRunFeedback(log) {
   return `${nameOf(last.wodId)} ${Math.round(last.points)}점. 흐름은 나쁘지 않았어요.`;
 }
 
+// 첫날 코치가 내일 할 일을 말하는 줄. 내일이 쉬는 날이면 훈련이 아니라 쉬는 날이라고 한다.
+function tomorrowLine(day) {
+  const { wodId } = todayPlan({ ...day, day: day.day + 1, runs: 0, condition: 1 });
+  return wodId === null
+    ? '집에 가서 자고 나면 내일은 쉬는 날이에요.'
+    : `집에 가서 자고 나면 내일은 ${nameOf(wodId)} 해요.`;
+}
+
 function sanghyunLines(ctx, phase) {
   const day = sanitizeDay(ctx.day);
   const lines = [];
@@ -140,9 +165,13 @@ function sanghyunLines(ctx, phase) {
     const fb = lastRunFeedback(ctx.log);
     if (fb) lines.push(fb);
     if (day.condition < DAY_TUNE.tiredBelow) lines.push('오늘은 여기까지 하고 집에 가서 자요.');
+    // 첫 WOD 를 처음 끝낸 날: 내일 할 일을 하나 쥐여 준다
+    if (finishedFirstWod(ctx.log)) lines.push(tomorrowLine(day));
   } else {
-    const plan = todayPlan(day);
-    if (plan.tired) lines.push('컨디션이 낮아요. 쉬거나 가볍게 입문 5분만 해요.');
+    const plan = todayPlan(day, ctx.log);
+    if (plan.intro)
+      lines.push('처음이죠? 첫 WOD 는 1라운드만 해요. 1분이면 끝나고, 못해도 괜찮아요.');
+    else if (plan.tired) lines.push('컨디션이 낮아요. 쉬거나 가볍게 입문 5분만 해요.');
     else if (plan.wodId === null) lines.push('오늘은 쉬는 날이에요. 푹 자야 늘어요.');
     else lines.push(`오늘은 ${nameOf(plan.wodId)} 어때요?`);
   }

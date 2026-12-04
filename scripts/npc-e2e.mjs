@@ -1,6 +1,6 @@
 // STEP 8: 코치와 라이벌 NPC 와 첫 주 목표를 Chrome 에서 점검한다(개발 서버가 떠 있어야 한다).
 // 사용: node scripts/npc-e2e.mjs [url]   기본 http://127.0.0.1:5173/index.html
-//  1) 처음에는 첫 주 목표 0/6, 집 화면과 시작 카드에 목표 줄이 보인다
+//  1) 처음에는 첫 주 목표 0/7(첫 칸은 첫 WOD 끝내기), 집 화면과 시작 카드에 목표 줄이 보인다
 //  2) 박스에서 코치 상현에게 말을 걸면 상황 대사(오늘의 훈련, 목표)가 먼저 나오고 정해진 대사가 이어진다
 //  3) 라이벌 승우는 135 lb 이상 12분 AMRAP 기록을 말한다
 //  4) 135 lb 로 한 판 하면 목표가 오르고, 운동 후 코치가 방금 판을 말해 주고, 승우가 내 기록을 말한다
@@ -95,10 +95,11 @@ await hook(() => window.__wodSim.goto('home'));
 {
   const g = await goals();
   assert.equal(g.done, 0);
-  assert.equal(g.total, 6);
-  assert.equal(g.line, '첫 주 목표 0/6 12분 AMRAP 한 판 끝내기');
+  // STEP 21-3: 첫 주 목표 맨 앞에 '첫 WOD 끝내기'가 생겨 6칸에서 7칸이 됐다(첫 줄도 이 칸이다)
+  assert.equal(g.total, 7);
+  assert.equal(g.line, '첫 주 목표 0/7 첫 WOD 끝내기');
   assert.deepEqual(g.rival, { record: 100, mine: null });
-  assert.match(await text('#w-day'), /첫 주 목표 0\/6/);
+  assert.match(await text('#w-day'), /첫 주 목표 0\/7/);
   assert.equal(await stored('wod-sim.goals'), null, '새 저장 키를 만들지 않는다');
   ok('처음', `목표 ${g.done}/${g.total}, 집 화면에 "${g.line}", 승우 기록 ${g.rival.record}점`);
 }
@@ -106,10 +107,11 @@ await hook(() => window.__wodSim.goto('home'));
 // 2) 코치
 {
   await goBox();
-  assert.match(await text('#w-day'), /첫 주 목표 0\/6/);
+  assert.match(await text('#w-day'), /첫 주 목표 0\/7/);
   const [a, b, c] = await talkTo('sanghyun', 3);
-  assert.match(a, /오늘은 12분 AMRAP 어때요\?/);
-  assert.equal(b, '첫 주 목표 0/6 12분 AMRAP 한 판 끝내기');
+  // STEP 21-3: 일지가 비어 있는 첫날 코치는 AMRAP 이 아니라 1라운드 입문 WOD 를 권한다
+  assert.match(a, /처음이죠\? 첫 WOD 는 1라운드만 해요/);
+  assert.equal(b, '첫 주 목표 0/7 첫 WOD 끝내기');
   assert.equal(c, '...오셨어요.', '상황 대사 뒤에 정해진 대사가 이어진다');
   await page.waitForTimeout(500);
   await page.screenshot({ path: SHOT('coach-before') });
@@ -143,7 +145,7 @@ await hook(() => window.__wodSim.goto('home'));
   await hook(() => window.__wodSim.leaveGym());
   await page.waitForTimeout(400);
   const g = await goals();
-  assert.equal(g.done, 3, '12분 AMRAP, 135 lb 이상, 승우 기록 넘기기');
+  assert.equal(g.done, 4, '첫 WOD(어떤 판이든 첫 기록), 12분 AMRAP, 135 lb 이상, 승우 기록 넘기기');
   assert.deepEqual(g.rival, { record: 100, mine: 149 }, '내 최고가 승우 기록보다 높다');
   const [c] = await talkTo('sanghyun');
   assert.match(c, /이 무게는 처음이네요/, `코치가 방금 판을 말한다: ${c}`);
@@ -152,7 +154,7 @@ await hook(() => window.__wodSim.goto('home'));
   assert.match(r, /제가 졌네요/);
   await page.waitForTimeout(500);
   await page.screenshot({ path: SHOT('rival-after') });
-  ok('한 판 뒤', `목표 ${g.done}/6, 코치 "${c}", 승우 "${r}"`);
+  ok('한 판 뒤', `목표 ${g.done}/7, 코치 "${c}", 승우 "${r}"`);
 }
 
 // 5) 입력이 부딪히지 않는다
@@ -185,7 +187,7 @@ await hook(() => window.__wodSim.goto('home'));
   await page.waitForTimeout(300);
   const [c] = await talkTo('sanghyun');
   assert.ok(c.length > 0);
-  ok('새로고침', `목표 ${after.done}/6 그대로, 코치 첫 대사 "${c}"`);
+  ok('새로고침', `목표 ${after.done}/7 그대로, 코치 첫 대사 "${c}"`);
 }
 
 await browser.close();

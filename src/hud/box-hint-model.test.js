@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  firstWodTip,
   modeHelpOf,
   modeLabelOf,
   practiceKeys,
@@ -99,5 +100,49 @@ describe('박스 안 안내: 시간 압축 배속', () => {
       scaleLineOf(n), scaleLineOf(n, 'pad'), resultScaleText(n),
     ]));
     expect(all).not.toMatch(/[·—]/);
+  });
+});
+
+// 첫 WOD(STEP 21-3): 운동마다 한 줄씩, 지금 하는 운동의 조작을 그 자리에서 알려 준다
+describe('첫 WOD 조작 안내', () => {
+  it('조작 A 는 운동마다 누르고 놓는 법을 말한다', () => {
+    expect(firstWodTip('deadlift', 'A')).toMatch(/^데드리프트: 스페이스를 꾹/);
+    expect(firstWodTip('burpee', 'A')).toContain('버피');
+    expect(firstWodTip('burpee', 'A')).toContain('점프');
+    expect(firstWodTip('rowing', 'A')).toContain('로잉');
+  });
+
+  it('조작 S 는 운동마다 몇 번 톡 누르는지 말한다', () => {
+    expect(firstWodTip('deadlift', 'S')).toContain('톡');
+    expect(firstWodTip('burpee', 'S')).toContain('세 번');
+    expect(firstWodTip('rowing', 'S')).toContain('로잉');
+  });
+
+  it('패드는 시작 키 이름을 따라간다(스페이스 글자가 없다)', () => {
+    for (const modeKey of ['A', 'S'])
+      for (const ex of ['deadlift', 'burpee', 'rowing']) {
+        const t = firstWodTip(ex, modeKey, 'pad');
+        expect(t, `${modeKey} ${ex}`).toContain('A 를');
+        expect(t).not.toContain('스페이스');
+      }
+  });
+
+  it('안내가 없는 조작이나 운동이면 undefined 다(평소 도움말이 그대로 나온다)', () => {
+    for (const modeKey of ['B', 'C', 'C2']) expect(firstWodTip('deadlift', modeKey)).toBeUndefined();
+    expect(firstWodTip('squat', 'A')).toBeUndefined();
+  });
+
+  it('한 줄이고 가운뎃점과 줄표가 없다', () => {
+    for (const modeKey of ['A', 'S'])
+      for (const ex of ['deadlift', 'burpee', 'rowing']) {
+        const t = firstWodTip(ex, modeKey);
+        expect(t).not.toMatch(/[·—\n]/);
+        expect(t.length).toBeLessThanOrEqual(70);
+      }
+  });
+
+  it('S 의 평소 도움말도 여러 박을 말한다', () => {
+    expect(modeHelpOf('S')).toContain('이어');
+    expect(modeHelpOf('S', 'pad')).toContain('A 를 한 번');
   });
 });

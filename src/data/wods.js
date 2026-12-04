@@ -9,6 +9,8 @@
 //   rowMetersPerPoint  로잉 몇 m 에 1점인가
 
 export const DEFAULT_WOD_ID = 'amrap12';
+// 처음 하는 사람의 첫 WOD(STEP 21-3). 1라운드를 채우면 끝나는 짧은 판이다.
+export const FIRST_WOD_ID = 'first1';
 
 export const WODS = Object.freeze({
   // 기존 판. 점수와 순서를 회귀 기준으로 삼는다(바꾸지 않는다)
@@ -102,6 +104,23 @@ export const WODS = Object.freeze({
       Object.freeze({ ex: 'deadlift', target: 20 }),
       Object.freeze({ ex: 'burpee', target: 20 }),
       Object.freeze({ ex: 'rowing', target: 400 }),
+    ]),
+  }),
+  // 첫 WOD: 세 운동을 한 번씩 맛보는 1라운드 완수형. 30~60초면 끝나고 시간 제한이 넉넉해 실패 부담이 없다.
+  // 기존 AMRAP 들은 이후 훈련 콘텐츠로 그대로 남는다.
+  first1: Object.freeze({
+    id: 'first1',
+    version: 1,
+    name: '첫 WOD',
+    short: '첫 WOD',
+    type: 'fortime',
+    timeCapSec: 180,
+    rounds: 1,
+    rowMetersPerPoint: 10,
+    movements: Object.freeze([
+      Object.freeze({ ex: 'deadlift', target: 3 }),
+      Object.freeze({ ex: 'burpee', target: 3 }),
+      Object.freeze({ ex: 'rowing', target: 50 }),
     ]),
   }),
 });

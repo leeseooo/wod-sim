@@ -105,6 +105,12 @@ async function runWod(wodId) {
 await openHome();
 // 1) 요일 계획
 {
+  // STEP 21-3: 일지가 비어 있으면 요일과 상관없이 첫 WOD(first1)를 권한다.
+  //   요일 계획을 보려면 일지에 한 판이라도 있어야 하므로, 입문 WOD 한 판을 실제로 끝내서 일지를 채운 뒤 본다.
+  await hook(() => window.__wodSim.setDay({ day: 4, condition: 1, runs: 0 }));
+  assert.equal((await day()).plan.wodId, 'first1', '빈 일지는 요일과 상관없이 첫 WOD');
+  const first = await runWod('first1');
+  assert.equal(first.completed, true, '첫 WOD 는 완주한다');
   const want = { 4: 'sprint8', 5: 'fortime5', 6: 'chipper', 7: null, 8: 'amrap12' };
   for (const [d, wodId] of Object.entries(want)) {
     const r = await hook(

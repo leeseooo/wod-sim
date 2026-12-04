@@ -6,8 +6,15 @@ import { TUNE as STAMINA } from '../core/stamina.js';
 import { COMMAND_EXERCISES, cueWindow, formScore, hasFormScore } from '../core/command.js';
 import { COMMANDS, CMD_TUNE, HOLD_STEPS } from '../data/commands.js';
 import { BEAT_EXERCISES, BEAT_TUNE } from '../data/beats.js';
+import { FIRST_WOD_ID } from '../data/wods.js';
 import { HOLD_EXERCISES, holdWindow } from '../core/hold.js';
-import { modeHelpOf, modeLabelOf, resultScaleText, scaleLineOf } from './box-hint-model.js';
+import {
+  firstWodTip,
+  modeHelpOf,
+  modeLabelOf,
+  resultScaleText,
+  scaleLineOf,
+} from './box-hint-model.js';
 
 export const MODE_LABEL = {
   A: '후보 A  스페이스를 누르고 있기',
@@ -165,6 +172,11 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
   const beat = usesBeatHud(w);
   const showRhythm = w.mode === 'B' || (w.mode === 'C' && !cmd) || beat;
   const scale = wodTimeScale(w); // 연습과 자유 모드는 1
+  // 첫 WOD 가 도는 동안은 지금 운동의 조작 안내가 도움말 자리에 나온다(STEP 21-3). 조작 A, S 만 있다.
+  const tip =
+    w.phase === 'run' && !w.practice && w.def.id === FIRST_WOD_ID
+      ? firstWodTip(w.ex, w.mode, mode)
+      : undefined;
   let rhythm = null;
   if (beat) {
     // 조작 S: 같은 막대에 좋음 구간(바깥)과 완벽 구간(안)을 그린다. 일찍 눌러 멈춘 동안은 wait.
@@ -213,7 +225,8 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
     ex: w.ex,
     mode: w.mode,
     modeLabel: mode === 'keyboard' ? MODE_LABEL[w.mode] : modeLabelOf(w.mode, mode),
-    help: mode === 'keyboard' ? MODE_HELP[w.mode] : modeHelpOf(w.mode, mode),
+    help: tip ?? (mode === 'keyboard' ? MODE_HELP[w.mode] : modeHelpOf(w.mode, mode)),
+    helpTip: tip !== undefined, // 첫 WOD 안내가 도움말 자리에 나오는 중이면 true(눈에 띄게 그린다)
     time: clockText(w),
     scale,
     scaleChip: scale === 1 ? null : timeScaleLabel(scale), // 판이 도는 동안 시계 옆에 붙는 글

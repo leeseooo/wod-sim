@@ -196,6 +196,67 @@ describe('오늘의 훈련', () => {
   });
 });
 
+describe('오늘의 훈련: 첫 WOD 와 훈련 끝(STEP 21-3)', () => {
+  const emptyLog = { entries: [] };
+  const oneRun = { entries: [{ wodId: 'first1' }] };
+  const name = (id) => ({ amrap12: '12분 AMRAP', intro5: '입문 5분', first1: '첫 WOD' })[id];
+
+  it('일지가 빈 새 플레이어는 며칠차든 첫 WOD 를 권한다', () => {
+    expect(todayPlan(createDay(), emptyLog)).toEqual({
+      wodId: 'first1',
+      rest: false,
+      tired: false,
+      intro: true,
+    });
+    expect(todayPlan({ ...createDay(), day: 7 }, emptyLog).wodId).toBe('first1'); // 일요일에도 첫 WOD 가 먼저다
+  });
+
+  it('일지에 한 판이라도 있으면 예전 요일 계획 그대로다', () => {
+    expect(todayPlan(createDay(), oneRun)).toEqual({ wodId: 'amrap12', rest: false, tired: false });
+    expect(todayPlan({ ...createDay(), day: 2 }, oneRun).wodId).toBe('intro5');
+    expect(todayPlan(createDay())).toEqual({ wodId: 'amrap12', rest: false, tired: false }); // 일지를 안 주면 예전과 같다
+  });
+
+  it('첫날(일지가 전부 오늘 한 판)에 한 판을 끝냈으면 훈련 끝(done)이라고 알린다', () => {
+    const p = todayPlan({ ...createDay(), runs: 1 }, oneRun);
+    expect(p.done).toBe(true);
+    expect(todayPlan({ ...createDay(), runs: 0 }, oneRun).done).toBeUndefined();
+  });
+
+  // 리뷰 지적(STEP 21-3): done 은 첫날 사이클의 안내다. 예전부터 하던 사람의 평소 날에는 붙이지 않는다
+  it('첫날이 아니면 한 판을 해도 done 을 붙이지 않는다(컨디션 안내가 가려지지 않는다)', () => {
+    const before = { entries: [{ wodId: 'first1' }, { wodId: 'amrap12' }] }; // 어제까지 한 판이 있다
+    const today = { ...createDay(), day: 2, runs: 1 };
+    expect(todayPlan(today, before).done).toBeUndefined();
+    const tired = todayPlan({ ...today, condition: 0.3 }, before);
+    expect(tired.done).toBeUndefined();
+    expect(planLine(tired, name)).toBe('컨디션이 낮아요, 쉬거나 가볍게 입문 5분');
+  });
+
+  it('줄 글: 첫 WOD 는 짧다고 알리고, 훈련이 끝나면 집에서 자라고 한다', () => {
+    expect(planLine(todayPlan(createDay(), emptyLog), name)).toBe(
+      '오늘의 훈련 첫 WOD, 1분이면 끝나요',
+    );
+    expect(planLine(todayPlan({ ...createDay(), runs: 1 }, oneRun), name)).toBe(
+      '오늘 훈련은 끝났어요, 집에 가서 자요',
+    );
+    expect(planLine(todayPlan(createDay(), oneRun), name)).toBe('오늘의 훈련 12분 AMRAP');
+  });
+
+  it('일요일 쉬는 날은 판을 하나 했어도 쉬는 날 글이다(첫날이 아닐 때)', () => {
+    const before = { entries: [{ wodId: 'first1' }, { wodId: 'amrap12' }] };
+    expect(planLine(todayPlan({ ...createDay(), day: 7, runs: 1 }, before), name)).toBe(
+      '오늘은 쉬는 날',
+    );
+  });
+
+  it('첫날이 일요일이어도 한 판을 끝냈으면 쉬는 날이 아니라 훈련 끝이다', () => {
+    expect(planLine(todayPlan({ ...createDay(), day: 7, runs: 1 }, oneRun), name)).toBe(
+      '오늘 훈련은 끝났어요, 집에 가서 자요',
+    );
+  });
+});
+
 describe('저장', () => {
   it('저장하고 읽으면 같다', () => {
     const st = memStorage();

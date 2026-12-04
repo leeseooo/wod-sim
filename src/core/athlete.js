@@ -164,10 +164,12 @@ export function saveAthlete(storage, athlete) {
 
 const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
-// "근력 12, 지구력 8, 숙련 5"
-export const athleteLine = (athlete) => {
+// "근력 12, 지구력 8, 숙련 5". digits 를 주면(1) 그 자리까지 반올림해 "근력 12.3, 지구력 8.0, 숙련 5.2" 로 보여 준다(성장 줄과 같은 반올림).
+export const athleteLine = (athlete, digits = 0) => {
   const a = sanitizeAthlete(athlete);
-  return AXES.map((k) => `${AXIS_LABELS[k]} ${Math.floor(a[k])}`).join(', ');
+  const shown = (v) =>
+    digits > 0 ? (Math.round(v * 10 ** digits) / 10 ** digits).toFixed(digits) : Math.floor(v);
+  return AXES.map((k) => `${AXIS_LABELS[k]} ${shown(a[k])}`).join(', ');
 };
 
 // "성장 근력 +2.5, 지구력 +2.4, 숙련 +1.1". 늘어난 축이 없으면 빈 글.

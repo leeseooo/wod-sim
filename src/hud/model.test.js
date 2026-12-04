@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createWod, setWodMode, startPractice, stepWod } from '../core/wod.js';
 import { cueWindow } from '../core/command.js';
 import { holdWindow } from '../core/hold.js';
+import { FIRST_WOD_ID } from '../data/wods.js';
+import { firstWodTip } from './box-hint-model.js';
 import {
   MODE_LABEL,
   callText,
@@ -482,5 +484,53 @@ describe('hud model: 시간 압축 배속', () => {
     w.phase = 'run';
     for (let i = 0; i < 630; i += 1) stepWod(w, false, 1 / 60); // 실제 10.5 초
     expect(hudModel(w).time).toBe('11:07'); // 게임 52.5 초가 지났다(경계값을 피해 7.5 초 남기고 센다)
+  });
+});
+
+describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
+  const runFirst = (mode, wodId = FIRST_WOD_ID) => {
+    const w = createWod({ mode, wodId });
+    w.phase = 'run';
+    return w;
+  };
+
+  it('첫 WOD 가 도는 동안은 지금 운동의 안내가 도움말 자리에 나온다', () => {
+    for (const mode of ['A', 'S']) {
+      const m = hudModel(runFirst(mode));
+      expect(m.help).toBe(firstWodTip('deadlift', mode));
+      expect(m.helpTip).toBe(true);
+    }
+    const w = runFirst('S');
+    w.ex = 'burpee';
+    expect(hudModel(w).help).toBe(firstWodTip('burpee', 'S'));
+  });
+
+  it('시작 화면(ready)에서는 평소 도움말이다(안내 표시도 없다)', () => {
+    const m = hudModel(createWod({ mode: 'S', wodId: FIRST_WOD_ID }));
+    expect(m.help).toBe(hudModel(createWod({ mode: 'S' })).help);
+    expect(m.helpTip).toBe(false);
+  });
+
+  it('다른 WOD 는 달라진 게 없다', () => {
+    const m = hudModel(runFirst('A', 'amrap12'));
+    expect(m.helpTip).toBe(false);
+    expect(m.help).toBe(hudModel(createWod({ mode: 'A' })).help);
+  });
+
+  it('안내가 없는 조작(B, C2)은 평소 도움말 그대로다', () => {
+    const m = hudModel(runFirst('C2'));
+    expect(m.helpTip).toBe(false);
+    expect(m.help).toBe(hudModel(createWod({ mode: 'C2' })).help);
+  });
+
+  it('연습 중에는 안내를 바꾸지 않는다', () => {
+    const w = createWod({ mode: 'A', wodId: FIRST_WOD_ID });
+    startPractice(w, 'deadlift');
+    expect(hudModel(w).helpTip).toBe(false);
+  });
+
+  it('패드 표기를 따른다', () => {
+    const m = hudModel(runFirst('A'), null, 'pad');
+    expect(m.help).toBe(firstWodTip('deadlift', 'A', 'pad'));
   });
 });

@@ -108,11 +108,13 @@ await openHome();
 {
   const d = await day();
   assert.deepEqual([d.day, d.condition, d.runs], [1, 1, 0]);
-  assert.equal(d.plan.wodId, 'amrap12');
+  // STEP 21-3: 일지가 비어 있으면(처음 하는 사람) 요일 계획 대신 입문 1라운드(first1)를 권한다
+  assert.equal(d.plan.wodId, 'first1');
+  assert.equal(d.plan.intro, true);
   assert.equal(await stored('wod-sim.day'), null, '아무것도 안 했으면 저장 키가 없다');
   const hud = await text('#w-day');
   assert.match(hud, /1일차 월요일 컨디션 최상 100%/);
-  assert.match(hud, /오늘의 훈련 12분 AMRAP/);
+  assert.match(hud, /오늘의 훈련 첫 WOD, 1분이면 끝나요/);
   await page.waitForTimeout(900); // 막이 걷힌 뒤에 찍는다
   await page.screenshot({ path: SHOT('home-day') });
   ok('첫날', `"${hud.replace('\n', ' / ')}"`);
@@ -128,10 +130,12 @@ await openHome();
   const d = await day();
   assert.deepEqual([d.day, d.runs], [2, 0]);
   assert.equal(d.condition, 1, '쉰 날은 컨디션이 가득이다');
-  assert.equal(d.plan.wodId, 'intro5');
+  // STEP 21-3: 한 판도 안 한 채 자면 일지가 그대로 비어 있어서 2일차에도 첫 WOD 를 권한다
+  //   (예전 기대값은 컨디션과 요일로 정한 intro5 였다. 일지가 채워진 뒤의 요일 계획은 아래 3일 루프가 그대로 잡는다)
+  assert.equal(d.plan.wodId, 'first1');
   assert.equal(
     await hook(() => window.__wodSim.wodState().wodId),
-    'intro5',
+    'first1',
     '잠을 자면 오늘의 훈련으로 WOD 가 바뀐다',
   );
   assert.match(await text('#w-day'), /2일차 화요일/);

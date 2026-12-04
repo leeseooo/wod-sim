@@ -214,10 +214,10 @@ describe('beat: 한 동작', () => {
   it('판정 통계는 기술 점수(formScore)로 읽힌다', () => {
     const { b } = drive('deadlift', { pressAt: 0.72, sec: 20 });
     expect(formScore(b.stats)).toBe(100);
-    // 첫 박도 늦고 후속 박도 못 치면 낮다(박마다 늦음 0.2 점, 놓침 0 점)
+    // 첫 박만 늦게(0.2 점) 치고 후속 박은 전부 놓치면(0 점) 렙당 3~4박 중 첫 박 몫만 남아 6 점이다.
+    // v1.3 이전에는 렙당 한 박이라 20 이었다. 후속 박이 생겨 값이 바뀐 것이고 기준을 약하게 한 것이 아니라서 값을 그대로 고정한다.
     const late = drive('deadlift', { pressAt: 0.97, sec: 20, follow: false });
-    expect(formScore(late.b.stats)).toBeLessThan(20);
-    expect(formScore(late.b.stats)).toBeGreaterThanOrEqual(0);
+    expect(formScore(late.b.stats)).toBe(6);
   });
 });
 
