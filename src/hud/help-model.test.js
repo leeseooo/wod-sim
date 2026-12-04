@@ -86,7 +86,7 @@ describe('시간 압축 줄(STEP 21-2)', () => {
     expect(gymRow('keyboard').text).toContain('실시간');
   });
 
-  it('패드 표기에서는 패드 버튼이 없으니 「키보드 T」로 적는다', () => {
-    expect(gymRow('pad').keys).toBe('키보드 T');
+  it('패드 표기에서는 Y 버튼으로 적는다(STEP 23 에 패드 버튼이 생겼다)', () => {
+    expect(gymRow('pad').keys).toBe('Y');
   });
 });

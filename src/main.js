@@ -117,6 +117,8 @@ import {
 import { rewardMulOf } from './core/timescale.js';
 import { stickTuneOf } from './core/gamepad.js';
 import { getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
+import { ABORT_CONFIRM_SEC, createAbortGuard } from './hud/abort-guard.js';
+import { abortText } from './hud/workout-ux-model.js';
 import { createEmitGuard, createMouseGate } from './core/hints.js';
 import {
   appendLift,
@@ -398,7 +400,7 @@ function rawInput() {
 
 // 조작 S 의 박 하나: 화면 글과 효과음(콤보가 쌓일수록 음이 오른다)
 function sNote(kind) {
-  hud.note(kind);
+  hud.note(kind, wod.cmd.last); // 판정 글과 함께 이유 한 줄(STEP 23)
   playSfx(kind, wod.cmd.combo);
 }
 
@@ -1072,6 +1074,7 @@ let last = performance.now();
 const perfStat = { frames: 0, sumMs: 0, maxMs: 0 };
 function frame(now) {
   gamepad.poll(); // 패드 눌림은 키 이벤트로 바뀌어 이번 프레임 계산에 들어간다
+  tickAbortNote();
   const ms = now - last;
   if (last > 0 && ms > 0 && ms < 1000) {
     perfStat.frames += 1;
@@ -1116,6 +1119,48 @@ function restart() {
   draw();
 }
 
+// 기록이 걸린 판이 도는 중에는 시계가 멈추지 않아 일시정지가 없다(core/clock.js). 대신 실수로 판을 날리지 않게
+// 포기(R, 옆 패널의 WOD 시작 화면)는 두 번 눌러야 하고, 박스에서 나가기(Esc)는 막혀 있다는 이유를 알려 준다(STEP 23).
+// 연습, 자유 모드, 시작 대기, 끝난 뒤에는 지금처럼 바로 된다.
+const abortGuard = createAbortGuard();
+let abortNote = null; // { until } 안내 글이 떠 있는 동안
+const nowSec = () => performance.now() / 1000;
+const inRecordRun = () => wod.phase === 'run' && !wod.practice && !wod.free;
+function showAbortNote(action) {
+  abortNote = { until: nowSec() + ABORT_CONFIRM_SEC };
+  hud.abortHint(abortText(action, getHintMode()));
+}
+function clearAbortNote() {
+  abortNote = null;
+  abortGuard.cancel();
+  hud.abortHint(null);
+}
+// 안내 글의 시간이 다했거나 판이 끝났으면 걷는다(프레임마다 부른다)
+function tickAbortNote() {
+  if (abortNote && (!inRecordRun() || nowSec() > abortNote.until)) clearAbortNote();
+}
+function requestRestart() {
+  if (!inRecordRun()) {
+    restart();
+    return;
+  }
+  if (abortGuard.press('restart', nowSec()) === 'go') {
+    clearAbortNote();
+    restart();
+  } else {
+    showAbortNote('restart');
+  }
+}
+function requestLeave() {
+  if (inRecordRun()) {
+    // 「R 두 번」이라고 말하니 앞서 누른 R 한 번은 무른다(글과 실제 동작을 맞춘다)
+    abortGuard.cancel();
+    showAbortNote('leave');
+    return false;
+  }
+  return leaveGym();
+}
+
 // 연습: 옆 패널(또는 1, 2, 3 키)로 운동 하나를 점수 없이 해 본다. WOD 도중에는 안 된다.
 const PRACTICE_KEY = { Digit1: 'deadlift', Digit2: 'burpee', Digit3: 'rowing' };
 function practice(ex) {
@@ -1127,9 +1172,9 @@ document.getElementById('side').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   b.blur(); // 포커스가 남으면 스페이스와 방향키가 버튼에 먹힌다
-  if (b.id === 'side-leave') leaveGym();
+  if (b.id === 'side-leave') requestLeave();
   else if (b.dataset.ex) practice(b.dataset.ex);
-  else restart();
+  else requestRestart();
 });
 
 // 글을 치는 칸(음악 검색 등)에서는 H 가 글자다
@@ -1166,7 +1211,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Escape') {
-    if (!e.repeat) leaveGym();
+    if (!e.repeat) requestLeave();
     return;
   }
   if (platesUi.handleKey(e)) return; // 원판 패널 키(방향키 좌우, Enter, Backspace, Delete, B, 4 5 6 7)
@@ -1195,7 +1240,7 @@ window.addEventListener('keydown', (e) => {
     chooseNextWod();
   } else if (e.code === 'KeyR') {
     if (e.repeat) return;
-    restart();
+    requestRestart();
   } else if (e.code === 'KeyM') {
     if (e.repeat) return;
     setSettings({ muted: !game.settings.muted }); // 렙 외침 소리 켜고 끄기(저장한다)

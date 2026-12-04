@@ -333,7 +333,8 @@ describe('컨트롤러: 매핑 코드는 기존 키 처리가 아는 코드다',
 
   it('박스: 방향키와 박스 키와 원판 패널 키', () => {
     const arrows = new Set(Object.keys(WALK_CODES));
-    const gymKeys = new Set([...WORLD_BLOCKED_KEYS, 'Escape', 'KeyW', 'KeyH']);
+    // KeyT: 시간 압축 배속(박스의 T. 패드 Y 는 STEP 23 에 더했다)
+    const gymKeys = new Set([...WORLD_BLOCKED_KEYS, 'Escape', 'KeyW', 'KeyH', 'KeyT']);
     for (const c of codes('gym')) {
       expect(arrows.has(c) || gymKeys.has(c) || platesKey(c) !== null, c).toBe(true);
     }

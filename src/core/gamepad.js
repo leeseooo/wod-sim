@@ -91,6 +91,7 @@ export const PAD_MAPS = Object.freeze({
     a: 'Space',
     b: 'Escape', // 박스에서 나가기
     x: 'KeyR', // 다시 준비하기
+    y: 'KeyT', // 시간 압축 배속 바꾸기(시작 전)
     lb: 'Digit1', // 데드리프트 연습
     rb: 'Digit2', // 버피 연습
     lt: 'Digit3', // 로잉 연습

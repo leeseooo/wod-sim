@@ -1,8 +1,15 @@
 // HUD 가 그릴 값을 wod 상태에서 뽑는다. DOM 을 모르는 순수 함수라 시험할 수 있다.
 
-import { clockText, progressOf, wodScore, wodTimeScale, TUNE as WOD } from '../core/wod.js';
+import {
+  clockText,
+  effLoadOf,
+  progressOf,
+  wodScore,
+  wodTimeScale,
+  TUNE as WOD,
+} from '../core/wod.js';
 import { timeScaleLabel } from '../core/timescale.js';
-import { TUNE as STAMINA } from '../core/stamina.js';
+import { limits, TUNE as STAMINA } from '../core/stamina.js';
 import { formScore, hasFormScore } from '../core/beat.js';
 import { BEAT_EXERCISES, BEAT_TUNE } from '../data/beats.js';
 import { FIRST_WOD_ID } from '../data/wods.js';
@@ -13,6 +20,7 @@ import {
   resultScaleText,
   scaleLineOf,
 } from './box-hint-model.js';
+import { cueOf, narrowOf, reasonOf, staminaText } from './workout-ux-model.js';
 
 // 조작은 S 하나다(STEP 21-4). 예전 저장의 일지에 남은 A, B, C, C2 는 이름만 읽고 그리지 않는다.
 export const MODE_LABEL = {
@@ -118,6 +126,10 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       notes: act ? b.notes.map((n) => ({ at: n.at, kind: n.kind })) : [],
       combo: b.combo,
     };
+    // STEP 23: 지금 눌러야 할 것(cue)과 구간이 좁아진 까닭(narrow). 판이 돌거나 연습 중일 때만 말한다(시작 화면에서는 안 한다).
+    const playing = w.phase === 'run' || !!w.practice;
+    rhythm.cue = playing ? cueOf(rhythm, mode) : { text: '', tone: 'none' };
+    rhythm.narrow = playing ? narrowOf(w.ex, limits(w.st), effLoadOf(w)) : null;
   }
   return {
     phase: w.phase,
@@ -146,6 +158,7 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
     stamina: ratio,
     tone: staminaTone(ratio, w.st.depleted),
     depleted: w.st.depleted,
+    staminaText: staminaText(ratio, staminaTone(ratio, w.st.depleted), w.st.depleted),
     transition: !!w.trans,
     showRhythm,
     rhythm,
@@ -173,6 +186,11 @@ export function comboText(n) {
 // 판정 사건을 짧은 글로(조작 S 의 글)
 export function noteText(kind) {
   return BEAT_KIND_TEXT[kind] ?? '';
+}
+
+// 판정 이유 한 줄(STEP 23). last 는 코어의 b.last. kind 가 사건과 다르면(오래된 값) 말하지 않는다.
+export function noteReason(kind, last) {
+  return last && last.kind === kind ? reasonOf(last) : '';
 }
 
 // 옆 사람이 외치는 말. call 은 wod.call({ kind, n, target }). 렙은 숫자, 마지막 렙은 느낌표, 노렙은 NO REP!, 로잉은 거리.

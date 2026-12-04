@@ -1,0 +1,98 @@
+// 운동 중 화면의 안내 글(STEP 23). 순수 모듈이다(DOM, 시계를 모른다).
+// 처음 보는 사람이 설명 없이 「지금 무엇을 눌러야 하나」와 「방금 왜 그 판정이었나」를 알게 하는 글만 만든다.
+// 판정과 점수는 코어(core/beat.js)가 정한다. 여기서는 읽기만 한다.
+import { windowFactors } from '../core/beat.js';
+import { keyLabel, withReul } from '../core/hints.js';
+
+// 안내에 쓰는 박 키 이름. 키보드는 기존 안내 문구처럼 「스페이스」, 패드는 그 장면의 버튼 이름(A).
+export function pressName(mode = 'keyboard') {
+  return mode === 'pad' ? keyLabel('Space', 'gym', mode) : '스페이스';
+}
+
+// 「스페이스를」 「A 를」처럼 조사가 붙은 말(기존 안내 문구와 같은 모양)
+const pressReul = (mode) => (mode === 'pad' ? withReul(pressName(mode)) : '스페이스를');
+
+// 운동에서 막대 단위를 정한다(창이 무게에 얼마나 흔들리는지만 알면 되어서 대표 단위 하나면 된다)
+const UNIT_OF = { deadlift: 'lift', burpee: 'down', rowing: 'stroke' };
+
+// 지금 눌러야 할 것을 한 줄로. rhythm 은 hudModel 의 rhythm 값이다.
+// tone: wait(기다리기) | go(지금 누르기) | late(늦어 가는 중) | rest(쉬거나 동작 중) | none(안내 없음)
+export function cueOf(rhythm, mode = 'keyboard') {
+  if (!rhythm) return { text: '', tone: 'none' };
+  const key = pressName(mode);
+  if (rhythm.state === 'wait') return { text: '너무 일렀어요. 잠깐 쉬어요', tone: 'rest' };
+  if (rhythm.state === 'bar') {
+    if (!rhythm.showWin) return { text: '', tone: 'none' };
+    if (rhythm.fill < rhythm.winStart) return { text: '밝은 구간까지 기다려요', tone: 'wait' };
+    if (rhythm.fill > rhythm.winEnd) return { text: `${pressReul(mode)} 눌러요`, tone: 'late' };
+    return { text: `지금 ${key}!`, tone: 'go' };
+  }
+  if (rhythm.state === 'act') {
+    const total = rhythm.notes.length;
+    const done = rhythm.notes.filter((n) => n.kind).length;
+    if (done >= total) return { text: '동작 중', tone: 'rest' };
+    const nth = `${2 + done}/${1 + total}`;
+    if (rhythm.showWin && rhythm.fill >= rhythm.winStart && rhythm.fill <= rhythm.winEnd)
+      return { text: `지금 ${key}! (${nth})`, tone: 'go' };
+    return { text: `표시가 오면 ${key} (${nth})`, tone: 'wait' };
+  }
+  return { text: '', tone: 'none' };
+}
+
+// 방금 판정의 이유 한 줄. last 는 코어의 b.last({ kind, side, where }). 완벽은 이유가 필요 없다.
+export function reasonOf(last) {
+  if (!last) return '';
+  const follow = last.where === 'follow';
+  switch (last.kind) {
+    case 'good':
+      if (last.side < 0) return '조금 일렀어요';
+      if (last.side > 0) return '조금 늦었어요';
+      return '';
+    case 'late':
+      return follow ? '표시가 지난 뒤에 눌렀어요' : '구간이 지난 뒤에 눌렀어요';
+    case 'early':
+      return follow ? '표시보다 일렀어요' : '너무 일렀어요. 밝은 구간까지 기다려요';
+    case 'miss':
+      return follow ? '표시를 놓쳤어요' : '막대가 다 찼어요. 밝은 구간에서 눌러요';
+    default:
+      return '';
+  }
+}
+
+// 구간이 좁아진 까닭. 10% 보다 덜 좁으면 말하지 않는다. lim 은 stamina.limits, loadRel 은 선수가 느끼는 중량.
+// 숙련(skillWiden)은 창을 따로 넓히는 곱이라 넣지 않는다. 여기 % 는 무게와 피로가 깎은 몫만 뜻한다.
+export const NARROW_MIN = 0.1;
+export function narrowOf(ex, lim, loadRel) {
+  const unit = UNIT_OF[ex];
+  if (!unit) return null;
+  const f = windowFactors(unit, lim, loadRel);
+  const lostWeight = 1 - f.weight;
+  const lostFatigue = 1 - f.fatigue;
+  const total = 1 - f.weight * f.fatigue;
+  if (total < NARROW_MIN) return null;
+  const heavy = lostWeight >= NARROW_MIN * 0.5;
+  const tired = lostFatigue >= NARROW_MIN * 0.5;
+  const cause = heavy && tired ? 'both' : heavy ? 'weight' : 'fatigue';
+  const why = { both: '무게와 피로', weight: '무게', fatigue: '피로' }[cause];
+  return {
+    cause,
+    pct: Math.round(total * 100),
+    text: `구간 ${Math.round(total * 100)}% 좁음 (${why})`,
+  };
+}
+
+// 스태미나 옆 글. 비율과 말(여유, 지침, 한계). 바닥나면 「바닥」만.
+const WORD = { ok: '여유', low: '지침', empty: '한계' };
+export function staminaText(ratio, tone, depleted) {
+  if (depleted) return '바닥';
+  return `${Math.round(ratio * 100)}% ${WORD[tone] ?? ''}`.trim();
+}
+
+// 기록이 걸린 판이 도는 중에 뜨는 글. action 은 'restart'(R 을 한 번 눌렀다: 한 번 더 누르면 포기) |
+// 'leave'(Esc 로는 나갈 수 없다: 도는 중에는 막혀 있고, 나가려면 R 두 번으로 포기해야 한다).
+export function abortText(action, mode = 'keyboard') {
+  const r = keyLabel('KeyR', 'gym', mode);
+  if (action === 'restart') return `${r} 한 번 더 누르면 이 판을 포기하고 처음부터 해요`;
+  if (action === 'leave') return `도는 중에는 나갈 수 없어요. ${r} 두 번 누르면 이 판을 포기해요`;
+  return '';
+}

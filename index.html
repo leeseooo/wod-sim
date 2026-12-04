@@ -72,6 +72,10 @@
         <div class="track"><div id="stamina-fill"></div></div>
       </div>
       <div class="rhythm" id="rhythm" hidden>
+        <div class="rhythm-top">
+          <div id="rhythm-narrow" hidden></div>
+          <div id="rhythm-cue" data-tone="none"></div>
+        </div>
         <div class="track">
           <div id="rhythm-win"></div>
           <div id="rhythm-perfect" hidden></div>
@@ -81,7 +85,9 @@
         </div>
         <div class="note" id="rhythm-note"></div>
         <div id="rhythm-combo" aria-live="off"></div>
+        <div id="rhythm-reason" aria-live="polite"></div>
       </div>
+      <div id="abort-hint" role="status" aria-live="assertive" hidden></div>
       <div class="callout" id="callout" aria-live="polite"></div>
       <div class="help" id="help"></div>
 

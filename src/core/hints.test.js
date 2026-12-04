@@ -40,6 +40,7 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
         Space: 'a',
         Escape: 'b',
         KeyR: 'x',
+        KeyT: 'y',
         Digit1: 'lb',
         Digit2: 'rb',
         Digit3: 'lt',

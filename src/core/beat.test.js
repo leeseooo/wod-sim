@@ -4,12 +4,14 @@ import { createBurpee, stepBurpee } from './burpee.js';
 import { createDeadlift, stepDeadlift } from './deadlift.js';
 import { createRowing, stepRowing } from './rowing.js';
 import {
+  beatSide,
   beatWindow,
   createBeat,
   formScore,
   judgeBeat,
   stepBeat,
   takeFatigueMul,
+  windowFactors,
 } from './beat.js';
 import { createStamina, limitsAt, limits } from './stamina.js';
 
@@ -299,5 +301,83 @@ describe('beat: 시간 제한이 노렙을 만들지 않는다', () => {
     b.actT = 100;
     const out = stepBeat(b, 'deadlift', c, false, FRESH, DT, { loadRel: 0.5 });
     expect(out.signal).toBe(false);
+  });
+});
+
+// STEP 23: 화면이 「왜 그 판정인가」를 말하려고 읽는 값. 점수와 판정에는 영향이 없다.
+describe('판정의 쪽과 자리(HUD 가 이유를 말하는 데 쓴다)', () => {
+  const WIN = beatWindow('lift', FRESH, 0, 0);
+
+  it('beatSide: 완벽 구간보다 일렀으면 -1, 안이면 0, 늦었으면 1', () => {
+    expect(beatSide(WIN.perfectStart - 0.01, WIN)).toBe(-1);
+    expect(beatSide((WIN.perfectStart + WIN.perfectEnd) / 2, WIN)).toBe(0);
+    expect(beatSide(WIN.perfectEnd + 0.01, WIN)).toBe(1);
+  });
+
+  it('windowFactors: 온전하고 가벼우면 둘 다 1, 지치면 fatigue 가, 무거우면 weight 가 줄어든다', () => {
+    expect(windowFactors('lift', FRESH, 0)).toEqual({ fatigue: 1, weight: 1 });
+    expect(windowFactors('lift', limitsAt(0.8, 0.5), 0).fatigue).toBeLessThan(1);
+    expect(windowFactors('lift', FRESH, 1).weight).toBeCloseTo(1 - BEAT_TUNE.weightNarrow, 9);
+    // 무게에 안 흔들리는 단위(버피 내리기)는 무거워도 weight 가 1 이다
+    expect(windowFactors('down', FRESH, 1).weight).toBe(1);
+  });
+
+  it('beatWindow 는 windowFactors 로 만든 폭과 같다(두 곳이 어긋나지 않는다)', () => {
+    const lim = limitsAt(0.6, 0.4);
+    const f = windowFactors('lift', lim, 0.7);
+    const w = beatWindow('lift', lim, 0.7, 0);
+    const base = beatWindow('lift', FRESH, 0, 0);
+    const k = f.fatigue * f.weight;
+    expect(w.perfectEnd - w.perfectStart).toBeCloseTo(
+      Math.max(2 * BEAT_TUNE.minHalf, (base.perfectEnd - base.perfectStart) * k),
+      9,
+    );
+  });
+
+  it('너무 일찍 누르면 last 는 early, 일찍(-1), 첫 박(bar)이다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    const b = createBeat();
+    stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    for (let i = 0; i < 6; i += 1) stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    stepBeat(b, 'deadlift', c, true, FRESH, DT);
+    expect(b.last).toMatchObject({ kind: 'early', side: -1, where: 'bar' });
+  });
+
+  it('안 눌러서 막대가 다 차면 last 는 miss, 늦음(1), 첫 박(bar)이다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    const b = createBeat();
+    for (let i = 0; i < Math.round(3 / DT) && b.stats.miss === 0; i += 1) {
+      stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    }
+    expect(b.last).toMatchObject({ kind: 'miss', side: 1, where: 'bar' });
+  });
+
+  it('첫 박을 친 판정은 위치에 맞는 side 와 bar 를 남긴다', () => {
+    for (const [at, side] of [
+      [0.5, -1], // 좋음 구간의 일찍 쪽
+      [0.72, 0], // 완벽 구간 가운데
+      [0.9, 1], // 완벽 구간 뒤쪽
+    ]) {
+      const c = createDeadlift({ loadRel: 0.5 });
+      const b = createBeat();
+      stepBeat(b, 'deadlift', c, false, FRESH, DT);
+      while (b.fill < at) stepBeat(b, 'deadlift', c, false, FRESH, DT);
+      stepBeat(b, 'deadlift', c, true, FRESH, DT);
+      expect(b.last.where, `at ${at}`).toBe('bar');
+      expect(b.last.side, `at ${at}`).toBe(side);
+    }
+  });
+
+  it('후속 박을 못 치면 last 는 miss, follow 다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    const b = createBeat();
+    stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    while (b.fill < 0.72) stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    stepBeat(b, 'deadlift', c, true, FRESH, DT); // 첫 박
+    for (let i = 0; i < 2000 && b.stats.miss === 0; i += 1) {
+      const out = stepBeat(b, 'deadlift', c, false, FRESH, DT);
+      stepDeadlift(c, { pull: out.signal, limits: out.limits }, DT);
+    }
+    expect(b.last).toMatchObject({ kind: 'miss', where: 'follow' });
   });
 });

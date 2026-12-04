@@ -73,13 +73,13 @@ describe('박스 안 안내: 패드 표기', () => {
 describe('박스 안 안내: 시간 압축 배속', () => {
   it('실시간이면 압축 배속을 고르는 키를 알려 준다', () => {
     expect(scaleLineOf(1)).toBe('시간: 실시간 (T 로 압축 배속 바꾸기)');
-    expect(scaleLineOf(1, 'pad')).toBe('시간: 실시간 (Start 도움말에서 압축 배속 바꾸기)');
+    expect(scaleLineOf(1, 'pad')).toBe('시간: 실시간 (Y 로 압축 배속 바꾸기)');
   });
 
   it('압축 판이면 배속과 보상 배율을 보여 준다', () => {
     expect(scaleLineOf(5)).toBe('시간: 5배속 압축, 보상 ×0.25 (T 로 바꾸기)');
     expect(scaleLineOf(30)).toBe('시간: 30배속 압축, 보상 ×0.07 (T 로 바꾸기)');
-    expect(scaleLineOf(10, 'pad')).toBe('시간: 10배속 압축, 보상 ×0.12 (Start 도움말에서 바꾸기)');
+    expect(scaleLineOf(10, 'pad')).toBe('시간: 10배속 압축, 보상 ×0.12 (Y 로 바꾸기)');
   });
 
   it('결과 화면은 압축 판일 때만 안내한다', () => {

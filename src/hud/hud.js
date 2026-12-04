@@ -1,6 +1,6 @@
 // HUD 의 DOM 쪽: hudModel 이 준 값을 요소에 옮긴다. 인라인 스크립트 없이 이 파일 하나로 돈다.
 
-import { callText, comboText, hudModel, noteText } from './model.js';
+import { callText, comboText, hudModel, noteReason, noteText } from './model.js';
 import { speak } from './voice.js';
 import {
   practiceKeys,
@@ -35,6 +35,10 @@ export function createHud() {
     rhythmNote: $('rhythm-note'),
     rhythmNotes: $('rhythm-notes'),
     rhythmCombo: $('rhythm-combo'),
+    rhythmCue: $('rhythm-cue'),
+    rhythmNarrow: $('rhythm-narrow'),
+    rhythmReason: $('rhythm-reason'),
+    abortHint: $('abort-hint'),
     help: $('help'),
     start: $('start'),
     startMode: $('start-mode'),
@@ -89,6 +93,7 @@ export function createHud() {
   }
 
   let lastKey = null;
+  let lastRunKey = null; // 판(phase, 연습, 운동)이 바뀌면 지난 판정 이유를 지운다(STEP 23)
   let lastCallId = 0;
 
   function setText(node, text) {
@@ -115,7 +120,8 @@ export function createHud() {
       if (el.startCta) el.startCta.textContent = startCtaText(getHintMode());
     },
     // 판정 글(PERFECT 등)을 잠깐 띄운다. CSS 애니메이션을 다시 켜려고 클래스를 뗐다 붙인다.
-    note(kind) {
+    // last(코어의 b.last)를 같이 주면 그 판정의 이유 한 줄을 콤보 줄 아래에 조금 더 오래 띄운다(STEP 23).
+    note(kind, last = null) {
       const text = noteText(kind);
       if (!text) return;
       const node = el.rhythmNote;
@@ -124,6 +130,21 @@ export function createHud() {
       node.classList.remove('pop');
       void node.offsetWidth;
       node.classList.add('pop');
+      const why = el.rhythmReason;
+      if (!why) return;
+      const reason = noteReason(kind, last);
+      why.classList.remove('show');
+      why.textContent = reason;
+      if (reason) {
+        void why.offsetWidth;
+        why.classList.add('show');
+      }
+    },
+    // 도는 판을 포기하려는 확인 글. 글이 없으면 숨긴다.
+    abortHint(text) {
+      if (!el.abortHint) return;
+      el.abortHint.hidden = !text;
+      setText(el.abortHint, text ?? '');
     },
     update(w, totals = null) {
       const mode = getHintMode();
@@ -150,6 +171,15 @@ export function createHud() {
         el.hud.dataset.phase = m.phase;
         el.hud.dataset.practice = String(m.practice);
       }
+      // 숨었던 막대가 다시 보일 때 지난 판의 이유 글이 다시 흐르지 않게 한다
+      const runKey = `${key}:${m.ex}`;
+      if (runKey !== lastRunKey) {
+        lastRunKey = runKey;
+        if (el.rhythmReason) {
+          el.rhythmReason.classList.remove('show');
+          el.rhythmReason.textContent = '';
+        }
+      }
       for (const b of el.exButtons) b.classList.toggle('on', m.practice && b.dataset.ex === m.ex);
       setText(el.mode, m.modeLabel);
       setText(el.startMode, m.modeLabel);
@@ -175,10 +205,14 @@ export function createHud() {
       setText(el.score, m.practice ? '' : `${m.points} 점`);
       el.staminaFill.style.width = `${(m.stamina * 100).toFixed(1)}%`;
       el.staminaFill.dataset.tone = m.tone;
-      setText(el.staminaVal, m.depleted ? '바닥' : `${Math.round(m.stamina * 100)}%`);
+      setText(el.staminaVal, m.staminaText);
       el.rhythm.hidden = !m.showRhythm;
       if (m.rhythm) {
         const r = m.rhythm;
+        setText(el.rhythmCue, r.cue.text);
+        if (el.rhythmCue.dataset.tone !== r.cue.tone) el.rhythmCue.dataset.tone = r.cue.tone;
+        el.rhythmNarrow.hidden = !r.narrow;
+        setText(el.rhythmNarrow, r.narrow ? r.narrow.text : '');
         el.rhythm.dataset.state = r.state;
         el.rhythm.dataset.scheme = r.scheme;
         el.rhythmFill.style.width = `${(r.fill * 100).toFixed(1)}%`;
@@ -203,7 +237,9 @@ export function createHud() {
         const x = m.result;
         setText(el.resScore, `${x.points} 점`);
         setText(el.resRounds, x.text);
+        // 조작 S 는 노렙이 없다(STEP 23). 센 노렙이 없으면 이 줄을 접는다.
         setText(el.resNoRep, `${x.noReps} 회`);
+        if (el.resNoRep.parentElement) el.resNoRep.parentElement.hidden = x.noReps === 0;
         setText(el.resDeadlift, `${x.deadlift} 회`);
         setText(el.resBurpee, `${x.burpee} 회`);
         setText(el.resRow, `${x.rowM} m (${x.rowPoints} 점)`);

@@ -257,6 +257,87 @@ body {
     opacity: 0;
   }
 }
+/* STEP 23: 막대 위의 한 줄 안내(cue), 구간이 좁아진 까닭, 판정 이유, 포기 확인.
+   cue 와 narrow 는 막대 위, reason 은 콤보 줄 아래에 띄워서(absolute) 막대 자리를 밀지 않는다. */
+.rhythm-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  text-align: center;
+  pointer-events: none;
+}
+#rhythm-cue {
+  min-height: 22px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+#rhythm-cue[data-tone='go'] {
+  color: #4ade80;
+}
+#rhythm-cue[data-tone='late'] {
+  color: #fb923c;
+}
+#rhythm-cue[data-tone='rest'] {
+  color: #fbbf24;
+}
+#rhythm-cue[data-tone='wait'] {
+  opacity: 0.85;
+}
+#rhythm-narrow {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fbbf24;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+#rhythm-reason {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  word-break: keep-all;
+  opacity: 0;
+  pointer-events: none;
+}
+#rhythm-reason.show {
+  animation: reason-fade 2.4s ease-out forwards;
+}
+@keyframes reason-fade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+#abort-hint {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  max-width: min(640px, 90vw);
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: rgba(120, 53, 15, 0.92);
+  border: 2px solid #fbbf24;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.4;
+  word-break: keep-all;
+  z-index: 6;
+  pointer-events: none;
+}
 .help {
   position: absolute;
   bottom: 14px;
@@ -356,6 +437,9 @@ body {
   .stamina {
     width: 150px;
   }
+  #rhythm-cue {
+    font-size: 15px;
+  }
 }
 #hud[data-phase='ready'][data-practice='false'] .rhythm,
 #hud[data-phase='done'] .rhythm {
@@ -377,6 +461,21 @@ body {
     height: 22px;
     margin-top: 2px;
     font-size: 18px;
+  }
+  #rhythm-cue {
+    min-height: 18px;
+    font-size: 14px;
+  }
+  #rhythm-narrow {
+    font-size: 11px;
+  }
+  #rhythm-reason {
+    font-size: 13px;
+  }
+  #abort-hint {
+    top: 14%;
+    font-size: 14px;
+    padding: 8px 14px;
   }
 }
 
@@ -532,5 +631,9 @@ body {
   .callout {
     left: 6%;
     top: 22%;
+  }
+  /* 판정 이유 줄이 왼쪽 아래 스태미나 글과 겹치지 않게 리듬 막대를 한 줄 올린다 */
+  .rhythm {
+    bottom: 122px;
   }
 }

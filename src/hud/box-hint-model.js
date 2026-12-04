@@ -62,10 +62,10 @@ export const practiceKeys = (mode = 'keyboard') => [
 export const sideNoteText = (mode = 'keyboard') =>
   `WOD 도중에는 못 바꿔요. ${withRo(k('KeyR', mode))} 처음부터. ${withRo(k('KeyM', mode))} 외침 소리 끄기.`;
 
-// 시작 화면의 시간 압축 줄(STEP 21-2). 배속을 고르는 키는 키보드 T, 패드는 도움말(Start)에서 바꾼다.
+// 시작 화면의 시간 압축 줄(STEP 21-2). 배속을 고르는 키는 키보드 T, 패드 Y(STEP 23, 전에는 도움말에서만 바꿨다).
 export function scaleLineOf(scale, mode = 'keyboard') {
   const s = sanitizeTimeScale(scale);
-  const how = mode === 'pad' ? `${k('KeyH', mode)} 도움말에서` : `${keyLabel('KeyT', 'gym', mode)} 로`;
+  const how = `${k('KeyT', mode)} 로`;
   if (s === 1) return `시간: 실시간 (${how} 압축 배속 바꾸기)`;
   return `시간: ${s}배속 압축, 보상 ×${rewardMulOf(s)} (${how} 바꾸기)`;
 }
