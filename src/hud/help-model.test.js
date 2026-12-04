@@ -24,7 +24,7 @@ describe('도움말 내용', () => {
   });
   it('실제 조작 키를 빠짐없이 적는다', () => {
     const all = HELP_SECTIONS.flatMap((s) => s.rows.map((r) => r.keys)).join(' ');
-    for (const k of ['Shift', 'E', 'N', 'T', 'Space', 'Tab', 'W', 'R', 'Esc', 'M', '1 2 3']) {
+    for (const k of ['Shift', 'E', 'N', 'T', 'Space', 'W', 'R', 'Esc', 'M', '1 2 3']) {
       expect(all).toContain(k);
     }
   });

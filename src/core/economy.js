@@ -4,7 +4,7 @@
 // 지갑은 { v, yen, xp, level, runs, owned, equipped } 다. 바꾸는 함수는 모두 새 지갑을 돌려주고 원본은 건드리지 않는다.
 // 수치(TUNE 값)는 ECON 한 곳에 모았다. 균형은 여기만 고치면 된다.
 
-import { formScore, hasFormScore } from './command.js';
+import { formScore, hasFormScore } from './beat.js';
 import { rewardMulOf, sanitizeTimeScale } from './timescale.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById } from '../data/shop-items.js';
 
@@ -16,7 +16,7 @@ export const ECON = Object.freeze({
   yenBase: 2000, // TUNE: 끝까지 하면 기본으로 받는다
   yenPerPoint: 45, // TUNE: 점수 1점당
   yenPerRound: 500, // TUNE: 끝낸 라운드마다 보너스
-  yenFormMax: 1500, // TUNE: 조작 C 기술 점수 100점이면 받는 보너스(점수에 비례)
+  yenFormMax: 1500, // TUNE: 조작 S 기술 점수 100점이면 받는 보너스(점수에 비례)
   yenPerNoRep: 150, // TUNE: 노렙 한 번당 깎는다
   yenMin: 1000, // TUNE: 깎인 뒤에도 이만큼은 받는다
   // 경험치
@@ -26,7 +26,7 @@ export const ECON = Object.freeze({
   xpFormMax: 100, // TUNE: 기술 점수 100점이면 받는 보너스
   xpPerNoRep: 5, // TUNE: 노렙 한 번당 깎는다
   xpMin: 30, // TUNE
-  // 처음 해 보는 WOD 는 한 번 보너스를 받는다(STEP 21-3). 첫날 첫 WOD 만으로 레벨 2 가 되는 선(가장 서툰 조작 A 도 322 xp)이다.
+  // 처음 해 보는 WOD 는 한 번 보너스를 받는다(STEP 21-3). 첫날 첫 WOD 만으로 레벨 2 가 되는 선(기술 점수가 없는 가장 서툰 판도 322 xp)이다.
   yenFirstRun: 3000, // TUNE
   xpFirstRun: 200, // TUNE
 });
@@ -85,7 +85,7 @@ export function summarizeWod(w) {
     burpee: w.reps?.burpee ?? 0,
     rowM: Math.floor(w.rowMeters ?? 0),
     mode: w.mode,
-    form: hasFormScore(w.mode) ? formScore(stats) : null, // 판정을 쌓는 조작(C, C2, S)만 기술 점수가 있다(0..100, 없으면 null)
+    form: hasFormScore(w.mode) ? formScore(stats) : null, // 지금 판의 기술 점수(0..100, 판정이 없으면 null)
     ...(scale !== 1 ? { timeScale: scale } : {}), // 시간 압축 판만 적는다(1 배속 요약의 모양은 그대로)
   };
 }

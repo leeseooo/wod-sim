@@ -3,9 +3,15 @@ import { BEAT_TUNE } from '../data/beats.js';
 import { createBurpee, stepBurpee } from './burpee.js';
 import { createDeadlift, stepDeadlift } from './deadlift.js';
 import { createRowing, stepRowing } from './rowing.js';
-import { beatWindow, createBeat, judgeBeat, stepBeat, takeFatigueMul } from './beat.js';
+import {
+  beatWindow,
+  createBeat,
+  formScore,
+  judgeBeat,
+  stepBeat,
+  takeFatigueMul,
+} from './beat.js';
 import { createStamina, limitsAt, limits } from './stamina.js';
-import { formScore } from './command.js';
 
 const DT = 1 / 60;
 const FRESH = limits(createStamina());

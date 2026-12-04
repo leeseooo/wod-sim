@@ -9,10 +9,11 @@ import {
   startWod,
   stepWod,
   TUNE,
+  wodScore,
 } from './wod.js';
 import { loadRelOfTotal } from './plates-link.js';
 import { fatigueLevel } from './stamina.js';
-import { createBot, DT, simulate } from '../sim/bots.js';
+import { createBeatBot, DT, simulateBeat } from '../sim/beat-bots.js';
 
 // 135 lb(기본), 45 lb(빈 봉), 225 lb(Rx'd)
 const LIGHT = loadRelOfTotal(45);
@@ -67,7 +68,7 @@ describe('setWodLoad', () => {
   it('운동이 바뀌고 한 라운드 돌아 다시 데드리프트가 되어도 같은 중량이다', () => {
     const w = createWod({ loadRel: HEAVY });
     startWod(w);
-    const bot = createBot('rush', { seed: 1 });
+    const bot = createBeatBot('exact', { seed: 1 });
     for (let i = 0; i < 700 / DT && w.round < 1; i += 1) stepWod(w, bot.think(w), DT);
     expect(w.round).toBeGreaterThanOrEqual(1);
     expect(w.dl.loadRel).toBe(HEAVY);
@@ -98,14 +99,24 @@ describe('setWodLoad', () => {
 });
 
 describe('중량이 수행에 미치는 영향(같은 봇, 같은 시드)', () => {
-  const run = (loadRel, seed = 1) => simulate({ bot: 'pace', mode: 'A', seed, loadRel });
+  // 사람 봇은 시드마다 박이 흔들려서 시드를 여러 개 도는 것이 의미가 있다(정확한 봇은 시드와 상관없이 같다)
+  const run = (loadRel, seed = 1) => simulateBeat({ bot: 'human', seed, loadRel });
+  // simulateBeat 는 판 끝 피로를 돌려주지 않아서 같은 봇으로 직접 한 판을 돌려 w 를 받는다
+  const play = (loadRel, seed) => {
+    const w = createWod(loadRel === undefined ? {} : { loadRel });
+    startWod(w);
+    const bot = createBeatBot('human', { seed });
+    for (let i = 0; i < 60 * 800 && w.phase === 'run'; i += 1) stepWod(w, bot.think(w), DT);
+    return w;
+  };
 
   it('기본 중량의 점수는 loadRel 을 안 넘겼을 때와 같다(기존 밸런스 유지)', () => {
     for (const seed of [1, 2, 3]) {
-      const a = simulate({ bot: 'pace', mode: 'A', seed });
-      const b = run(BASE, seed);
-      expect(b.points).toBe(a.points);
-      expect(b.endFatigue).toEqual(a.endFatigue);
+      const a = play(undefined, seed);
+      const b = play(BASE, seed);
+      expect(wodScore(b).points).toBe(wodScore(a).points);
+      expect(b.st.fatigue).toEqual(a.st.fatigue);
+      expect(run(BASE, seed).points).toBe(wodScore(a).points);
     }
   });
 
@@ -124,7 +135,7 @@ describe('중량이 수행에 미치는 영향(같은 봇, 같은 시드)', () =
     const timeOfFirstSet = (loadRel) => {
       const w = createWod({ loadRel });
       startWod(w);
-      const bot = createBot('rush', { seed: 1 });
+      const bot = createBeatBot('exact', { seed: 1 });
       for (let i = 0; i < 300 / DT && w.reps.deadlift < TUNE.target.deadlift; i += 1) {
         stepWod(w, bot.think(w), DT);
       }

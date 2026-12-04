@@ -24,13 +24,13 @@ import {
 } from './training-log.js';
 import { createWallet, loadWallet, saveWallet, summarizeWod } from './economy.js';
 import { createWod, startPractice, startWod, stepWod } from './wod.js';
-import { createBot, DT } from '../sim/bots.js';
+import { createBeatBot, DT } from '../sim/beat-bots.js';
 
 // 한 판을 끝까지 돌려 끝난 wod 를 돌려준다
-function playOut({ wodId, bot = 'pace', mode = 'A', seed = 1 } = {}) {
-  const w = createWod({ mode, wodId });
+function playOut({ wodId, bot = 'exact', seed = 1 } = {}) {
+  const w = createWod({ wodId });
   startWod(w);
-  const b = createBot(bot, { seed });
+  const b = createBeatBot(bot, { seed });
   for (let i = 0; i < 60 * 900 && w.phase === 'run'; i += 1) stepWod(w, b.think(w), DT);
   return w;
 }
@@ -89,11 +89,12 @@ describe('기록 비교', () => {
     const w = playOut();
     let log = createLog();
     log = settle(createWallet(), log, 'a', w, 135).log;
-    const other = { ...bestOf(log, { ...base, totalLb: 135 }) };
-    expect(bestOf(log, { ...base, totalLb: 225 })).toBeNull();
-    expect(bestOf(log, { ...base, mode: 'B' })).toBeNull();
-    expect(bestOf(log, { ...base, wodId: 'intro5' })).toBeNull();
-    expect(other.points).toBe(149);
+    const sBase = { ...base, mode: 'S' }; // 실제로 돌린 판의 조작은 S 다
+    const other = { ...bestOf(log, { ...sBase, totalLb: 135 }) };
+    expect(bestOf(log, { ...sBase, totalLb: 225 })).toBeNull();
+    expect(bestOf(log, { ...sBase, mode: 'A' })).toBeNull(); // 옛 조작(A)의 기록과는 견주지 않는다
+    expect(bestOf(log, { ...sBase, wodId: 'intro5' })).toBeNull();
+    expect(other.points).toBe(162); // exact 봇 시드 1, amrap12 (옛 pace 149)
   });
 
   it('첫 기록, 신기록, 아닌 기록을 가른다', () => {
@@ -179,7 +180,7 @@ describe('같은 runId 는 한 번만 정산한다', () => {
 
 describe('항목 내용', () => {
   it('WOD id 와 version, 조작, 무게, 점수, 보상, 레벨을 담는다', () => {
-    const w = playOut({ wodId: 'intro5', mode: 'B' });
+    const w = playOut({ wodId: 'intro5' });
     const r = settle(createWallet(), createLog(), 'x', w, 185, 777);
     const e = r.entry;
     expect(e).toMatchObject({
@@ -188,7 +189,7 @@ describe('항목 내용', () => {
       wodId: 'intro5',
       wodVersion: 1,
       type: 'amrap',
-      mode: 'B',
+      mode: 'S',
       totalLb: 185,
       completed: false,
       timeSec: null,
@@ -202,7 +203,7 @@ describe('항목 내용', () => {
   it('게임 안 날짜와 그 판의 시작 컨디션을 담고, 저장했다 읽어도 같다', () => {
     const w = createWod({ condition: 0.6 });
     startWod(w);
-    const b = createBot('pace', { seed: 1 });
+    const b = createBeatBot('exact', { seed: 1 });
     for (let i = 0; i < 60 * 900 && w.phase === 'run'; i += 1) stepWod(w, b.think(w), DT);
     const r = settleOnce(createWallet(), createLog(), 'd1', summarizeWod(w), ({ wallet, reward }) =>
       entryFromWod(w, { runId: 'd1', at: 1, totalLb: 135, reward, level: wallet.level, day: 4 }),
@@ -230,7 +231,7 @@ describe('항목 내용', () => {
   });
 
   it('포 타임 완주 항목은 시간이 있다', () => {
-    const w = playOut({ wodId: 'fortime3', bot: 'rush' });
+    const w = playOut({ wodId: 'fortime3', bot: 'exact' });
     const e = settle(createWallet(), createLog(), 'ft', w).entry;
     expect(e.completed).toBe(true);
     expect(e.timeSec).toBeGreaterThan(0);
@@ -329,10 +330,11 @@ describe('화면 문구', () => {
     const w = playOut();
     const first = settle(createWallet(), createLog(), 'a', w);
     expect(recordLine(first.record)).toBe('이 조건의 첫 기록');
-    expect(recordLine({ kind: 'pb', prev: first.entry })).toBe('신기록! (이전 149점)');
-    expect(recordLine({ kind: null, prev: first.entry }, first.entry)).toBe('이 조건 최고 149점');
+    // 점수 162 는 exact 봇 시드 1, amrap12 로 잰 값이다(옛 pace 149)
+    expect(recordLine({ kind: 'pb', prev: first.entry })).toBe('신기록! (이전 162점)');
+    expect(recordLine({ kind: null, prev: first.entry }, first.entry)).toBe('이 조건 최고 162점');
     expect(recordLine({ kind: null, prev: null }, null)).toBe('');
-    expect(bestLine(first.entry)).toBe('내 최고 149점');
+    expect(bestLine(first.entry)).toBe('내 최고 162점');
     expect(bestLine(null)).toBe('');
     expect(recentEntries(first.log, 3)).toHaveLength(1);
   });
@@ -545,12 +547,12 @@ describe('시간 압축 판의 기록은 실시간 기록과 따로 쌓는다', 
   });
 
   it('압축 판 항목에는 timeScale 이 적히고 1 배속 항목에는 없다', () => {
-    const fast = createWod({ mode: 'A', timeScale: 5 });
+    const fast = createWod({ timeScale: 5 });
     fast.phase = 'done';
     const e = entryFromWod(fast, { runId: 'x', totalLb: 135 });
     expect(e.timeScale).toBe(5);
     expect(recordKey(e)).toContain('|x5');
-    const slow = createWod({ mode: 'A' });
+    const slow = createWod();
     slow.phase = 'done';
     expect('timeScale' in entryFromWod(slow, { runId: 'y', totalLb: 135 })).toBe(false);
   });

@@ -1,20 +1,17 @@
 // 시간 압축(STEP 21-2) 봇 비교: 같은 12분 WOD 를 1, 5, 10, 30 배속으로 돌려 점수, 실제 걸린 시간, 실제 1분당 점수와 보상을 찍는다.
-// 코어만 돈다(시드 1~5 평균). 조작 A(페이스 봇), C2(정확 봇), S(사람 봇) 세 가지를 잰다.
-// 기준선 v1.2: 1 배속은 기존 기준선(A 149)과 같아야 한다. 압축 판은 실제 시간이 12분/N 이라 실제 1분당 점수가 오른다.
+// 코어만 돈다(시드 1~5 평균). 조작 S 의 정확 봇(exact)과 사람 봇(human) 두 가지를 잰다(조작이 S 하나로 줄었다, STEP 21-4).
+// 기준선 v1.3: 1 배속 정확 봇은 S 기준선(162)과 같아야 한다. 압축 판은 실제 시간이 12분/N 이라 실제 1분당 점수가 오른다.
 // 보상 배율(TIME_SCALE_TUNE.reward)은 실제 1분당 원이 1 배속의 0.5~1.5배 안에 들도록 정했다(너무 빨리 벌지 않게).
 
 import process from 'node:process';
 import { computeReward } from '../src/core/economy.js';
 import { TIME_SCALES, TIME_SCALE_TUNE } from '../src/data/timescale.js';
-import { simulate } from '../src/sim/bots.js';
 import { simulateBeat } from '../src/sim/beat-bots.js';
-import { simulateHold } from '../src/sim/hold-bots.js';
 
 const SEEDS = [1, 2, 3, 4, 5];
 const RUNNERS = {
-  A: (seed, timeScale) => simulate({ bot: 'pace', seed, timeScale }),
-  C2: (seed, timeScale) => simulateHold({ bot: 'exact', seed, timeScale }),
-  S: (seed, timeScale) => simulateBeat({ bot: 'human', seed, timeScale }),
+  정확: (seed, timeScale) => simulateBeat({ bot: 'exact', seed, timeScale }),
+  사람: (seed, timeScale) => simulateBeat({ bot: 'human', seed, timeScale }),
 };
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -94,12 +91,12 @@ for (const [name, rows] of Object.entries(table)) {
   }
 }
 
-// 1 배속은 기존 기준선과 같아야 한다(A 페이스 봇 149)
-const a1 = table.A[1].points;
-const baseOk = Math.abs(a1 - 149) < 0.5;
+// 1 배속은 S 기준선과 같아야 한다(정확 봇 162)
+const a1 = table.정확[1].points;
+const baseOk = Math.abs(a1 - 162) < 0.5;
 if (!baseOk) {
   ok = false;
-  notes.push(`A 1배속이 기준선 149 와 다르다(${a1.toFixed(1)})`);
+  notes.push(`정확 봇 1배속이 기준선 162 와 다르다(${a1.toFixed(1)})`);
 }
 console.log(`현재 보상 배율: ${JSON.stringify(TIME_SCALE_TUNE.reward)}`);
 for (const n of notes) console.log(`  미달: ${n}`);

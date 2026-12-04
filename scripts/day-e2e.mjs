@@ -196,7 +196,7 @@ for (let d = 1; d <= 3; d += 1) {
   // 같은 WOD(12분)로 한 날의 첫 판과 셋째 판: 지친 판은 시작 체력과 점수가 낮다
   const day1 = runs.filter((r) => r.day === 1);
   assert.equal(day1.length, 3);
-  assert.equal(day1[0].points, 149, '컨디션 가득, 능력치 0 이면 기준선 점수');
+  assert.equal(day1[0].points, 162, '컨디션 가득, 능력치 0 이면 기준선 점수');
   assert.ok(day1[2].startCondition < day1[0].startCondition);
   assert.ok(day1[2].startW < day1[0].startW, '지친 판은 시작 W 가 낮다');
   assert.ok(day1[2].points < day1[0].points, `지친 판 ${day1[2].points} < ${day1[0].points}`);

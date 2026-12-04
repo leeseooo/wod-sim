@@ -23,7 +23,7 @@ import {
 } from './day.js';
 import { createStamina, TUNE as STAMINA_TUNE } from './stamina.js';
 import { createWod, setWodCondition, setWodDef, resetWod, startWod } from './wod.js';
-import { simulate } from '../sim/bots.js';
+import { simulateBeat } from '../sim/beat-bots.js';
 import { createAthlete, growFromEntry } from './athlete.js';
 
 const memStorage = () => {
@@ -45,9 +45,9 @@ describe('컨디션 1 은 기존 판과 같다', () => {
     expect(st).toEqual(createStamina());
   });
 
-  it('기준선 점수 149(A), 143(B) 가 그대로다', () => {
-    expect(simulate({ bot: 'pace', mode: 'A', seed: 1 }).points).toBe(149);
-    expect(simulate({ bot: 'pace', mode: 'B', seed: 1 }).points).toBe(143);
+  it('기준선 점수 162(S 정확한 봇) 가 그대로다', () => {
+    // exact 봇, 시드 1, 기본 WOD(12분 AMRAP). 옛 A, B 기준선 149, 143 을 S 봇으로 다시 쟀다
+    expect(simulateBeat({ bot: 'exact', seed: 1 }).points).toBe(162);
     const w = createWod();
     expect(w.condition).toBe(1);
     expect(w.st).toEqual(createStamina());
@@ -66,16 +66,14 @@ describe('컨디션이 낮으면 시작 체력이 줄어든다', () => {
   });
 
   it('컨디션이 낮으면 점수가 낮고, 낮아도 바닥이 있다(컨디션 0.3 에서 -35% 이내)', () => {
-    for (const mode of ['A', 'B']) {
-      const full = simulate({ bot: 'pace', mode, seed: 1 }).points;
-      const tired = simulate({ bot: 'pace', mode, seed: 1, condition: 0.3 }).points;
-      expect(tired).toBeLessThan(full);
-      expect(tired).toBeGreaterThan(full * 0.65);
-    }
+    const full = simulateBeat({ bot: 'exact', seed: 1 }).points;
+    const tired = simulateBeat({ bot: 'exact', seed: 1, condition: 0.3 }).points;
+    expect(tired).toBeLessThan(full);
+    expect(tired).toBeGreaterThan(full * 0.65);
   });
 
   it('컨디션이 높을수록 점수가 같거나 높다', () => {
-    const score = (c) => simulate({ bot: 'pace', mode: 'A', seed: 1, condition: c }).points;
+    const score = (c) => simulateBeat({ bot: 'exact', seed: 1, condition: c }).points;
     const a = score(0.3);
     const b = score(0.65);
     const c = score(1);

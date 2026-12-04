@@ -1,6 +1,6 @@
-// 4단계 프로토타입 화면 점검: 시작 대기, 후보 A 플레이, 후보 B 플레이, 결과 화면을 찍는다.
+// 프로토타입 화면 점검: 시작 대기, 조작 S 플레이, 결과 화면을 찍는다(조작이 S 하나로 줄어든 STEP 21-4 이후 모양).
 // 사용: node scripts/proto-shot.mjs <url> <출력 폴더>
-// 봇이 대신 눌러 주는 개발 훅(botAdvance)으로 한 판의 중간과 끝을 만든다. 키보드 쪽(Space, Tab, R)은 실제 키 입력으로 시험한다.
+// 봇이 대신 눌러 주는 개발 훅(botAdvance)으로 한 판의 중간과 끝을 만든다. 키보드 쪽(Space, R)은 실제 키 입력으로 시험한다.
 import process from 'node:process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,52 +50,42 @@ const ev = (page, fn, arg) => page.evaluate(fn, arg);
 let page = await open();
 await shot(page, '1-start.png');
 
-// 키 입력 시험: Tab 으로 후보 C2, S, 다시 Tab 으로 A, Space 로 시작
-await page.keyboard.press('Tab');
-console.log('Tab 뒤', (await ev(page, () => window.__wodSim.wodState())).mode);
-await page.keyboard.press('Tab');
-console.log('Tab 두 번 뒤', (await ev(page, () => window.__wodSim.wodState())).mode);
-await page.keyboard.press('Tab');
+// 키 입력 시험: Space 로 시작
 await page.keyboard.down('Space');
 await page.waitForTimeout(150);
 await page.keyboard.up('Space');
 console.log('Space 뒤', (await ev(page, () => window.__wodSim.wodState())).phase);
 await page.close();
 
-// 2) 후보 A 플레이 중간
+// 2) 플레이 중간(조작 S: 봇이 막대를 보고 스페이스를 톡 누른다)
 page = await open();
 await ev(page, () => window.__wodSim.setManual(true));
 await ev(page, () => window.__wodSim.start());
 await ev(page, () => window.__wodSim.botAdvance('pace', 75));
-await shot(page, '2-play-A.png');
-console.log('A', JSON.stringify(await ev(page, () => window.__wodSim.wodState())));
+await shot(page, '2-play-S.png');
+console.log('S', JSON.stringify(await ev(page, () => window.__wodSim.wodState())));
 await page.close();
 
-// 3) 후보 B 플레이 중간(막대가 반쯤 찬 순간)
+// 3) 막대가 반쯤 찬 순간과, 연타해서 막대가 멈춘 순간
 page = await open();
 await ev(page, () => window.__wodSim.setManual(true));
-await ev(page, () => window.__wodSim.setMode('B'));
 await ev(page, () => window.__wodSim.start());
 await ev(page, () => window.__wodSim.botAdvance('pace', 12));
 for (let i = 0; i < 200; i += 1) {
   const s = await ev(page, () => window.__wodSim.wodState());
-  if (s.rhythm.state === 'bar' && s.rhythm.fill > 0.5 && s.rhythm.fill < 0.7 && s.ex === 'burpee')
-    break;
+  if (s.cmd.state === 'bar' && s.cmd.fill > 0.5 && s.cmd.fill < 0.7 && s.ex === 'burpee') break;
   await ev(page, () => window.__wodSim.botAdvance('pace', 0.1));
 }
-await shot(page, '3-play-B.png');
-console.log('B', JSON.stringify(await ev(page, () => window.__wodSim.wodState())));
-// 막대가 잠긴 순간도 한 장(스페이스를 연타하는 봇)
+await shot(page, '3-play-S-bar.png');
 await ev(page, () => window.__wodSim.restart());
 await ev(page, () => window.__wodSim.start());
 await ev(page, () => window.__wodSim.botAdvance('spam', 1.2));
-await shot(page, '3b-play-B-spam-locked.png');
+await shot(page, '3b-play-S-spam-locked.png');
 await page.close();
 
-// 4) 결과 화면(후보 B 12분 전체)
+// 4) 결과 화면(12분 전체)
 page = await open();
 await ev(page, () => window.__wodSim.setManual(true));
-await ev(page, () => window.__wodSim.setMode('B'));
 await ev(page, () => window.__wodSim.start());
 await ev(page, () => window.__wodSim.botAdvance('pace', 730));
 await shot(page, '4-result.png');

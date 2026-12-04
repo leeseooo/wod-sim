@@ -142,12 +142,11 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   await sleep(500);
   assert.equal(await text('#start-cta'), '스페이스를 눌러 시작');
   assert.deepEqual(await lines('#start-keys'), [
-    'Tab: 조작 후보 A, C2, S 바꾸기',
     'W: WOD 바꾸기',
     'R: 처음부터 다시',
     'Esc: 박스에서 나가기',
   ]);
-  assert.equal(await text('#start-mode'), '후보 A  스페이스를 누르고 있기'.replace(/\s+/g, ' '));
+  assert.equal(await text('#start-mode'), '조작  스페이스를 박자에 맞춰 누르기'.replace(/\s+/g, ' '));
   assert.equal(
     await text('#side-note'),
     'WOD 도중에는 못 바꿔요. R 로 처음부터. M 으로 외침 소리 끄기.',
@@ -208,12 +207,11 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   await sleep(500);
   assert.equal(await text('#start-cta'), 'A 를 눌러 시작');
   assert.deepEqual(await lines('#start-keys'), [
-    'Y: 조작 후보 A, C2, S 바꾸기',
     'Back: WOD 바꾸기',
     'X: 처음부터 다시',
     'B: 박스에서 나가기',
   ]);
-  assert.equal(await text('#start-mode'), '후보 A A 를 누르고 있기');
+  assert.equal(await text('#start-mode'), '조작 A 를 박자에 맞춰 누르기');
   assert.equal(
     await text('#side-note'),
     'WOD 도중에는 못 바꿔요. X 로 처음부터. R3 로 외침 소리 끄기.',

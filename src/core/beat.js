@@ -12,7 +12,7 @@
 // 후속 박도 같은 판정(perfect, good, late)이고 실패(너무 이름, 놓침)는 늦음과 같은 배율(0.85)일 뿐이다. 노렙은 없다.
 // perfect 나 good 이 이어지면 콤보가 쌓이고 콤보만큼 동작이 빨라진다(상한이 있다). 숙련이 높으면 창이 넓고 상한이 높다.
 // 코어에는 기존 입력(press/pull)을 대신 만들어 주고, 속도와 힘은 limits 로 넘긴다. 코어는 이 모듈을 모른다.
-// 판정 통계(stats)의 모양은 조작 C 와 같아서 기술 점수(formScore)와 판 전체 합산(cmdBank)을 그대로 쓴다.
+// 판정 통계(stats)로 기술 점수(formScore)를 내고, 판 전체 합산은 wod.js 의 cmdBank 가 한다.
 
 import { BEAT_TUNE, BEAT_UNITS } from '../data/beats.js';
 import { actionOver, readyUnit, shapeLimits } from './rhythm.js';
@@ -276,3 +276,15 @@ export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0, skill = 0 } = {}
   }
   return { signal: false, limits: lim, events };
 }
+
+// 기술 점수 0..100. 판정이 없으면 null.
+export function formScore(stats) {
+  const n = stats.perfect + stats.good + stats.bad + stats.miss;
+  if (n === 0) return null;
+  return Math.round((100 * (stats.perfect + 0.7 * stats.good + 0.2 * stats.bad)) / n);
+}
+
+// 기술 점수가 있는 조작(판정 통계 stats 를 쌓는 조작). 보상과 결과 화면이 같은 판단을 쓴다.
+// C, C2 는 STEP 21-4 에서 없앴다. 예전 저장의 일지 항목에 이름이 남아 있을 뿐이고 보상은 지금 하는 판(S)으로만 계산하므로 이 두 이름은 쓰이지 않는 호환용이다.
+export const FORM_MODES = ['C', 'C2', 'S'];
+export const hasFormScore = (mode) => FORM_MODES.includes(mode);

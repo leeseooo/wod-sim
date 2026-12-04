@@ -106,7 +106,6 @@ async function playFirstDay(mode) {
   let s = await hook(() => window.__wodSim.wodState());
   assert.equal(s.wodId, 'first1', '문으로 들어오면 첫 WOD 가 올라와 있다');
   assert.match(await text('#start-wod'), /첫 WOD/);
-  if (mode !== 'A') await hook((m) => window.__wodSim.setMode(m), mode);
   await hook(() => window.__wodSim.setManual(true)); // 시계는 hook 으로만 간다
   await shot('3-start');
   await hook(() => window.__wodSim.start());
@@ -185,21 +184,15 @@ async function playFirstDay(mode) {
   return { total, wodT: s.t, points: s.points, reward, tip, morning, growth };
 }
 
-const a = await playFirstDay('A');
+// 조작은 S 하나다(STEP 21-4). 옛 A 판 한 바퀴는 없앴다.
+const a = await playFirstDay('S');
 ok(
-  '첫날 한 바퀴(A)',
+  '첫날 한 바퀴',
   `첫 WOD ${a.wodT.toFixed(0)}초, 한 바퀴 약 ${(a.total / 60).toFixed(1)}분(${a.total.toFixed(0)}초), 보상 "${a.reward}"`,
 );
-ok('첫 WOD 안내(A)', `"${a.tip}"`);
-ok('첫 성장(A)', `결과 "${a.growth}" -> 다음 날 집 능력치 줄에 같은 수`);
-ok('다음 날 집 화면(A)', `"${a.morning.replace(/\n/g, ' / ')}"`);
-
-const sRun = await playFirstDay('S');
-ok(
-  '첫날 한 바퀴(S)',
-  `첫 WOD ${sRun.wodT.toFixed(0)}초, 한 바퀴 약 ${(sRun.total / 60).toFixed(1)}분(${sRun.total.toFixed(0)}초)`,
-);
-ok('첫 WOD 안내(S)', `"${sRun.tip}"`);
+ok('첫 WOD 안내', `"${a.tip}"`);
+ok('첫 성장', `결과 "${a.growth}" -> 다음 날 집 능력치 줄에 같은 수`);
+ok('다음 날 집 화면', `"${a.morning.replace(/\n/g, ' / ')}"`);
 
 await browser.close();
 for (const r of results) console.log(r);

@@ -1,5 +1,5 @@
 // 월드 입력: 방향키는 누르고 있는 동안 걷는 held 집합, E 는 한 번 눌림(key repeat 무시).
-// 박스(gym) 안의 방향키 큐(조작 C)와는 따로 둔다. DOM 을 모른다: 바깥이 키 코드를 넣어 준다.
+// 박스(gym) 안의 입력과는 따로 둔다. DOM 을 모른다: 바깥이 키 코드를 넣어 준다.
 //
 // 쓰는 순서: inp = createWorldInput() -> keydown 마다 pressKey(inp, code, repeat), keyup 마다 releaseKey,
 //   창이 포커스를 잃으면 releaseAll -> 매 걸음 worldInputOf(inp, takeInteract(inp)) 를 stepWorld 에 넣는다.

@@ -8,8 +8,21 @@
 //   mash    연타 봇: 4 걸음마다 톡 누른다(늘 일찍이라 렙이 없다).
 
 import { cmdTotals, createWod, startPractice, startWod, stepWod, wodScore } from '../core/wod.js';
-import { formScore } from '../core/command.js';
-import { DT, mulberry32 } from './bots.js';
+import { formScore } from '../core/beat.js';
+
+export const DT = 1 / 60;
+
+// 시드 고정 난수. 봇은 Math.random 을 쓰지 않는다.
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export const BEAT_BOT_KINDS = ['exact', 'human', 'late', 'random', 'mash'];
 const TAP_STEPS = 3; // 한 번 톡: 이 걸음 동안 쥔다
@@ -129,8 +142,17 @@ function finish(w, kind, seed) {
 }
 
 // 한 판(12분 WOD)을 돌린다.
-export function simulateBeat({ bot: kind, seed = 1, wodId, timeScale = 1 } = {}) {
-  const w = createWod({ mode: 'S', wodId, timeScale });
+// loadRel, athlete, condition 은 createWod 로 그대로 넘긴다(안 주면 기본값).
+export function simulateBeat({
+  bot: kind,
+  seed = 1,
+  wodId,
+  timeScale = 1,
+  loadRel,
+  athlete,
+  condition,
+} = {}) {
+  const w = createWod({ wodId, timeScale, loadRel, athlete, condition });
   startWod(w);
   const bot = createBeatBot(kind, { seed });
   let guard = 0;
@@ -143,7 +165,7 @@ export function simulateBeat({ bot: kind, seed = 1, wodId, timeScale = 1 } = {})
 
 // 연습(체력 없음)에서 일정 시간 동안 한 운동의 렙을 센다. 박자만의 손맛을 본다.
 export function practiceBeat({ bot: kind, seed = 1, ex = 'deadlift', sec = 120 } = {}) {
-  const w = createWod({ mode: 'S' });
+  const w = createWod();
   startPractice(w, ex);
   const bot = createBeatBot(kind, { seed });
   let rowTotal = 0; // 로잉 코어는 목표 거리를 채우면 새로 시작하므로 늘어난 스트로크를 따로 쌓는다

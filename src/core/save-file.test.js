@@ -41,7 +41,7 @@ import { loadAthlete } from './athlete.js';
 import { loadDay } from './day.js';
 import { loadCareer } from './competition.js';
 import { createWod, startWod, stepWod } from './wod.js';
-import { createBot, DT } from '../sim/bots.js';
+import { createBeatBot, DT } from '../sim/beat-bots.js';
 
 // localStorage 꼴 저장소. failOn(번호, 키) 가 true 면 그 setItem 에서 던진다(던진 쓰기는 저장소를 바꾸지 않는다).
 function memStorage(init = {}, { failOn = () => false } = {}) {
@@ -63,9 +63,9 @@ function memStorage(init = {}, { failOn = () => false } = {}) {
 const snapshot = (st) => Object.fromEntries([...st.raw.entries()].sort());
 
 function playOut() {
-  const w = createWod({ mode: 'A', wodId: 'amrap12' });
+  const w = createWod({ wodId: 'amrap12' });
   startWod(w);
-  const b = createBot('pace', { seed: 1 });
+  const b = createBeatBot('exact', { seed: 1 });
   for (let i = 0; i < 60 * 900 && w.phase === 'run'; i += 1) stepWod(w, b.think(w), DT);
   return w;
 }

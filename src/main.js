@@ -14,12 +14,10 @@ import {
   setWodAthlete,
   setWodCondition,
   isRealtimeRun,
-  nextControlMode,
   resetWod,
   selectExercise,
   setWodDef,
   setWodLoad,
-  setWodMode,
   setWodTimeScale,
   startPractice,
   startWod,
@@ -208,7 +206,6 @@ const DEV = import.meta.env.DEV;
 const PLATFORM_H = 0.05; // 리프팅 플랫폼 두께(public/models/platform.glb 윗면 높이)
 
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-const MAX_QUEUED_KEYS = 8; // 탭이 멈춘 사이 쌓여도 한꺼번에 쏟아지지 않게
 
 // localStorage 는 막혀 있을 수 있다(접근만 해도 던지는 브라우저가 있다). 못 쓰면 null.
 function realStorage() {
@@ -262,15 +259,13 @@ const boxNpcs = createBoxNpcs(view.scene);
 const tagV = new Vector3();
 const tagPx = { x: 0, y: 0 };
 
-const wod = createWod({ mode: 'A' }); // 조작 후보 A 가 기본이다
+const wod = createWod(); // 조작은 S(스페이스 박자 맞추기) 하나다
 const game = {
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
-  keys: [], // 조작 C, C2: 아직 코어에 넘기지 않은 새 방향키(눌린 순서)
-  held: new Set(), // 조작 C2: 지금 눌려 있는 방향키(쥐기 판정)
   model: { player: null, barbell: null, rowing: null, platform: null, box: null },
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
@@ -401,28 +396,24 @@ function rawInput() {
 
 // 조작 S 의 박 하나: 화면 글과 효과음(콤보가 쌓일수록 음이 오른다)
 function sNote(kind) {
-  hud.note(kind, 'S');
+  hud.note(kind);
   playSfx(kind, wod.cmd.combo);
 }
 
-// 리듬(B)과 커맨드(C) 사건을 HUD 글로
+// 박 사건을 화면 글과 효과음으로
 function emit(events) {
   for (const e of events) {
-    if (e === 'beat') hud.note(wod.rhythm.last?.kind);
-    else if (e === 'locked') hud.note('locked');
-    else if (e === 'miss') hud.note('miss');
-    else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C', wod.mode === 'C2' ? wod.cmd.last?.offsetMs : null);
-    else if (e === 'tap' || e === 'tapNote') sNote(wod.cmd.last?.kind);
+    if (e === 'tap' || e === 'tapNote') sNote(wod.cmd.last?.kind);
     else if (e === 'tapEarly') sNote('early');
     else if (e === 'tapMiss') sNote('miss');
   }
 }
 
-// stepWod 한 번. 쌓인 방향키는 첫 조각에만 넘긴다(지금 실제 시각에 눌린 것이라 한 번만 센다).
+// stepWod 한 번.
 function stepOnce(raw, dt) {
   const before = wod.phase;
   if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
-  emit(stepWod(wod, raw, dt, game.keys.splice(0), [...game.held]));
+  emit(stepWod(wod, raw, dt));
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
 }
@@ -947,7 +938,6 @@ function enterGymScene(instant) {
   releaseAll(game.winput);
   game.pull = false;
   game.swallow = false;
-  game.keys.length = 0;
   changeView(() => applyScene(SCENE_GYM), instant);
 }
 
@@ -971,7 +961,6 @@ function sleepNow(instant = false) {
     const plan = todayPlan(game.day, game.log);
     if (plan.wodId && wod.phase === 'ready' && !wod.practice && !wod.free) {
       setWodDef(wod, plan.wodId);
-      game.keys.length = 0;
     }
   }, instant);
   return true;
@@ -996,7 +985,6 @@ function enterCompetition(instant = false) {
   if (totalLb(game.barbell) < compOf(FIRST_COMP_ID).minLb)
     setBarbell(createBarbell({ barId: 'bar45', plates: ['p45'] }));
   game.comp = { compId: FIRST_COMP_ID, stageId };
-  game.keys.length = 0;
   enterGymScene(instant);
   return true;
 }
@@ -1031,7 +1019,6 @@ function leaveGym(instant = false) {
   resetWod(wod);
   game.bot = null;
   game.comp = null; // 박스에서 나가면 접수한 대회 판은 취소된다(다시 접수판에서 E)
-  game.keys.length = 0;
   game.pull = false;
   game.swallow = false;
   arriveInBox(game.world); // 운동 장면에서 나오면 박스 안 운동 자리 앞에 선다
@@ -1108,7 +1095,6 @@ function frame(now) {
 function chooseNextWod() {
   if (wod.phase === 'run' || wod.practice) return;
   setWodDef(wod, nextWodId(wod.def.id));
-  game.keys.length = 0;
   draw();
 }
 
@@ -1117,7 +1103,6 @@ function restart() {
   game.runId = null; // 포기하거나 다시 하면 그 판의 id 는 버린다
   game.swallow = game.pull; // 누르고 있던 스페이스로 바로 시작하지 않는다
   game.bot = null;
-  game.keys.length = 0;
   draw();
 }
 
@@ -1126,7 +1111,6 @@ const PRACTICE_KEY = { Digit1: 'deadlift', Digit2: 'burpee', Digit3: 'rowing' };
 function practice(ex) {
   if (!startPractice(wod, ex)) return;
   game.swallow = game.pull; // 누르고 있던 스페이스는 새 운동의 첫 입력이 아니다
-  game.keys.length = 0;
   draw();
 }
 document.getElementById('side').addEventListener('click', (e) => {
@@ -1137,11 +1121,6 @@ document.getElementById('side').addEventListener('click', (e) => {
   else if (b.dataset.ex) practice(b.dataset.ex);
   else restart();
 });
-
-// 방향키 한 번을 큐에 쌓는다(조작 C 가 아닐 때 쌓인 것은 stepWod 가 무시한다)
-function queueKey(code) {
-  if (game.keys.length < MAX_QUEUED_KEYS) game.keys.push(code);
-}
 
 // 글을 치는 칸(음악 검색 등)에서는 H 가 글자다
 function isTypingTarget(t) {
@@ -1182,9 +1161,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (platesUi.handleKey(e)) return; // 원판 패널 키(방향키 좌우, Enter, Backspace, Delete, B, 4 5 6 7)
   if (ARROWS.has(e.code)) {
-    e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
-    game.held.add(e.code); // key repeat 에도 쥔 채로 둔다
-    if (!e.repeat) queueKey(e.code);
+    e.preventDefault(); // 박스 안에서 방향키는 쓰지 않는다. 페이지 스크롤과 포커스 이동만 막는다
     return;
   }
   if (PRACTICE_KEY[e.code]) {
@@ -1202,12 +1179,7 @@ window.addEventListener('keydown', (e) => {
     }
     game.pull = true;
   } else if (e.code === 'Tab') {
-    e.preventDefault();
-    if (e.repeat) return;
-    setWodMode(wod, nextControlMode(wod.mode));
-    game.keys.length = 0; // 이전 조작에서 쌓인 방향키는 버린다
-    game.held.clear();
-    if (game.manual) draw();
+    e.preventDefault(); // 포커스가 브라우저 바깥으로 새지 않게 막는다(조작 바꾸기는 없어졌다)
   } else if (e.code === 'KeyW') {
     if (e.repeat) return;
     chooseNextWod();
@@ -1224,7 +1196,6 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   releaseKey(game.winput, e.code);
-  game.held.delete(e.code);
   if (e.code === 'Space') {
     game.pull = false;
     game.swallow = false;
@@ -1235,8 +1206,6 @@ function releaseEverything() {
   releaseAll(game.winput);
   game.pull = false;
   game.swallow = false;
-  game.keys.length = 0;
-  game.held.clear();
 }
 window.addEventListener('blur', releaseEverything);
 document.addEventListener('visibilitychange', releaseEverything);
@@ -1397,7 +1366,6 @@ if (DEV) {
     // WOD 전체 상태(점수, 시계, 체력, 리듬)
     wodState: () => {
       const sc = wodScore(wod);
-      const r = wod.rhythm;
       return {
         phase: wod.phase,
         mode: wod.mode,
@@ -1421,10 +1389,8 @@ if (DEV) {
         noRep: wod.noRepCount,
         W: wod.st.W,
         depleted: wod.st.depleted,
-        rhythm: { state: r.state, unit: r.unit, fill: r.fill, last: r.last },
         cmd: { ...wod.cmd, stats: { ...wod.cmd.stats }, totals: cmdTotals(wod) },
         trans: !!wod.trans,
-        modeSwitches: wod.modeSwitches,
       };
     },
     // 12분 전체가 빨리 가도록 큰 값도 받는다(잘게 나눠 돈다)
@@ -1448,9 +1414,11 @@ if (DEV) {
       wod.free = false;
       draw();
     },
+    // 조작은 S 하나다(STEP 21-4). 예전 E2E 와 호환하려고 남겼고, 'S' 가 아니면 false.
     setMode: (mode) => {
-      setWodMode(wod, mode);
+      if (mode !== 'S') return false;
       draw();
+      return true;
     },
     // 시간 압축 배속을 정한다(1, 5, 10, 30). 시작 전에만 되고, 성공하면 true. 설정에도 저장한다
     setTimeScale: (ts) => {
@@ -1470,46 +1438,13 @@ if (DEV) {
     },
     restart,
     practice,
-    // 방향키 한 번(코드 예: 'ArrowUp'). 다음 advance 의 첫 조각에 들어간다
-    pressKey: (code) => queueKey(code),
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
+    // 조작 S 봇으로 옮긴다(pace, rush 는 exact, early 는 human, spam 은 mash). 막대를 보고 스페이스를 톡 누른다.
     botAdvance: async (kind, sec) => {
-      // 조작 C2 는 쥔 방향키로 돈다. 봇 종류를 C2 봇으로 옮기고(pace, rush 는 exact, early 는 human, spam 은 mash) 걸음마다 쥔 키를 갈아 끼운다.
-      if (wod.mode === 'C2') {
-        const hold = await import('./sim/hold-bots.js');
-        const holdKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
-        if (!game.bot || game.bot.kind !== holdKind || game.bot.mode !== 'C2') {
-          game.bot = hold.createHoldBot(holdKind, { seed: 1 });
-          game.bot.mode = 'C2';
-        }
-        for (const dt of splitDt(sec)) {
-          const raw = game.bot.think(wod);
-          game.keys.push(...game.bot.keys);
-          game.held.clear();
-          for (const k of game.bot.held) game.held.add(k);
-          stepOnce(raw, dt);
-        }
-        game.held.clear(); // 봇이 쥐던 키를 놓는다
-        draw();
-        return;
-      }
-      // 조작 S 는 막대를 보고 스페이스를 톡 누른다. 봇 종류를 S 봇으로 옮긴다(pace, rush 는 exact, early 는 human, spam 은 mash).
-      if (wod.mode === 'S') {
-        const beat = await import('./sim/beat-bots.js');
-        const beatKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
-        if (!game.bot || game.bot.kind !== beatKind || game.bot.mode !== 'S') {
-          game.bot = beat.createBeatBot(beatKind, { seed: 1 });
-          game.bot.mode = 'S';
-        }
-        for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
-        draw();
-        return;
-      }
-      const bots = await import('./sim/bots.js');
-      // 조작 C 에서 버피와 로잉은 B 리듬 막대로 돈다. 그래서 봇도 B 방식으로 누른다.
-      const botMode = wod.mode === 'C' ? 'B' : wod.mode;
-      if (!game.bot || game.bot.kind !== kind || game.bot.mode !== botMode)
-        game.bot = bots.createBot(kind, { seed: 1, mode: botMode });
+      const beat = await import('./sim/beat-bots.js');
+      const beatKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
+      if (!game.bot || game.bot.kind !== beatKind)
+        game.bot = beat.createBeatBot(beatKind, { seed: 1 });
       for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
       draw();
     },

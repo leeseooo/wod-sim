@@ -6,7 +6,6 @@ import {
   progressOf,
   resetWod,
   ROUND_POINTS,
-  setWodMode,
   startPractice,
   startWod,
   stepWod,
@@ -15,7 +14,7 @@ import {
   wodScore,
 } from './wod.js';
 import { TUNE as STAMINA } from './stamina.js';
-import { createBot, DT, simulate } from '../sim/bots.js';
+import { createBeatBot, DT, simulateBeat } from '../sim/beat-bots.js';
 
 // 봇을 붙여 조건이 될 때까지 돌린다
 function runUntil(w, bot, done, maxSec = 800) {
@@ -28,9 +27,9 @@ function runUntil(w, bot, done, maxSec = 800) {
 
 describe('wod: 순서와 전환', () => {
   it('데드리프트, 버피, 로잉 순서로 돌고 다음 라운드가 데드리프트로 이어진다', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     startWod(w);
-    const bot = createBot('rush', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     expect(runUntil(w, bot, (x) => x.round >= 1)).toBe(true);
     const switches = w.log.filter((e) => e.type === 'switch').map((e) => `${e.from}>${e.to}`);
     expect(switches.slice(0, 3)).toEqual(['deadlift>burpee', 'burpee>rowing', 'rowing>deadlift']);
@@ -40,9 +39,9 @@ describe('wod: 순서와 전환', () => {
   });
 
   it('운동이 끝나면 transitionSec 동안 이동하고 그동안 입력은 막힌다', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     startWod(w);
-    const bot = createBot('rush', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     expect(runUntil(w, bot, (x) => !!x.trans)).toBe(true);
     expect(w.ex).toBe('deadlift');
     expect(w.trans.next).toBe('burpee');
@@ -77,11 +76,11 @@ describe('wod: 시계와 끝', () => {
   });
 
   it('12분이 지나면 끝나고 end 사건이 한 번 남으며 그 뒤는 아무 일도 없다', () => {
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1 });
+    const r = simulateBeat({ bot: 'exact', seed: 1 });
     expect(r.t).toBe(720);
     const w = createWod();
     startWod(w);
-    const bot = createBot('pace', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     runUntil(w, bot, (x) => x.phase === 'done', 800);
     expect(w.phase).toBe('done');
     expect(w.log.filter((e) => e.type === 'end')).toHaveLength(1);
@@ -101,20 +100,45 @@ describe('wod: 시계와 끝', () => {
 
 describe('wod: 점수', () => {
   it('점수는 데드리프트 횟수 + 버피 횟수 + 로잉 점수의 합이고 noRep 은 들어가지 않는다', () => {
-    for (const mode of ['A', 'B']) {
-      const r = simulate({ bot: 'pace', mode, seed: 2 });
-      const rowPts = Math.floor(r.reps.rowM / TUNE.rowMetersPerPoint);
+    for (const bot of ['exact', 'human']) {
+      const r = simulateBeat({ bot, seed: 2 });
+      const rowPts = Math.floor(r.rowM / TUNE.rowMetersPerPoint);
       expect(r.points).toBeGreaterThanOrEqual(r.reps.deadlift + r.reps.burpee + rowPts - 1);
       expect(r.points).toBeLessThanOrEqual(r.reps.deadlift + r.reps.burpee + rowPts + 1);
     }
   });
 
-  it('noRep 은 세지만 점수는 오르지 않는다', () => {
-    const w = createWod({ mode: 'B' });
+  it('S 는 노렙이 없다(어떤 봇이 쳐도 노렙은 0 이고 점수는 성공한 횟수의 합이다)', () => {
+    for (const kind of ['exact', 'human', 'random', 'mash']) {
+      const w = createWod();
+      startWod(w);
+      const bot = createBeatBot(kind, { seed: 1 });
+      runUntil(w, bot, (x) => x.phase === 'done', 800);
+      expect(w.noRepCount).toBe(0);
+      // 끝난 판의 rowMeters 에는 끝난 로잉이 모두 들어 있다(rowPts 는 지금 로잉의 점수라 같이 더하면 겹친다)
+      expect(w.points).toBe(
+        w.reps.deadlift + w.reps.burpee + Math.floor(w.rowMeters / TUNE.rowMetersPerPoint),
+      );
+    }
+  });
+
+  it('noRep 은 세지만 점수는 오르지 않는다(코어가 락아웃을 채우지 못하고 놓은 경우)', () => {
+    const w = createWod();
     startWod(w);
-    const bot = createBot('early', { seed: 1, mode: 'B' });
-    runUntil(w, bot, (x) => x.noRepCount >= 3, 300);
-    expect(w.noRepCount).toBeGreaterThanOrEqual(3);
+    const bot = createBeatBot('exact', { seed: 1 });
+    runUntil(w, bot, (x) => x.reps.deadlift >= 3, 120);
+    const before = w.points;
+    // 박자 조작에서는 일어나지 않는 일을 코어에 직접 만든다: 락아웃에 닿은 코어가 입력을 놓는다
+    w.dl.phase = 'lockout';
+    w.dl.progress = 1;
+    w.dl.lockT = 0;
+    w.cmd.state = 'idle';
+    w.cmd.unit = null;
+    const events = stepWod(w, false, DT);
+    expect(events).toContain('noRep');
+    expect(w.noRepCount).toBe(1);
+    expect(w.noReps.deadlift).toBe(1);
+    expect(w.points).toBe(before);
     // 점수에는 성공한 횟수만 들어간다(실패 시도 noRep 은 세기만 한다)
     expect(w.points).toBe(
       w.reps.deadlift + w.reps.burpee + w.rowPts + Math.floor(w.rowMeters / TUNE.rowMetersPerPoint),
@@ -138,7 +162,7 @@ describe('wod: 체력 연결', () => {
   it('운동하면 W 가 줄고 코어가 쓴 출력이 spend 로 간다', () => {
     const w = createWod();
     startWod(w);
-    const bot = createBot('rush', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     runUntil(w, bot, (x) => x.clock.t >= 10);
     expect(w.st.W).toBeLessThan(STAMINA.wMax);
     expect(w.lim).not.toBeNull();
@@ -150,8 +174,17 @@ describe('wod: 체력 연결', () => {
     startWod(w);
     w.st.W = 0;
     w.st.depleted = true;
-    for (let i = 0; i < 90; i += 1) stepWod(w, true, DT);
+    const bot = createBeatBot('exact', { seed: 1 });
+    let moved = false; // 박자를 맞춰 코어가 실제로 움직인 걸음이 있었는가(입력을 쥐고만 있으면 코어가 서 있어 이 검사가 비게 된다)
+    for (let i = 0; i < 180; i += 1) {
+      stepWod(w, bot.think(w), DT);
+      if (w.dl.phase === 'lift') {
+        moved = true;
+        expect(w.dl.power).toBeLessThanOrEqual(STAMINA.cp * STAMINA.depletedFrac);
+      }
+    }
     const cap = STAMINA.cp * STAMINA.depletedFrac;
+    expect(moved).toBe(true);
     expect(w.lim.powerCap).toBe(cap);
     expect(w.dl.power).toBeLessThanOrEqual(cap);
   });
@@ -165,28 +198,24 @@ describe('wod: 체력 연결', () => {
   });
 });
 
-describe('wod: 조작 후보와 자유 모드', () => {
-  it('후보 바꾸기는 잘못된 값을 거절하고 판 도중 바꾼 횟수를 센다', () => {
+describe('wod: 조작 S 와 자유 모드', () => {
+  it('조작은 S 하나다(판을 시작하거나 다시 시작해도 늘 S 이고 박자 상태를 쓴다)', () => {
     const w = createWod();
-    expect(() => setWodMode(w, 'Z')).toThrow();
-    setWodMode(w, 'C');
-    expect(w.mode).toBe('C');
-    setWodMode(w, 'B');
-    expect(w.modeSwitches).toBe(0);
+    expect(w.mode).toBe('S');
+    expect('fill' in w.cmd && 'wait' in w.cmd).toBe(true);
     startWod(w);
-    setWodMode(w, 'A');
-    expect(w.modeSwitches).toBe(1);
-    setWodMode(w, 'A');
-    expect(w.modeSwitches).toBe(1);
+    expect(w.mode).toBe('S');
+    expect('rhythm' in w).toBe(false);
+    expect('modeSwitches' in w).toBe(false);
   });
 
-  it('resetWod 는 점수와 시계를 비우고 후보는 그대로 둔다', () => {
-    const w = createWod({ mode: 'B' });
+  it('resetWod 는 점수와 시계를 비우고 조작은 S 그대로다', () => {
+    const w = createWod();
     startWod(w);
-    const bot = createBot('rush', { seed: 1, mode: 'B' });
+    const bot = createBeatBot('exact', { seed: 1 });
     runUntil(w, bot, (x) => x.clock.t >= 30);
     resetWod(w);
-    expect(w.mode).toBe('B');
+    expect(w.mode).toBe('S');
     expect(w.phase).toBe('ready');
     expect(w.clock.t).toBe(0);
     expect(w.points).toBe(0);
@@ -196,7 +225,8 @@ describe('wod: 조작 후보와 자유 모드', () => {
   it('자유 모드는 시작 전에도 코어가 돌고 점수와 체력은 쓰지 않는다', () => {
     const w = createWod();
     w.free = true;
-    for (let i = 0; i < 90; i += 1) stepWod(w, true, DT);
+    const bot = createBeatBot('exact', { seed: 1 });
+    for (let i = 0; i < 90; i += 1) stepWod(w, bot.think(w), DT);
     expect(w.clock.t).toBeGreaterThan(1);
     expect(currentCore(w).progress).toBeGreaterThan(0);
     expect(w.points).toBe(0);
@@ -209,7 +239,8 @@ describe('wod: 조작 후보와 자유 모드', () => {
     expect(w.practice).toBe(true);
     expect(w.ex).toBe('burpee');
     expect(w.phase).toBe('ready');
-    for (let i = 0; i < 90; i += 1) stepWod(w, true, DT);
+    const bot = createBeatBot('exact', { seed: 1 });
+    for (let i = 0; i < 90; i += 1) stepWod(w, bot.think(w), DT);
     expect(currentCore(w).phase).not.toBe('stand');
     expect(w.points).toBe(0);
     expect(w.st.W).toBe(STAMINA.wMax);
@@ -219,7 +250,8 @@ describe('wod: 조작 후보와 자유 모드', () => {
   it('연습으로 운동을 오가면 그 운동을 처음부터 시작한다', () => {
     const w = createWod();
     startPractice(w, 'deadlift');
-    for (let i = 0; i < 120; i += 1) stepWod(w, true, DT);
+    const bot = createBeatBot('exact', { seed: 1 });
+    for (let i = 0; i < 120; i += 1) stepWod(w, bot.think(w), DT);
     expect(w.dl.progress).toBeGreaterThan(0);
     startPractice(w, 'rowing');
     startPractice(w, 'deadlift');
@@ -228,7 +260,7 @@ describe('wod: 조작 후보와 자유 모드', () => {
   });
 
   it('WOD 도중에는 연습으로 못 바꾸고, 끝난 판에서는 처음 상태로 돌린 뒤 연습한다', () => {
-    const w = createWod({ mode: 'B' });
+    const w = createWod();
     startWod(w);
     expect(startPractice(w, 'burpee')).toBe(false);
     expect(w.ex).toBe('deadlift');
@@ -238,7 +270,7 @@ describe('wod: 조작 후보와 자유 모드', () => {
     expect(startPractice(w, 'rowing')).toBe(true);
     expect(w.phase).toBe('ready');
     expect(w.points).toBe(0);
-    expect(w.mode).toBe('B');
+    expect(w.mode).toBe('S');
     expect(w.ex).toBe('rowing');
   });
 
@@ -252,24 +284,24 @@ describe('wod: 조작 후보와 자유 모드', () => {
     expect(w.clock.t).toBe(0);
   });
 
-  it('연습에서도 후보 B 리듬 막대가 돈다', () => {
-    const w = createWod({ mode: 'B' });
+  it('연습에서도 S 박자 막대가 돈다', () => {
+    const w = createWod();
     startPractice(w, 'deadlift');
-    for (let i = 0; i < 60; i += 1) stepWod(w, false, DT);
-    expect(w.rhythm.state).toBe('bar');
-    expect(w.rhythm.fill).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i += 1) stepWod(w, false, DT);
+    expect(w.cmd.state).toBe('bar');
+    expect(w.cmd.fill).toBeGreaterThan(0);
   });
 
   it('같은 시드와 같은 봇이면 결과가 같다(결정적)', () => {
-    const a = simulate({ bot: 'pace', mode: 'B', seed: 3 });
-    const b = simulate({ bot: 'pace', mode: 'B', seed: 3 });
+    const a = simulateBeat({ bot: 'human', seed: 3 });
+    const b = simulateBeat({ bot: 'human', seed: 3 });
     expect(a.points).toBe(b.points);
     expect(a.reps).toEqual(b.reps);
   });
 });
 
 describe('코어는 벽시계와 Math.random 을 쓰지 않는다', () => {
-  it.each(['wod.js', 'rhythm.js', 'deadlift.js', 'burpee.js', 'rowing.js', 'stamina.js'])(
+  it.each(['wod.js', 'beat.js', 'rhythm.js', 'deadlift.js', 'burpee.js', 'rowing.js', 'stamina.js'])(
     '%s',
     (name) => {
       // 설명 주석에는 이 이름들이 나올 수 있어 코드 줄만 본다
@@ -284,10 +316,10 @@ describe('코어는 벽시계와 Math.random 을 쓰지 않는다', () => {
 
 describe('wod: 렙 외침', () => {
   it('렙을 셀 때마다 call 이 새로 생긴다', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     startPractice(w, 'deadlift');
     expect(w.call).toBeNull();
-    const bot = createBot('rush', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     let last = 0;
     const seen = [];
     for (let i = 0; i < 60 * 120 && seen.length < 3; i += 1) {

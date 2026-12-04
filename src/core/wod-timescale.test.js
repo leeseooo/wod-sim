@@ -12,13 +12,13 @@ import {
   stepWod,
   wodScore,
 } from './wod.js';
-import { createBot } from '../sim/bots.js';
+import { createBeatBot } from '../sim/beat-bots.js';
 
 const DT = 1 / 60;
 
-// 봇 A 로 sec 실제 초를 돌린다. 판이 끝나면 멈춘다.
-function runBot(w, sec, kind = 'pace', seed = 1) {
-  const bot = createBot(kind, { seed, mode: w.mode });
+// 정확한 박자 봇으로 sec 실제 초를 돌린다. 판이 끝나면 멈춘다.
+function runBot(w, sec, kind = 'exact', seed = 1) {
+  const bot = createBeatBot(kind, { seed });
   for (let i = 0; i < Math.round(sec / DT) && w.phase !== 'done'; i += 1) stepWod(w, bot.think(w), DT);
   return bot;
 }
@@ -149,7 +149,7 @@ describe('wod: 압축 판의 렙과 피로', () => {
   function firstRep(timeScale) {
     const w = createWod({ timeScale });
     startWod(w);
-    const bot = createBot('pace', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     let guard = 0;
     while (w.reps.deadlift === 0 && guard < 60 * 20) {
       stepWod(w, bot.think(w), DT);
@@ -177,7 +177,7 @@ describe('wod: 압축 판의 렙과 피로', () => {
   it('5 배속에서 데드리프트 2 번이면 10 렙이고 버피로 넘어간다', () => {
     const w = createWod({ timeScale: 5 });
     startWod(w);
-    const bot = createBot('pace', { seed: 1, mode: 'A' });
+    const bot = createBeatBot('exact', { seed: 1 });
     let guard = 0;
     while (w.ex === 'deadlift' && guard < 60 * 60) {
       stepWod(w, bot.think(w), DT);
@@ -229,7 +229,7 @@ describe('wod: 압축 판의 렙과 피로', () => {
 describe('wod: 입력 판정과 동작은 실제 시간 그대로', () => {
   it('조작 S 의 막대는 배속과 상관없이 같은 실제 시간에 같은 만큼 찬다', () => {
     const fillAfter = (n) => {
-      const w = createWod({ mode: 'S', timeScale: n });
+      const w = createWod({ timeScale: n });
       startWod(w);
       for (let i = 0; i < 24; i += 1) stepWod(w, false, DT); // 0.4 초
       return w.cmd.fill;
@@ -239,14 +239,22 @@ describe('wod: 입력 판정과 동작은 실제 시간 그대로', () => {
   });
 
   it('코어의 동작 속도는 배속으로 빨라지지 않는다(같은 실제 시간에 거의 같은 progress)', () => {
-    const progAfter = (n, steps) => {
+    // 박자를 맞춰 동작이 처음 올라가기 시작한 걸음부터 extra 걸음 뒤의 progress
+    const progAfter = (n, extra) => {
       const w = createWod({ timeScale: n });
       startWod(w);
-      for (let i = 0; i < steps; i += 1) stepWod(w, true, DT);
+      const bot = createBeatBot('exact', { seed: 1 });
+      let guard = 0;
+      while (w.dl.progress === 0 && guard < 60 * 10) {
+        stepWod(w, bot.think(w), DT);
+        guard += 1;
+      }
+      for (let i = 0; i < extra; i += 1) stepWod(w, bot.think(w), DT);
       return w.dl.progress;
     };
-    // 첫 걸음은 체력이 아직 닳기 전이라 똑같다
-    expect(progAfter(10, 1)).toBeCloseTo(progAfter(1, 1), 9);
+    // 처음 올라간 걸음은 체력이 아직 닳기 전이라 똑같다
+    expect(progAfter(10, 0)).toBeGreaterThan(0);
+    expect(progAfter(10, 0)).toBeCloseTo(progAfter(1, 0), 9);
     // 0.5 초 뒤에는 압축 판이 체력을 더 빨리 쓴 만큼만(1~2%) 느리다. 10 배 빨라지지는 않는다
     const one = progAfter(1, 30);
     const ten = progAfter(10, 30);

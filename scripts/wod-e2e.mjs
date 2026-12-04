@@ -1,7 +1,7 @@
 // STEP 4: WOD 정의(data/wods.js)대로 판이 도는지 Chrome 에서 점검한다(개발 서버가 떠 있어야 한다).
 // 사용: node scripts/wod-e2e.mjs [url]   기본 http://127.0.0.1:5173/index.html
 //  1) 시작 화면에서 W 키로 WOD 를 바꾸면 설명과 시계가 따라 바뀐다
-//  2) 12분 AMRAP 은 기존과 같은 점수(pace A 149, 3 + 29)다
+//  2) 12분 AMRAP 은 기존과 같은 점수(조작 S 정확 봇 162)다
 //  3) 입문 5분 AMRAP 이 5분에 끝나고 결과와 보상이 나온다
 //  4) 3라운드 포 타임이 완주 시간으로 끝나고 결과 화면이 시간을 보여 준다
 //  5) 연습은 WOD 를 바꿔도 점수와 보상이 없다
@@ -82,10 +82,10 @@ async function playOut() {
 {
   await page.evaluate(() => window.__wodSim.start());
   const s = await playOut();
-  assert.equal(s.points, 149);
-  assert.equal(s.text, '3 + 29');
+  assert.equal(s.points, 162);
+  assert.equal(s.text, '4 + 2');
   assert.equal(s.t, 720);
-  ok('12분 AMRAP', `${s.points}점 (${s.text}), 기존 기준선과 같음`);
+  ok('12분 AMRAP', `${s.points}점 (${s.text}), STEP 21-4 의 S 기준선(정확 봇 162)과 같음`);
 }
 
 // 3) 입문 5분

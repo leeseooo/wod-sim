@@ -25,8 +25,8 @@ import {
 } from './economy.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById, itemsBySlot } from '../data/shop-items.js';
 import { createWod, startWod } from './wod.js';
-import { simulate } from '../sim/bots.js';
-import { FIRST_WOD_ID } from '../data/wods.js';
+import { simulateBeat } from '../sim/beat-bots.js';
+import { FIRST_WOD_ID, WODS, totalPointsOf } from '../data/wods.js';
 
 const memStorage = () => {
   const m = new Map();
@@ -113,8 +113,13 @@ describe('보상 계산', () => {
   });
 
   it('봇이 실제로 한 판의 결과로도 균형이 맞는다', () => {
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1 });
-    const reward = computeReward({ points: r.points, rounds: r.rounds, noReps: r.noReps });
+    const r = simulateBeat({ bot: 'exact', seed: 1 });
+    const reward = computeReward({
+      points: r.points,
+      rounds: r.rounds,
+      noReps: r.noReps,
+      form: r.form,
+    });
     expect(reward.yen).toBeGreaterThanOrEqual(3000);
     expect(reward.yen).toBeLessThanOrEqual(15000);
   });
@@ -148,14 +153,14 @@ describe('보상 계산: 첫 도전 보너스(STEP 21-3)', () => {
     expect(packed.xp).toBeLessThan(computeReward({ ...base, firstRun: true }).xp);
   });
 
-  it('첫 WOD 를 가장 서툰 조작(A)으로 끝내도 첫날 안에 레벨 2 가 된다', () => {
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: FIRST_WOD_ID });
-    expect(r.completed).toBe(true);
+  it('첫 WOD 를 가장 서툰 S 봇(늦게만 누르는 봇)으로 끝내도 첫날 안에 레벨 2 가 된다', () => {
+    const r = simulateBeat({ bot: 'late', seed: 1, wodId: FIRST_WOD_ID });
+    expect(r.points).toBe(totalPointsOf(WODS[FIRST_WOD_ID])); // 끝까지 완주했다
     const reward = computeReward({
       points: r.points,
       rounds: r.rounds,
       noReps: r.noReps,
-      form: null,
+      form: null, // 기술 점수 보너스가 없는 가장 낮은 경우로 잰다
       firstRun: true,
     });
     expect(levelForXp(reward.xp)).toBeGreaterThanOrEqual(2);
@@ -217,7 +222,7 @@ describe('보상 계산: 시간 압축 배율', () => {
 
 describe('운동 결과 요약', () => {
   it('끝나지 않은 판과 연습은 null', () => {
-    const w = createWod({ mode: 'A' });
+    const w = createWod();
     expect(summarizeWod(w)).toBeNull();
     startWod(w);
     expect(summarizeWod(w)).toBeNull();
@@ -226,8 +231,8 @@ describe('운동 결과 요약', () => {
     expect(summarizeWod(w)).toBeNull();
   });
 
-  it('끝난 판에서 값을 뽑는다(A 는 기술 점수 없음, C 는 판정으로 계산)', () => {
-    const w = createWod({ mode: 'A' });
+  it('끝난 판에서 값을 뽑는다(판정이 없으면 기술 점수 없음, 있으면 판정으로 계산)', () => {
+    const w = createWod();
     w.phase = 'done';
     w.points = 87;
     w.round = 2;
@@ -241,35 +246,25 @@ describe('운동 결과 요약', () => {
       deadlift: 20,
       burpee: 18,
       rowM: 412,
-      mode: 'A',
+      mode: 'S',
       form: null,
     });
-    w.mode = 'C';
     w.cmdBank.perfect = 10;
     w.cmd.stats.perfect = 0;
     expect(summarizeWod(w).form).toBe(100);
   });
 
   it('압축 판이면 요약에 timeScale 이 들어가고, 1 배속에는 없다', () => {
-    const w = createWod({ mode: 'A', timeScale: 5 });
+    const w = createWod({ timeScale: 5 });
     w.phase = 'done';
     expect(summarizeWod(w).timeScale).toBe(5);
-    const w1 = createWod({ mode: 'A' });
+    const w1 = createWod();
     w1.phase = 'done';
     expect('timeScale' in summarizeWod(w1)).toBe(false);
   });
 
-  it('조작 C2 도 판정으로 기술 점수를 계산한다', () => {
-    const w = createWod({ mode: 'C2' });
-    w.phase = 'done';
-    w.cmdBank.perfect = 3;
-    w.cmd.stats.good = 1;
-    expect(summarizeWod(w).form).toBe(93);
-    expect(summarizeWod(w).mode).toBe('C2');
-  });
-
   it('조작 S 도 판정으로 기술 점수를 계산한다(일찍 누른 것은 세지 않는다)', () => {
-    const w = createWod({ mode: 'S' });
+    const w = createWod();
     w.phase = 'done';
     w.cmdBank.perfect = 3;
     w.cmd.stats.good = 1;
@@ -279,7 +274,7 @@ describe('운동 결과 요약', () => {
   });
 
   it('조작 S 에서 연타만 해서 판정이 하나도 없으면 기술 점수는 없다(null)', () => {
-    const w = createWod({ mode: 'S' });
+    const w = createWod();
     w.phase = 'done';
     w.cmd.stats.early = 99;
     expect(summarizeWod(w).form).toBeNull();

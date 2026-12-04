@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_WOD_ID, WODS, isWodId, totalPointsOf } from '../data/wods.js';
-import { simulate } from '../sim/bots.js';
 import { simulateBeat } from '../sim/beat-bots.js';
 
 // 첫 WOD(입문 1라운드, STEP 21-3): 처음 하는 사람이 30~60초 안에 끝내는 1라운드 완수형.
@@ -50,12 +49,6 @@ describe('첫 WOD 플레이 시간', () => {
 
   it('S 늦게만 누르는 봇도 90초 안에 끝낸다(서툴러도 오래 걸리지 않는다)', () => {
     const r = simulateBeat({ bot: 'late', seed: 1, wodId: FIRST_WOD_ID });
-    expect(r.t).toBeLessThanOrEqual(90);
-  });
-
-  it('기본 조작 A 의 페이스 봇도 완주한다', () => {
-    const r = simulate({ bot: 'pace', mode: 'A', seed: 1, wodId: FIRST_WOD_ID });
-    expect(r.completed).toBe(true);
     expect(r.t).toBeLessThanOrEqual(90);
   });
 });

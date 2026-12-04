@@ -80,7 +80,7 @@ export function stimuliOf(entry, athlete = createAthlete()) {
   const work = expected > 0 ? clamp01(num(entry.points) / expected) : 0;
   const endurance =
     work * (0.6 * clamp01(dur / TUNE.refSec) + 0.4 * clamp01(num(entry.rowM) / TUNE.refRowM));
-  // 숙련: 노렙 없이 깔끔하게 한 횟수(조작 C 의 기술 점수가 있으면 조금 더)
+  // 숙련: 노렙 없이 깔끔하게 한 횟수(조작 S 의 기술 점수가 있으면 조금 더)
   const clean = reps > 0 ? reps / (reps + 3 * noReps) : 0;
   const formBonus = 1 + clamp(num(entry.form), 0, 100) / 200;
   const skill = clamp01((clamp01(reps / TUNE.refReps) * clean * formBonus) / 1.5) * 1.5;

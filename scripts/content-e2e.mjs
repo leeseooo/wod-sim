@@ -6,7 +6,7 @@
 //  4) 새 WOD 도 판 이름이 화면(시작 카드)에 보인다
 //  5) 오늘의 훈련대로 잠에서 깨면 WOD 가 맞춰진다
 //  6) 새로고침해도 날짜와 컨디션이 이어진다(이벤트가 두 번 적용되지 않는다)
-//  7) 기존 12분 AMRAP 점수는 그대로다(149)
+//  7) 기존 12분 AMRAP 점수는 그대로다(조작 S 정확 봇 162)
 import assert from 'node:assert/strict';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
