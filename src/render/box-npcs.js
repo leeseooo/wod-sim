@@ -1,13 +1,15 @@
 // 박스 안 NPC 를 장면에 올린다. 사람 넷과 강아지 하나를 한 번 만들어 두고, 박스에 있을 때만 보이고 움직인다.
 // 움직임의 판단은 world/npc-brain.js 가 하고, 이 파일은 그 값(자리, 방향, 동작)을 그대로 몸에 옮긴다.
+// 몸은 GLB 다(사람 render/player 몸 + render/people/retarget, 강아지 render/people/glb-dog).
+// 몸 파일을 다 읽은 뒤에 load() 를 불러야 한다. 그 전에는 update 와 tagPoint 가 아무것도 하지 않는다.
 // 월볼(승우, 정아)은 두 손목의 가운데를 따라다니는 작은 물체다(자세에 따라 손이 어디 있든 손에 붙는다).
 
-import * as THREE from 'three';
 import { Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 import { TAG_H } from '../data/box-npcs.js';
 import { DOG, PEOPLE } from '../data/people.js';
-import { buildDog } from './people/dog.js';
-import { buildPerson } from './people/person.js';
+import { loadPlayerBase } from './player/index.js';
+import { buildGlbDog, loadDogAsset } from './people/glb-dog.js';
+import { buildGlbPerson, npcKey } from './people/glb-person.js';
 import { registerBoxPoses } from './people/poses-box.js';
 
 const BALL_R = 0.12;
@@ -22,20 +24,49 @@ function makeBall() {
   return m;
 }
 
+// 박스 NPC 몸 파일을 읽는다. modelUrl(이름) 은 public/models/<이름>.glb 의 주소를 돌려주는 함수다.
+// 사람 넷의 몸 틀과 강아지를 모두 읽었으면 { dog }(createBoxNpcs().load 에 넘긴다), 하나라도 못 읽었으면 null 이다.
+export async function loadBoxNpcAssets(modelUrl) {
+  const [bases, dog] = await Promise.all([
+    Promise.all(
+      PEOPLE.map((p) =>
+        loadPlayerBase(
+          modelUrl(`npc-${p.id}`),
+          modelUrl(p.look.sex === 'female' ? 'hair-female' : 'hair'),
+          npcKey(p.id),
+          { sex: p.look.sex },
+        ),
+      ),
+    ),
+    loadDogAsset(modelUrl('dog-cashew')).catch((err) => {
+      console.warn('[wod-sim] 강아지 모델을 못 읽음', err);
+      return null;
+    }),
+  ]);
+  if (!dog || bases.some((b) => !b)) return null;
+  return { dog };
+}
+
 export function createBoxNpcs(scene) {
   registerBoxPoses();
-  const items = {}; // id -> { built, group }
+  const items = {}; // id -> 사람 또는 강아지(build 결과). load() 뒤에 채워진다
   const root = new Group();
   root.name = 'box-npcs';
   root.visible = false;
   scene.add(root);
-
-  for (const spec of PEOPLE) items[spec.id] = buildPerson(THREE, spec);
-  items[DOG.id] = buildDog(THREE, DOG);
-  for (const b of Object.values(items)) root.add(b.group);
+  let ready = false;
 
   const ball = { seungwoo: makeBall(), jeonga: makeBall() };
   for (const o of Object.values(ball)) root.add(o);
+
+  // dogAsset: loadDogAsset 이 돌려준 것. 사람 몸 틀(loadPlayerBase 'npc-<id>')은 미리 읽혀 있어야 한다.
+  function load(dogAsset) {
+    if (ready) return;
+    for (const spec of PEOPLE) items[spec.id] = buildGlbPerson(spec);
+    items[DOG.id] = buildGlbDog(DOG, dogAsset);
+    for (const b of Object.values(items)) root.add(b.group);
+    ready = true;
+  }
 
   const a = new Vector3();
   const b2 = new Vector3();
@@ -51,8 +82,8 @@ export function createBoxNpcs(scene) {
 
   // 한 프레임. active 가 false 면 모두 숨기고 아무것도 풀지 않는다.
   function update(dt, brains, active) {
-    root.visible = active;
-    if (!active) return;
+    root.visible = active && ready;
+    if (!active || !ready) return;
     root.updateMatrixWorld(true);
     for (const n of brains.list) {
       const p = items[n.id];
@@ -86,5 +117,14 @@ export function createBoxNpcs(scene) {
     return out.set(n.x, TAG_H[id] ?? 1.9, n.z);
   }
 
-  return { root, items, update, tagPoint };
+  return {
+    root,
+    items,
+    load,
+    update,
+    tagPoint,
+    get ready() {
+      return ready;
+    },
+  };
 }

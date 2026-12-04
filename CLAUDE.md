@@ -22,7 +22,7 @@
 - 코드는 테스트와 봇으로 검증할 수 있지만 재미는 사람이 판단한다. 봇 결과나 테스트 통과만으로 STEP 완료 처리하지 않는다.
 - 테스트를 통과시키려고 기준을 약하게 만들지 않는다. 저장 호환성(localStorage 키 `wod-sim.profile`, `wod-sim.wallet`, `wod-sim.liftHistory`)을 지킨다.
 - `window.__wodSim`(개발 훅), 봇, E2E 스크립트의 기존 용도를 지킨다.
-- 새 에셋은 기존 Blender 파이프라인과 `docs/art-direction.md` 기준을 따르고, 라이선스는 `docs/assets/LICENSES.md` 에 적는다.
+- 새 에셋은 기존 Blender 파이프라인과 `docs/ART_DIRECTION.md` 기준을 따르고(옛 `docs/art-direction.md` 를 대체), 라이선스는 `docs/assets/LICENSES.md` 에 적는다. UI 기준은 `docs/UI_DESIGN_SYSTEM.md` 다. 둘 다 승인됐지만 적용은 STEP 22 이후라서 지금 화면과 3D 는 아직 옛 룩이다. 박스 NPC 와 강아지를 만든 법은 `docs/assets/npc.md`, `docs/assets/dog.md` 에 있다.
 - 먼저 기존 구현을 찾아 재사용한다.
 
 ## 구조
@@ -56,7 +56,7 @@ node scripts/review-pack.mjs <주소> [male|female]  # ChatGPT 검수용 영상�
 ```
 
 - 화면 점검 스크립트(`scripts/shot.mjs` 등)는 개발 서버를 먼저 띄우고 시스템 Chrome 으로 Playwright 를 돌린다.
-- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 21-4, 2026-12-04): Vitest 105파일 1770개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 136.8 / late 123.0 / random 131.2 / mash 0. 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
+- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 22-0, 2026-12-04): Vitest 106파일 1799개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 136.8 / late 123.0 / random 131.2 / mash 0. 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
 
 ## 개인 정보와 배포
 

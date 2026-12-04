@@ -83,7 +83,7 @@ import { attachBox } from './render/box.js';
 import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
 import { loadTownKit } from './render/real/kit.js';
 import { createWorldView } from './render/world-view.js';
-import { createBoxNpcs } from './render/box-npcs.js';
+import { createBoxNpcs, loadBoxNpcAssets } from './render/box-npcs.js';
 import { createTalkHud } from './hud/talk.js';
 import { createCharacterCreator } from './hud/creator.js';
 import { createHud } from './hud/hud.js';
@@ -1302,10 +1302,11 @@ async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
   const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
-  const [base, baseF, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] =
+  const [base, baseF, npcAssets, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] =
     await Promise.all([
       loadPlayerBase(url('athlete'), url('hair')),
       loadPlayerBase(url('athlete-female'), url('hair-female'), 'female'),
+      loadBoxNpcAssets(url), // 박스 NPC 몸(사람 넷, 강아지). 못 읽으면 NPC 없이 돈다
       loadModel(url('barbell')),
       loadModel(url('rowing')),
       loadModel(url('platform')),
@@ -1322,6 +1323,7 @@ async function load() {
   game.model.box = box;
   // 여자 모델을 못 읽어도 남자 몸으로 돈다(createPlayer 가 읽힌 틀로 고른다). 둘 다 못 읽으면 선수 없이 돈다.
   if (base || baseF) mountPlayer(lookFrom(game.profile, game.wallet));
+  if (npcAssets) boxNpcs.load(npcAssets.dog);
   if (barbell) {
     view.scene.add(barbell.scene);
     // GLB 에 구워진 원판 대신 패널에서 정한 원판을 실제 모양으로 끼운다

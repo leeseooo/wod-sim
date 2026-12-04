@@ -1,8 +1,9 @@
-// 박스 NPC(사람 다섯과 강아지) 점검: 개발 서버를 띄우고 스크린샷을 찍는다.
-//   line  6명 나란히 서 있기
+// 박스 NPC(사람 넷과 강아지) 점검: 개발 서버를 띄우고 스크린샷을 찍는다.
+//   line  5명 나란히 서 있기
 //   face-<id>  한 명씩 얼굴 가까이
 //   walk-<id>  걷는 몇 프레임(옆모습)
-//   dog-<anim> 강아지 서기, 걷기, 앉기
+//   pose-<anim>  사람 넷이 같은 동작(서기, 쪼그리기, 쉬기, 앉아 치기, 말하기)
+//   dog-<name> 강아지 서기, 걷기, 꼬리와 고개
 // 사용: node scripts/people-shots.mjs [출력폴더]   (워크트리 루트에서)
 // 삼각형 수, 드로우콜 수, 키(m)도 출력한다. 이미 개발 서버가 PORT 에 떠 있으면 그것을 쓴다.
 import { spawn } from 'node:child_process';
@@ -59,7 +60,7 @@ try {
   const ids = await page.evaluate(() => window.__people.mods.data.ALL_NPCS.map((n) => n.id));
   const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
 
-  // 6명 나란히
+  // 5명 나란히
   const line = await page.evaluate(() => {
     const P = window.__people;
     P.resize(1400, 700);
@@ -90,7 +91,9 @@ try {
       P.spawn([spec], 1);
       P.setPose({ anim: 'idle' });
       const b = P.state.people[0];
-      const h = b.rig.joints.head;
+      b.group.updateMatrixWorld(true);
+      const hv = b.rig.head.getWorldPosition(new P.THREE.Vector3());
+      const h = [hv.x, hv.y, hv.z];
       const dog = spec.kind === 'dog';
       const near = dog ? 0.75 : 0.95;
       P.cam(
@@ -126,17 +129,50 @@ try {
     }
   }
 
-  // 강아지 자세
-  for (const anim of ['idle', 'walk', 'sit']) {
-    await page.evaluate((anim) => {
-      const P = window.__people;
-      P.resize(800, 600);
-      P.spawn([P.mods.data.DOG], 1);
-      P.setPose({ anim, speed: 0.8 });
-      P.cam([0.9, 0.45, 0.9], [0, 0.27, 0.03], 32);
-      P.step(40, 1 / 30);
-    }, anim);
-    await shot(`dog-${anim}`);
+  // 사람 동작: 넷이 같은 동작으로 나란히
+  const POSES = {
+    idle: { anim: 'idle' },
+    squat: { anim: 'squat', u: 0.5 },
+    rest: { anim: 'rest' },
+    sitType: { anim: 'sitType' },
+    talk: { anim: 'idle', talk: 1 },
+  };
+  for (const [name, pose] of Object.entries(POSES)) {
+    await page.evaluate(
+      ([pose]) => {
+        const P = window.__people;
+        P.resize(1200, 700);
+        P.spawn(P.mods.data.PEOPLE, 1.1);
+        P.light(1.2);
+        P.setPose(pose);
+        P.cam([0, 1.0, 4.6], [0, 0.85, 0], 32);
+        P.step(40, 1 / 30);
+      },
+      [pose],
+    );
+    await shot(`pose-${name}`);
+  }
+
+  // 강아지: 서기, 걷기, 꼬리와 고개
+  const DOG_POSES = {
+    idle: { anim: 'idle' },
+    walk: { anim: 'walk', speed: 0.7 },
+    look: { anim: 'idle', wag: 1, lookYaw: 0.7, lookPitch: 0.5, pant: 0.7 },
+  };
+  for (const [name, pose] of Object.entries(DOG_POSES)) {
+    await page.evaluate(
+      ([pose]) => {
+        const P = window.__people;
+        P.resize(800, 600);
+        P.spawn([P.mods.data.DOG], 1);
+        P.light(1.2);
+        P.setPose(pose);
+        P.cam([0.9, 0.45, 0.9], [0, 0.27, 0.03], 32);
+        P.step(40, 1 / 30);
+      },
+      [pose],
+    );
+    await shot(`dog-${name}`);
   }
   console.log('저장 위치', OUT);
 } finally {

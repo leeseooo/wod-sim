@@ -36,6 +36,18 @@ describe('선수 look 값', () => {
     expect(HAIR_STYLES).toContain(DEFAULT_LOOK.hair.style);
   });
 
+  it('소매와 바지 길이는 기본이 반팔 반바지이고 허용 값만 받는다', () => {
+    const D = normalizeLook();
+    expect(D.sleeve).toBe('short');
+    expect(D.legs).toBe('short');
+    const L = normalizeLook({ sleeve: 'long', legs: 'long' });
+    expect(L.sleeve).toBe('long');
+    expect(L.legs).toBe('long');
+    const bad = normalizeLook({ sleeve: 'tank', legs: 3 });
+    expect(bad.sleeve).toBe('short');
+    expect(bad.legs).toBe('short');
+  });
+
   it('normalizeLook 은 새 객체를 돌려준다(기본값을 공유하지 않는다)', () => {
     const a = normalizeLook();
     a.top.color = 1;

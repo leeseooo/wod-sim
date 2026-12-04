@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PEOPLE } from '../../data/people.js';
-import { bodyDims } from './dims.js';
+import { poseDims } from './dims.js';
 import { BASE_POSES, PoseBuf } from './poses.js';
 import { BOX_POSES, registerBoxPoses, restPose, sitTypePose, squatPose } from './poses-box.js';
 
 const ctxOf = (spec, over = {}) => ({
   t: 3.1,
   dt: 1 / 60,
-  d: bodyDims(spec),
+  d: poseDims(spec),
   phase: 0,
   speed: 0,
   gait: spec.gait,
@@ -76,7 +76,7 @@ describe('박스 동작 값', () => {
   it('앉아 타자: 골반이 의자 높이까지 내려가고 허벅지가 앞을 향한다', () => {
     const spec = PEOPLE[3];
     const buf = run(sitTypePose, spec);
-    const d = bodyDims(spec);
+    const d = poseDims(spec);
     expect(d.hipY + buf.pos.get('pelvis')[1]).toBeCloseTo(0.52, 2);
     expect(buf.rot.get('hipL')[0]).toBeLessThan(-1.3);
     expect(buf.rot.get('kneeL')[0]).toBeGreaterThan(1.3);

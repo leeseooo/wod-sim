@@ -3,6 +3,8 @@
 //
 // await loadPlayerBase(url, hairUrl, sex)  // 성별마다 한 번만 읽는다(sex 생략은 'male'). 읽은 GLB 를 틀로 두고 선수마다 복제한다
 // const player = createPlayer(look)        // 동기. look 은 look.js 참고. 틀을 읽기 전에 부르면 던진다
+// await loadPlayerBase(url, hairUrl, 'npc-jeonga', { sex: 'female' })  // 박스 NPC 몸(scripts/blender/prep_npc.py). 키를 따로 줘서 틀을 하나 더 둔다
+// const npc = createPlayer(look, 'npc-jeonga')                         // 그 틀로 만든다. 옷, 피부, 머리카락은 선수와 같은 길이다
 // scene.add(player.scene)                  // GLTF 의 scene 과 같은 자리다. createRig(player.scene) 이 그대로 돈다
 // applyLook(player, newLook)               // 색은 덧칠하고, 옷 모양이나 머리 모양이 바뀌면 그 메시만 바꾼다
 // playerNeedsRebuild(player, newLook)      // 성별이 바뀌어 다른 모델이 필요하면 true. 부르는 쪽이 선수를 새로 만들고 리그를 다시 뜬다
@@ -23,28 +25,31 @@ import { smoothNormals } from './shell.js';
 
 export { DEFAULT_LOOK, HAIR_STYLES, SEXES, normalizeLook } from './look.js';
 
-// 읽은 틀(성별마다): { sex, scene, body, source, anatomy, headInverse, hairScene, clothes, hair, skinProfile }
+// 읽은 틀(키마다): { sex, scene, body, source, anatomy, headInverse, hairScene, clothes, hair, skinProfile }
+// 키는 'male', 'female'(선수 몸)이거나 박스 NPC 몸 이름('npc-jeonga' 등)이다.
 const bases = { male: null, female: null };
 const loadings = { male: null, female: null };
 
-// 틀을 읽어 둔다. 성별마다 여러 번 불러도 한 번만 읽는다. 몸을 읽지 못하면 null, 머리카락만 못 읽으면 머리 없이 돈다.
-export function loadPlayerBase(url, hairUrl, sex = 'male') {
-  if (!loadings[sex]) {
-    loadings[sex] = Promise.all([loadModel(url), hairUrl ? loadModel(hairUrl) : null]).then(
+// 틀을 읽어 둔다. 키마다 여러 번 불러도 한 번만 읽는다. 몸을 읽지 못하면 null, 머리카락만 못 읽으면 머리 없이 돈다.
+// 키가 'male', 'female' 이 아니면 opt.sex 로 피부 셰이더 기준과 머리카락 성별을 정한다(생략은 'male').
+export function loadPlayerBase(url, hairUrl, key = 'male', opt = {}) {
+  if (!loadings[key]) {
+    const sex = key === 'male' || key === 'female' ? key : (opt.sex ?? 'male');
+    loadings[key] = Promise.all([loadModel(url), hairUrl ? loadModel(hairUrl) : null]).then(
       ([gltf, hair]) => {
         if (!gltf) return null;
         try {
-          bases[sex] = prepareBase(sex, gltf.scene, hair?.scene ?? null);
+          bases[key] = prepareBase(sex, gltf.scene, hair?.scene ?? null);
         } catch (err) {
           // 읽었지만 쓸 수 없는 모양이면 못 읽은 것으로 친다(여자 모델이면 남자 몸으로 돈다)
-          console.warn(`[wod-sim] 선수 모델을 쓸 수 없음: ${sex}`, err);
-          bases[sex] = null;
+          console.warn(`[wod-sim] 선수 모델을 쓸 수 없음: ${key}`, err);
+          bases[key] = null;
         }
-        return bases[sex];
+        return bases[key];
       },
     );
   }
-  return loadings[sex];
+  return loadings[key];
 }
 
 // 미리보기처럼 main 보다 먼저 틀이 필요한 쪽이 쓴다. 이미 읽는 중이면 그 약속을 같이 기다린다.
@@ -139,8 +144,15 @@ function prepareBase(sex, scene, hairScene) {
   };
 
   const headIdx = skeleton.bones.findIndex((b) => b.name === 'Head');
-  // 묶는 자세의 월드 좌표 -> Head 뼈 로컬 좌표. 머리카락 GLB 는 같은 월드 좌표로 구워져 있다.
-  const headInverse = skeleton.boneInverses[headIdx].clone();
+  // 묶는 자세의 월드 좌표 -> Head 뼈 로컬 좌표. 머리카락 GLB 는 선수 몸(키 1.81 m, 여자 1.767 m)의 월드 좌표로 구워져 있다.
+  // 박스 NPC 몸은 키에 맞춰 뼈와 몸을 균일하게 키웠고(Armature 속성 npc_scale), 머리카락도 같은 배율로 키워 얹는다.
+  let npcScale = 1;
+  scene.traverse((o) => {
+    if (typeof o.userData?.npc_scale === 'number') npcScale = o.userData.npc_scale;
+  });
+  const headInverse = skeleton.boneInverses[headIdx]
+    .clone()
+    .multiply(new THREE.Matrix4().makeScale(npcScale, npcScale, npcScale));
 
   return {
     sex,
@@ -295,10 +307,11 @@ function stats(player) {
   player.vertices = verts;
 }
 
-export function createPlayer(look) {
+// key 를 주면 그 틀(박스 NPC 몸)로 만든다. 생략하면 look.sex 에 맞는 선수 몸이다.
+export function createPlayer(look, key) {
   const L = normalizeLook(look);
-  const modelSex = modelSexFor(L.sex);
-  const base = modelSex && bases[modelSex];
+  const modelSex = key ? (bases[key]?.sex ?? null) : modelSexFor(L.sex);
+  const base = key ? bases[key] : modelSex && bases[modelSex];
   if (!base) throw new Error('[player] loadPlayerBase 를 먼저 기다려야 한다');
   const scene = cloneSkinned(base.scene);
   scene.name = 'player';

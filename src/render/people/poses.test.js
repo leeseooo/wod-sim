@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PEOPLE } from '../../data/people.js';
-import { bodyDims } from './dims.js';
+import { poseDims } from './dims.js';
 import { PoseBuf, blendBufs, solveLegs, stepHalf, walkRate } from './poses.js';
 
-const d = bodyDims(PEOPLE[0]);
+const d = poseDims(PEOPLE[0]);
 
 // 풀이로 나온 각도에서 발목 위치(앞쪽 z, 높이 y)를 되짚는다
 function footOf(res, side) {
