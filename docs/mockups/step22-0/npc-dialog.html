@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>NPC 대화 시안</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="mock.css" />
+    <style>
+      /* 대화 중에는 HUD 를 접고 대화창만 남긴다. 이름은 판 위에 걸치고, 말하는 사람 머리 위에는 화살표만 둔다.
+         글은 두 문장 이하, 다음은 키 칩 하나 */
+      .bars::before, .bars::after { content: ''; position: absolute; left: 0; right: 0; height: 44px; background: rgba(8,12,24,.82); }
+      .bars::before { top: 0; }
+      .bars::after { bottom: 0; }
+      .bars { position: absolute; inset: 0; pointer-events: none; }
+      .tagnpc { left: 826px; top: 158px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .tagnpc .arrow { width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 12px solid var(--sky);
+        filter: drop-shadow(0 3px 0 rgba(0,0,0,.5)); }
+      .place { left: 24px; top: 56px; }
+      .dlg { left: 50%; bottom: 62px; transform: translateX(-50%); width: 700px; }
+      .dlg .pi { padding: 26px 24px 14px 24px; }
+      .dlg .who { position: absolute; left: -8px; top: -16px; z-index: 2; }
+      .dlg .who .tag { height: 32px; padding: 0 18px; font-size: var(--fs-body); font-weight: 800; }
+      .dlg .line { font-size: 26px; font-weight: 700; line-height: 1.35; min-height: 38px; }
+      .dlg .meta { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+      .dots { display: flex; gap: 6px; }
+      .dots i { width: 22px; height: 6px; background: var(--ink-700); display: block; }
+      .dots i.on { background: var(--sky); }
+      .acts { display: flex; align-items: center; gap: 16px; font-size: var(--fs-label); font-weight: 800; color: var(--paper-dim); }
+      .acts span { display: inline-flex; align-items: center; gap: 8px; }
+      .acts .go { color: var(--paper); }
+    </style>
+  </head>
+  <body>
+    <div class="stage" style="--bg: url('../../assets/step22-0/lookdev/08-box-npc-and-player-b.png')">
+      <div class="vig"></div>
+      <div class="bars"></div>
+
+      <div class="abs place">
+        <span class="tag" style="--c: var(--sky)"><i data-i="box"></i>박스 안</span>
+      </div>
+
+      <div class="abs tagnpc">
+        <span class="arrow"></span>
+      </div>
+
+      <div class="abs panel dlg" style="--accent: var(--sky)">
+        <div class="who"><span class="tag solid" style="--c: var(--sky)"><i data-i="chat"></i>상현</span></div>
+        <div class="pi">
+          <div class="line">오늘 좀 피곤해보이는데요?</div>
+          <div class="meta">
+            <div class="dots"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+            <div class="acts">
+              <span class="go"><span class="keycap" style="--cap: var(--sky)">E</span>다음</span>
+              <span><span class="keycap" style="--cap: var(--paper-dim)">ESC</span>끝내기</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+  </body>
+</html>

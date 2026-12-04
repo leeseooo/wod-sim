@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>WOD HUD 시안</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="mock.css" />
+    <style>
+      /* 6칸 배치(UI_DESIGN_SYSTEM.md 9장): 왼쪽 위 운동, 가운데 위 타이머(주인공), 오른쪽 위 점수,
+         왼쪽 아래 스태미나, 가운데 아래 박자 줄과 판정 */
+      .ex { left: 24px; top: 20px; }
+      .ex .pi { padding: 12px 22px 14px 16px; min-width: 232px; }
+      .ex .name { display: flex; align-items: center; gap: 10px; font: 800 var(--fs-title) / 1 var(--font-num); letter-spacing: 0.02em; text-transform: uppercase; }
+      .ex .name .ic { color: var(--go); width: 28px; height: 28px; }
+      .ex .count { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+      .ex .count .now { font-size: var(--fs-display); color: var(--paper); }
+      .ex .count .max { font-size: var(--fs-h2); color: var(--paper-dim); }
+      .ex .w { margin-top: 8px; display: flex; gap: 8px; }
+      .clock { left: 50%; top: 14px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .clock .t { font-size: var(--fs-hero); color: var(--hot); text-shadow: 0 4px 0 rgba(0,0,0,.55); letter-spacing: 0.02em; }
+      .clock .sub { display: flex; gap: 8px; }
+      .score { right: 24px; top: 20px; text-align: right; }
+      .score .pi { padding: 12px 20px 14px 22px; min-width: 190px; }
+      .score .big { font-size: var(--fs-display); color: var(--go); }
+      .score .big small { font: 800 var(--fs-label) / 1 var(--font-num); color: var(--paper-dim); margin-left: 6px; }
+      .score .best { margin-top: 8px; }
+      .score .best .row { display: flex; justify-content: space-between; font: 700 var(--fs-caption) / 1 var(--font-ui); color: var(--paper-dim); margin-bottom: 5px; }
+      .stam { left: 24px; bottom: 26px; width: 240px; }
+      .stam .pi { padding: 10px 16px 12px 14px; }
+      .stam .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font: 800 var(--fs-label) / 1 var(--font-num); letter-spacing: .06em; }
+      .stam .row .ic { color: var(--mint); }
+      .stam .row b { color: var(--mint); font-size: var(--fs-h2); }
+      /* 박자 줄: 오른쪽에서 음표가 흘러와 가운데 링에서 만난다. 링 폭은 판정 구간 폭과 같은 비율 */
+      .lane { left: 50%; bottom: 30px; width: 560px; height: 64px; transform: translateX(-50%); }
+      .lane .pi { height: 64px; padding: 0; background: rgba(14, 20, 38, 0.9); overflow: hidden; }
+      .lane .pi::before { background: var(--go); }
+      .lane .ring { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%;
+        border: 4px solid var(--go); box-shadow: 0 0 0 3px rgba(255,210,63,.25), inset 0 0 0 3px rgba(255,210,63,.18); }
+      .lane .note { position: absolute; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: var(--paper);
+        box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+      .lane .note.hit { background: var(--go); }
+      .lane .tick { position: absolute; top: 12px; bottom: 12px; width: 2px; background: rgba(255,255,255,.08); }
+      .judge { left: calc(50% + 200px); bottom: 112px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .judge .word { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-display); color: var(--go);
+        text-shadow: 0 4px 0 rgba(0,0,0,.55), 0 0 18px rgba(255,210,63,.55); letter-spacing: .04em; }
+      .judge .word .ic { width: 34px; height: 34px; }
+      .combo { left: 28px; bottom: 92px; display: flex; align-items: center; gap: 8px; }
+      .combo .ic { width: 34px; height: 34px; color: var(--go); filter: drop-shadow(0 3px 0 rgba(0,0,0,.5)); }
+      .combo .x { font-size: var(--fs-display); color: var(--go); text-shadow: 0 4px 0 rgba(0,0,0,.55); }
+      .combo .cap { font: 800 var(--fs-label) / 1 var(--font-num); letter-spacing: .08em; color: var(--paper-dim); align-self: flex-end; margin-bottom: 6px; }
+      .spacekey { left: calc(50% + 300px); bottom: 38px; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: var(--fs-label); }
+      .menu { right: 24px; bottom: 26px; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: var(--fs-label); }
+    </style>
+  </head>
+  <body>
+    <div class="stage" style="--bg: url('../../assets/step22-0/lookdev/03-box-deadlift-lockout-b.png')">
+      <div class="vig"></div>
+
+      <div class="abs panel glass ex" style="--accent: var(--go)">
+        <div class="pi">
+          <div class="name"><i data-i="barbell"></i>Deadlift</div>
+          <div class="count"><span class="num now">7</span><span class="num max">/ 10</span></div>
+          <div class="w">
+            <span class="tag" style="--c: var(--paper-dim)">60 KG</span>
+            <span class="tag" style="--c: var(--hot)">노렙 1</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs clock">
+        <span class="num t">08:42</span>
+        <div class="sub">
+          <span class="tag solid" style="--c: var(--paper)">ROUND <span class="num" style="font-size:16px">2</span></span>
+          <span class="tag" style="--c: var(--sky)">시간 x<span class="num" style="font-size:16px">5</span></span>
+        </div>
+      </div>
+
+      <div class="abs panel glass score" style="--accent: var(--go)">
+        <div class="pi">
+          <div class="big"><span class="num">1,240</span><small>PT</small></div>
+          <div class="best">
+            <div class="row"><span>BEST 1,602</span><span>77%</span></div>
+            <div class="gauge" style="--v:77%;--fill:var(--violet)"><i></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs panel glass stam" style="--accent: var(--mint)">
+        <div class="pi">
+          <div class="row"><span style="display:flex;align-items:center;gap:6px"><i data-i="bolt"></i>STAMINA</span><b class="num">72</b></div>
+          <div class="gauge" style="--v:72%;--fill:var(--mint)"><i></i></div>
+        </div>
+      </div>
+
+      <div class="abs judge">
+        <span class="num word"><i data-i="star"></i>PERFECT</span>
+      </div>
+
+      <div class="abs combo">
+        <i data-i="flame"></i><span class="num x">x12</span><span class="cap">COMBO</span>
+      </div>
+
+      <div class="abs panel lane" style="--accent: var(--go)">
+        <div class="pi">
+          <div class="tick" style="left:25%"></div><div class="tick" style="left:75%"></div>
+          <div class="ring"></div>
+          <div class="note hit" style="left: calc(50% - 11px)"></div>
+          <div class="note" style="left: calc(50% + 120px)"></div>
+          <div class="note" style="left: calc(50% + 232px); opacity:.7"></div>
+        </div>
+      </div>
+
+      <div class="abs spacekey shadowtext"><span class="keycap" style="min-width:76px">SPACE</span>누르기</div>
+      <div class="abs menu shadowtext"><span class="keycap" style="--cap: var(--paper-dim)">TAB</span>메뉴</div>
+    </div>
+    <script src="icons.js"></script>
+  </body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>월드 HUD 시안</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="mock.css" />
+    <style>
+      /* 6칸 배치(UI_DESIGN_SYSTEM.md 9장): 왼쪽 위 장소와 지도, 가운데 위 목표, 오른쪽 위 돈과 레벨,
+         왼쪽 아래 조작, 가운데 아래 프롬프트 */
+      .place { left: 24px; top: 20px; display: flex; gap: 8px; align-items: center; }
+      .map { left: 24px; top: 58px; width: 132px; height: 132px; }
+      .map .pi { padding: 0; width: 132px; height: 132px; overflow: hidden; background: #1d2a3f; }
+      .map .road { position: absolute; background: #3b4d6b; }
+      .map .block { position: absolute; background: #27384f; }
+      .map .here { position: absolute; left: 62px; top: 62px; width: 0; height: 0;
+        border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 16px solid var(--go);
+        transform: rotate(40deg); filter: drop-shadow(0 2px 0 rgba(0,0,0,.5)); }
+      .map .goal { position: absolute; left: 96px; top: 24px; width: 12px; height: 12px; background: var(--sky);
+        transform: rotate(45deg); box-shadow: 0 0 0 3px rgba(111,182,242,.35); }
+      .map .cap { position: absolute; left: 8px; bottom: 6px; font-size: var(--fs-caption); font-weight: 700; color: var(--paper-dim); }
+      .goalbar { left: 50%; top: 20px; transform: translateX(-50%); }
+      .goalbar .pi { display: flex; align-items: center; gap: 12px; padding: 10px 26px 10px 16px; }
+      .goalbar .main { font-size: var(--fs-h2); font-weight: 800; line-height: 1.1; }
+      .goalbar .sub { font-size: var(--fs-caption); font-weight: 600; color: var(--paper-dim); margin-top: 3px; }
+      .wallet { right: 24px; top: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+      .wallet .row { display: flex; align-items: center; gap: 8px; }
+      .wallet .yen { font-size: 30px; color: var(--go); text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+      .lv { width: 150px; }
+      .lv .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+      .lv .lvnum { font-size: 22px; color: var(--violet); text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+      .lv .xp { font-size: var(--fs-caption); font-weight: 700; color: var(--paper-dim); }
+      .ctrl { left: 24px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; }
+      .ctrl .row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-label); font-weight: 800; }
+      .ctrl .keys { display: flex; gap: 4px; }
+      .door { left: 50%; bottom: 40px; transform: translateX(-50%); }
+      .wp { left: 675px; top: 456px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .wp .dia { width: 30px; height: 30px; background: var(--go); transform: rotate(45deg); display: grid; place-items: center;
+        box-shadow: 0 4px 0 rgba(0,0,0,.4); }
+      .wp .dia .ic { transform: rotate(-45deg); color: var(--ink-950); width: 18px; height: 18px; }
+      .wp .stem { width: 3px; height: 26px; background: linear-gradient(var(--go), transparent); }
+    </style>
+  </head>
+  <body>
+    <div class="stage" style="--bg: url('../../assets/step22-0/lookdev/01-town-box-door-b.png')">
+      <div class="vig"></div>
+
+      <div class="abs place">
+        <span class="tag" style="--c: var(--sky)"><i data-i="box"></i>박스 앞</span>
+        <span class="tag"><i data-i="clock"></i><span class="num" style="font-size:18px">07:40</span></span>
+        <span class="tag" style="--c: var(--violet)">DAY <span class="num" style="font-size:18px">3</span></span>
+      </div>
+
+      <div class="abs panel map" style="--accent: var(--sky)">
+        <div class="pi">
+          <div class="block" style="left:8px;top:8px;width:42px;height:34px"></div>
+          <div class="block" style="left:64px;top:8px;width:56px;height:34px"></div>
+          <div class="block" style="left:8px;top:84px;width:42px;height:40px"></div>
+          <div class="block" style="left:78px;top:76px;width:42px;height:48px"></div>
+          <div class="road" style="left:0;top:50px;width:132px;height:20px"></div>
+          <div class="road" style="left:52px;top:0;width:12px;height:132px"></div>
+          <div class="goal"></div>
+          <div class="here"></div>
+          <div class="cap">가상 지도</div>
+        </div>
+      </div>
+
+      <div class="abs panel glass goalbar" style="--accent: var(--mint)">
+        <div class="pi">
+          <span style="color:var(--mint)"><i data-i="pin"></i></span>
+          <div>
+            <div class="main">박스 입구</div>
+            <div class="sub">도착했어요</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs wallet">
+        <div class="row"><span class="num yen">31,000<small style="font:800 16px/1 var(--font-ui);margin-left:4px">원</small></span></div>
+        <div class="panel glass lv" style="--accent: var(--violet)">
+          <div class="pi" style="padding:8px 12px 10px">
+            <div class="top"><span class="num lvnum">LV 4</span><span class="xp">XP 62%</span></div>
+            <div class="gauge" style="--v:62%;--fill:var(--violet)"><i></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs wp">
+        <div class="dia"><i data-i="box"></i></div>
+        <div class="stem"></div>
+      </div>
+
+      <div class="abs ctrl shadowtext">
+        <div class="row"><span class="keys"><span class="keycap">←</span><span class="keycap">↑</span><span class="keycap">↓</span><span class="keycap">→</span></span>걷기</div>
+        <div class="row"><span class="keycap" style="--cap: var(--paper)">SHIFT</span>뛰기</div>
+      </div>
+
+      <div class="abs panel prompt door" style="--accent: var(--go)">
+        <div class="pi"><span class="keycap" style="min-width:40px;height:40px;font-size:22px">E</span>들어가기<i data-i="door"></i></div>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+  </body>
+</html>

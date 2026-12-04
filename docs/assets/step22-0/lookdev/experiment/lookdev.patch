@@ -1,0 +1,26 @@
+diff --git a/src/main.js b/src/main.js
+index d0a93fe..c03eb59 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1786,6 +1786,21 @@ if (DEV) {
+     playerLook: () => ({ ...game.model.player?.look }),
+   });
+   window.__wodSim = hooks;
++  // 룩 실험(STEP 22-0 증거용, 임시 워크트리 전용): 룩 B 를 page.evaluate 로 켜고 끌 수 있게 핸들만 내보낸다.
++  window.__lookdev = {
++    THREE,
++    view,
++    scene: view.scene,
++    renderer: view.renderer,
++    camera: view.camera,
++    canvas,
++    game,
++    draw,
++    worldView,
++    boxNpcs,
++    wod,
++    SCENE_WORLD,
++  };
+ }
+ 
+ applyScene(SCENE_WORLD); // 시작은 월드(집, 침대 옆)
