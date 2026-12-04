@@ -1,10 +1,10 @@
 // 조작 S(스페이스 박자 맞추기) 봇: 렌더 없이 코어만으로 12분을 돌려 점수를 비교한다. 시드 고정, 벽시계 없음.
-// 봇은 막대(w.cmd)를 읽고 스페이스를 톡 누른다(TAP_STEPS 걸음 쥐었다 뗀다).
+// 봇은 막대(w.cmd)를 읽고 스페이스를 톡 누른다(TAP_STEPS 걸음 쥐었다 뗀다). 동작이 시작되면 후속 박(STEP 21-3)도 읽고 같은 방식으로 친다.
 //
-//   exact   정확한 봇: 막대가 완벽 구간 가운데에 닿을 때 누른다(상한 기준).
+//   exact   정확한 봇: 막대와 후속 박이 완벽 구간 가운데에 닿을 때 누른다(상한 기준).
 //   human   사람 봇: 가운데에서 ±60ms 가우시안 잡음. 반응 지연은 미리 예상해 누르는 것으로 상쇄된다고 본다.
 //   late    굼뜬 봇: 늘 좋음 구간의 끝자락에서 누른다(느리지만 동작은 나간다).
-//   random  무작위 봇: 막대를 보지 않고 0.3~1.3 초 사이 아무 때나 한 번 톡 누른다.
+//   random  무작위 봇: 막대를 보지 않고 0.3~1.3 초 사이 아무 때나 한 번 톡 누른다(후속 박은 우연히만 맞는다).
 //   mash    연타 봇: 4 걸음마다 톡 누른다(늘 일찍이라 렙이 없다).
 
 import { cmdTotals, createWod, startPractice, startWod, stepWod, wodScore } from '../core/wod.js';
@@ -33,11 +33,22 @@ export function createBeatBot(kind, { seed = 1 } = {}) {
   let target = null; // 이번 막대에서 누를 위치(0..1)
   let prevFill = 0;
   let nextRandom = 0;
+  let noteKey = ''; // 이번에 노리는 후속 박(동작 번호:박 번호)
+  let noteTarget = 0;
+  let lastPos = 0; // 진행률 속도를 재려고 지난 걸음의 위치를 기억한다
+  let posRate = 0.9;
 
   function pickTarget(b) {
     if (kind === 'late') return Math.min(LATE_MAX, b.win.goodEnd + 0.01);
     const off = kind === 'human' ? gauss(rng) * HUMAN_SIGMA_SEC * b.rate : 0;
     return Math.min(0.99, Math.max(0.1, b.win.center + off));
+  }
+
+  // 후속 박을 누를 진행률 위치. 잡음은 시간(초)으로 정해 진행률 속도를 곱한다.
+  function pickNoteTarget(b, n) {
+    if (kind === 'late') return Math.min(0.995, b.win.goodEnd - 0.02);
+    const off = kind === 'human' ? gauss(rng) * HUMAN_SIGMA_SEC * Math.max(0.3, posRate) : 0;
+    return n.at + off;
   }
 
   const bot = {
@@ -58,7 +69,24 @@ export function createBeatBot(kind, { seed = 1 } = {}) {
             holdLeft = TAP_STEPS - 1;
             nextRandom = (w.clock.real ?? w.clock.t) + RANDOM_MIN_SEC + rng() * RANDOM_SPAN_SEC;
           }
+        } else if (w.cmd.state === 'act') {
+          const b = w.cmd;
+          if (b.pos > lastPos) posRate = (b.pos - lastPos) / DT;
+          lastPos = b.pos;
+          const n = b.notes[b.ni];
+          if (n && b.win) {
+            const key = `${b.nth}:${b.ni}`;
+            if (key !== noteKey) {
+              noteKey = key;
+              noteTarget = pickNoteTarget(b, n);
+            }
+            if (b.pos >= noteTarget) {
+              raw = true;
+              holdLeft = TAP_STEPS - 1;
+            }
+          }
         } else {
+          lastPos = 0;
           const b = w.cmd;
           if (b.state !== 'bar' || b.fill < prevFill) {
             fired = false;

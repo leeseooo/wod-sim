@@ -7,6 +7,10 @@
 //   - 구간이 넓다. 완벽 구간 둘레에 좋음 구간이 있어 대충 맞춰도 거의 정상 속도다.
 //   - 잠김이 없다. 좋음 구간보다 일찍 누르면 동작 없이 막대가 잠깐 멈췄다 처음부터 찬다(연타하면 늘 일찍이라 렙이 없다).
 // 실력 차이는 세 곳에서 난다: 타이밍(완벽 1.12 배, 늦으면 0.85 배), 무게(무거우면 창이 좁다), 피로(지치면 창이 좁고 막대가 느리다).
+// STEP 21-3: 한 동작이 한 박이 아니라 여러 박이다. 첫 박은 위처럼 막대(시간)를 맞춰 동작을 시작하고,
+// 동작이 도는 동안 진행률(0..1) 위에 후속 박이 줄을 선다(운동 단위마다 자리와 개수가 다르고 반복마다 패턴이 번갈아 간다).
+// 후속 박도 같은 판정(perfect, good, late)이고 실패(너무 이름, 놓침)는 늦음과 같은 배율(0.85)일 뿐이다. 노렙은 없다.
+// perfect 나 good 이 이어지면 콤보가 쌓이고 콤보만큼 동작이 빨라진다(상한이 있다). 숙련이 높으면 창이 넓고 상한이 높다.
 // 코어에는 기존 입력(press/pull)을 대신 만들어 주고, 속도와 힘은 limits 로 넘긴다. 코어는 이 모듈을 모른다.
 // 판정 통계(stats)의 모양은 조작 C 와 같아서 기술 점수(formScore)와 판 전체 합산(cmdBank)을 그대로 쓴다.
 
@@ -30,6 +34,12 @@ export function createBeat() {
   return {
     state: 'idle', // idle(받을 수 없음) | bar(막대가 찬다) | wait(일찍 눌러 멈춤) | act(동작 중)
     unit: null,
+    notes: [], // 이번 동작의 후속 박 [{ at, kind }] (kind 는 판정 뒤에 채운다). 동작이 끝나도 다음 동작이 시작할 때까지 남는다
+    ni: 0, // 다음에 칠 후속 박의 자리
+    pos: 0, // 동작 진행률 0..1(후속 박이 서는 자리)
+    nth: 0, // 지금까지 시작한 동작 수(패턴이 번갈아 가는 기준)
+    combo: 0, // perfect 나 good 이 이어진 수
+    comboBest: 0,
     fill: 0, // 막대가 찬 정도 0..1
     rate: 0, // 막대가 차는 속도(초당 fill). 봇이 앞서 누를 때 읽는다
     wait: 0, // 멈춰 있을 남은 시간(초)
@@ -48,11 +58,11 @@ export function createBeat() {
 
 // 이 단위의 창. lim 은 stamina.limits, loadRel 은 선수가 느끼는 상대 중량(0..1, 데드리프트만 쓴다).
 // 지치면(windowMul) 좁아지고, 무거우면(loadSens) 좁아진다.
-export function beatWindow(unit, lim, loadRel = 0) {
+export function beatWindow(unit, lim, loadRel = 0, skill = 0) {
   const u = BEAT_UNITS[unit];
   const fatigueMul = lim?.windowMul ?? 1;
   const weightMul = 1 - BEAT_TUNE.weightNarrow * clamp01(loadRel) * u.loadSens;
-  const k = fatigueMul * weightMul;
+  const k = fatigueMul * weightMul * (1 + BEAT_TUNE.skillWiden * clamp01(skill));
   const perfectHalf = Math.max(BEAT_TUNE.minHalf, BEAT_TUNE.perfectHalf * k);
   const goodHalf = Math.max(perfectHalf + BEAT_TUNE.minHalf, BEAT_TUNE.goodHalf * k);
   const c = BEAT_TUNE.center;
@@ -81,10 +91,70 @@ export function judgeBeat(p, win) {
 
 const STAT_OF = { perfect: 'perfect', good: 'good', late: 'bad', early: 'early', miss: 'miss' };
 
-function note(b, kind, q) {
-  b.last = { kind, q };
-  b.stats[STAT_OF[kind]] += 1;
+// stat: 판정 통계에 세는 칸(기본은 종류대로). 후속 박의 early 는 기술 점수에 들어가도록 bad 로 센다.
+function note(b, kind, q, stat = STAT_OF[kind]) {
   b.streak = kind === 'perfect' ? b.streak + 1 : 0;
+  b.combo = kind === 'perfect' || kind === 'good' ? b.combo + 1 : 0;
+  b.comboBest = Math.max(b.comboBest, b.combo);
+  b.last = { kind, q, combo: b.combo };
+  b.stats[stat] += 1;
+}
+
+// 콤보 보너스 배율. 숙련(0..1)이 높으면 상한이 높다.
+export function comboBonus(combo, skill = 0) {
+  const C = BEAT_TUNE.combo;
+  const cap = C.max + C.skillMax * clamp01(skill);
+  return 1 + Math.min(cap, C.step * Math.max(0, combo));
+}
+
+// 이 단위의 후속 박 자리들(동작 진행률). nth 번째 동작이 쓰는 패턴이다. 반복마다 패턴이 번갈아 간다.
+export function notePattern(unit, nth = 0) {
+  const list = BEAT_UNITS[unit].patterns;
+  return list[Math.abs(Math.floor(nth)) % list.length];
+}
+
+// 코어 상태에서 동작 진행률 0..1 을 읽는다. 적히지 않은 단계는 0(호출하는 쪽이 앞 값을 유지한다).
+export function actionPos(unit, c) {
+  const seg = BEAT_UNITS[unit].track[c.phase];
+  if (!seg) return 0;
+  const [from, to, key] = seg;
+  const v = Math.min(1, Math.max(0, c[key] ?? 0));
+  return from + (to - from) * v;
+}
+
+// 후속 박의 창. 박 자리(at)가 가운데이고 반폭은 진행률 단위다. 지치면, 무거우면 좁아지고 숙련이 높으면 넓어진다.
+export function followWindow(at, unit, lim, loadRel = 0, skill = 0) {
+  const u = BEAT_UNITS[unit];
+  const F = BEAT_TUNE.follow;
+  const fatigueMul = lim?.windowMul ?? 1;
+  const weightMul = 1 - BEAT_TUNE.weightNarrow * clamp01(loadRel) * u.loadSens;
+  const k = fatigueMul * weightMul * (1 + BEAT_TUNE.skillWiden * clamp01(skill));
+  const perPos = 1 / u.actSec; // 초를 진행률로
+  const perfectHalf = Math.max(BEAT_TUNE.minHalf, F.perfectSec * perPos * k);
+  const goodHalf = Math.max(perfectHalf + BEAT_TUNE.minHalf, F.goodSec * perPos * k);
+  return {
+    center: at,
+    perfectStart: at - perfectHalf,
+    perfectEnd: at + perfectHalf,
+    goodStart: at - goodHalf,
+    goodEnd: at + goodHalf,
+  };
+}
+
+// 코어에 줄 limits: 박 품질 q 에 콤보 보너스를 곱한 배율로 속도와 힘을 정한다.
+function shape(b, lim, skill) {
+  return shapeLimits(lim, b.unit, b.q * comboBonus(b.combo, skill));
+}
+
+// 못 친 후속 박을 놓침으로 센다(동작이 끝났을 때와 창이 지나갔을 때). 피로에는 늦음과 같은 q 로 들어간다.
+function missNote(b, events) {
+  b.notes[b.ni].kind = 'miss';
+  b.ni += 1;
+  note(b, 'miss', 0);
+  b.q = BEAT_TUNE.q.late;
+  b.pend.sum += BEAT_TUNE.q.late;
+  b.pend.n += 1;
+  events.push('tapMiss');
 }
 
 // 지금까지 쌓인 박의 평균 q 로 피로 배율을 낸다(렙 하나, 스트로크 하나가 끝날 때 부른다). 부르면 비운다.
@@ -100,21 +170,48 @@ export function takeFatigueMul(b) {
 // 한 걸음. raw 는 스페이스를 누르고 있는지, c 는 지금 운동의 코어 상태, lim 은 stamina.limits(st).
 // 돌려주는 값: { signal, limits, events }. signal 이 코어에 줄 press/pull 이다.
 // events: 'tap'(동작 시작, b.last 에 판정), 'tapEarly'(너무 일찍), 'tapMiss'(막대가 가득 찰 때까지 안 누름)
-export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0 } = {}) {
+export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0, skill = 0 } = {}) {
   const events = [];
-  const edge = !!raw && !b.prevRaw;
+  let edge = !!raw && !b.prevRaw;
   b.prevRaw = !!raw;
 
   if (b.state === 'act') {
     b.actT += dt;
+    b.pos = Math.max(b.pos, actionPos(b.unit, c));
     const timedOut =
       b.actT > ACTION_HARD_CAP_SEC || (b.actT > ACTION_TIMEOUT_SEC && !releaseMakesNoRep(b.unit, c));
     if (timedOut || actionOver(b, ex, c)) {
+      // 못 친 후속 박은 놓침이다. 이 걸음의 탭은 마지막 박을 노린 것으로 보고 다음 막대에는 넘기지 않는다.
+      while (b.ni < b.notes.length) missNote(b, events);
+      b.win = null;
       b.state = 'idle';
       b.unit = null;
       b.fill = 0;
+      edge = false;
     } else {
-      return { signal: true, limits: shapeLimits(lim, b.unit, b.q), events };
+      const n = b.notes[b.ni];
+      if (n) {
+        const win = followWindow(n.at, b.unit, lim, loadRel, skill);
+        b.win = win;
+        if (edge) {
+          const j = judgeBeat(b.pos, win);
+          // 너무 이른 탭도 그 박의 실패(early)다. 연타로 박을 쓸어 담지 못하게 한다.
+          const kind = j.kind;
+          const q = kind === 'early' ? BEAT_TUNE.q.late : j.q;
+          n.kind = kind;
+          b.ni += 1;
+          note(b, kind, q, kind === 'early' ? 'bad' : STAT_OF[kind]);
+          b.q = q;
+          b.pend.sum += q;
+          b.pend.n += 1;
+          events.push('tapNote');
+        } else if (b.pos > win.goodEnd) {
+          missNote(b, events);
+        }
+      } else {
+        b.win = null;
+      }
+      return { signal: true, limits: shape(b, lim, skill), events };
     }
   }
 
@@ -141,7 +238,7 @@ export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0 } = {}) {
     b.fill = 0;
   }
 
-  b.win = beatWindow(unit, lim, loadRel);
+  b.win = beatWindow(unit, lim, loadRel, skill);
   b.rate = Math.max(0.3, lim.speedMul) / BEAT_UNITS[unit].beatSec;
 
   if (edge) {
@@ -161,8 +258,13 @@ export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0 } = {}) {
     b.state = 'act';
     b.actT = 0;
     b.seen = false;
+    b.notes = notePattern(unit, b.nth).map((at) => ({ at, kind: null }));
+    b.ni = 0;
+    b.pos = 0;
+    b.nth += 1;
+    b.win = null;
     events.push('tap');
-    return { signal: true, limits: shapeLimits(lim, unit, b.q), events };
+    return { signal: true, limits: shape(b, lim, skill), events };
   }
 
   b.fill += dt * b.rate;

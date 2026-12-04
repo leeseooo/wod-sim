@@ -170,9 +170,56 @@ body {
 .rhythm[data-state='locked'] .track {
   border-color: #f87171;
 }
-.rhythm[data-state='act'] #rhythm-fill {
+.rhythm:not([data-scheme='S'])[data-state='act'] #rhythm-fill {
   background: rgba(74, 222, 128, 0.5);
   width: 100% !important;
+}
+/* 조작 S: 동작이 도는 동안 막대는 동작 진행률을 채우고, 후속 박은 세로 표시로 올라온다(STEP 21-3) */
+.rhythm[data-scheme='S'][data-state='act'] #rhythm-fill {
+  background: rgba(255, 255, 255, 0.3);
+}
+#rhythm-notes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#rhythm-notes i {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
+}
+#rhythm-notes i[data-kind='perfect'] {
+  background: #4ade80;
+}
+#rhythm-notes i[data-kind='good'] {
+  background: #bef264;
+}
+#rhythm-notes i[data-kind='late'],
+#rhythm-notes i[data-kind='early'],
+#rhythm-notes i[data-kind='bad'] {
+  background: #fbbf24;
+}
+#rhythm-notes i[data-kind='miss'] {
+  background: #f87171;
+}
+#rhythm-combo {
+  height: 20px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+#rhythm-combo[data-hot='1'] {
+  color: #fb923c;
+}
+.rhythm:not([data-scheme='S']) #rhythm-combo {
+  display: none;
 }
 .rhythm[data-state='idle'] .track {
   opacity: 0.5;

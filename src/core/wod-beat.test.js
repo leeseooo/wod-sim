@@ -16,7 +16,8 @@ import { formScore } from './command.js';
 const DT = 1 / 60;
 
 // 막대가 pressAt 에 닿으면 스페이스를 한 번 톡 누른다(3걸음 쥐었다 뗀다).
-function runTap(w, sec, pressAt = 0.72) {
+// follow 가 true 면 동작이 도는 동안 후속 박의 자리(진행률)에서도 톡 누른다(STEP 21-3).
+function runTap(w, sec, pressAt = 0.72, follow = false) {
   let hold = 0;
   let fired = false;
   const events = [];
@@ -29,6 +30,9 @@ function runTap(w, sec, pressAt = 0.72) {
       raw = true;
       hold = 2;
       fired = true;
+    } else if (follow && w.cmd.state === 'act' && w.cmd.notes[w.cmd.ni] && w.cmd.pos >= w.cmd.notes[w.cmd.ni].at) {
+      raw = true;
+      hold = 2;
     }
     if (w.cmd.state === 'bar' && w.cmd.fill < 0.05) fired = false;
     events.push(...stepWod(w, raw, DT));
@@ -106,11 +110,24 @@ describe('wod: 조작 S(스페이스 박자 맞추기)', () => {
     expect(cmdTotals(w).perfect).toBe(3);
   });
 
-  it('S 의 기술 점수는 판정 합으로 읽힌다', () => {
+  it('S 의 기술 점수는 판정 합으로 읽힌다(후속 박까지 맞추면 높다)', () => {
     const w = createWod({ mode: 'S' });
     startWod(w);
-    runTap(w, 40);
+    runTap(w, 40, 0.72, true);
     expect(formScore(cmdTotals(w))).toBeGreaterThanOrEqual(80);
+  });
+
+  it('첫 박만 치고 후속 박을 안 치면 기술 점수만 깎이고 렙은 그대로 나온다(과한 페널티 없음)', () => {
+    const only = createWod({ mode: 'S' });
+    startWod(only);
+    runTap(only, 40, 0.72, false);
+    const both = createWod({ mode: 'S' });
+    startWod(both);
+    runTap(both, 40, 0.72, true);
+    expect(formScore(cmdTotals(only))).toBeLessThan(formScore(cmdTotals(both)));
+    expect(only.reps.deadlift).toBeGreaterThan(0);
+    expect(Object.values(only.noReps).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(only.reps.deadlift).toBeGreaterThanOrEqual(both.reps.deadlift * 0.7);
   });
 
   it('12분 판을 끝까지 돌리면 점수가 쌓이고 끝난다', () => {

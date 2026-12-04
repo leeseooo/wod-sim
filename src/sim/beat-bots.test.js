@@ -26,7 +26,7 @@ describe('beat-bots: 시드 고정', () => {
   });
 });
 
-describe('beat-bots: 12분 WOD 기준선 v1.1', () => {
+describe('beat-bots: 12분 WOD 기준선 v1.3', () => {
   const r = compareBeat({ seeds: SEEDS });
 
   it('정확한 봇은 세 운동을 다 돌고 판정은 모두 PERFECT 다. 노렙은 없다', () => {
@@ -46,10 +46,17 @@ describe('beat-bots: 12분 WOD 기준선 v1.1', () => {
     expect(r.human.points).toBeGreaterThan(r.late.points);
   });
 
-  it('사람 수준은 정확의 93% 이상이고, 늦게만 눌러도 60% 이상으로 완주한다(85% 미만)', () => {
-    expect(r.human.points).toBeGreaterThanOrEqual(r.exact.points * 0.93);
+  // v1.3: 한 렙이 여러 박이 되어 숙련 차이가 점수에 드러난다. 사람 수준이 정확의 93% 이상이던 v1.1 기준은
+  // 박이 하나일 때의 값이라 80~92% 로 옮긴다(docs/baselines.md v1.3). 늦게만 눌러도 60% 이상 완주하는 바닥은 그대로다.
+  it('사람 수준은 정확의 80~92% 로 숙련 여지가 있고, 늦게만 눌러도 60% 이상으로 완주한다(85% 미만)', () => {
+    expect(r.human.points).toBeGreaterThanOrEqual(r.exact.points * 0.8);
+    expect(r.human.points).toBeLessThan(r.exact.points * 0.93);
     expect(r.late.points).toBeGreaterThanOrEqual(r.exact.points * 0.6);
     expect(r.late.points).toBeLessThan(r.exact.points * 0.85);
+  });
+
+  it('기술 점수는 사람이 무작위보다 20점 이상 높다(점수 격차가 좁아도 숙련은 기술 점수로 갈린다)', () => {
+    expect(r.human.form - r.random.form).toBeGreaterThanOrEqual(20);
   });
 
   it('연타 봇은 한 점도 못 낸다', () => {

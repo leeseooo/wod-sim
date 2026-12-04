@@ -22,13 +22,15 @@ function stepCoreOf(ex, c, out) {
 }
 
 // 막대 위치가 pressAt 이 되면 한 번 톡 누른다(tapSteps 걸음 쥐었다 뗀다). 코어까지 이어서 돌린다.
-function drive(ex, { pressAt, sec = 20, lim = FRESH, loadRel = 0.5, tapSteps = 4 }) {
+// follow: 동작이 도는 동안 후속 박(STEP 21-3)을 박 자리에서 정확히 칠지. 기본은 친다(첫 박만 보는 시험은 follow: false).
+function drive(ex, { pressAt, sec = 20, lim = FRESH, loadRel = 0.5, tapSteps = 4, follow = true }) {
   const c = makeCore(ex, loadRel);
   const b = createBeat();
   const events = [];
   let tap = 0;
   let pressed = false;
   let noReps = 0;
+  let firedKey = '';
   for (let i = 0; i < Math.round(sec / DT); i += 1) {
     let raw = false;
     if (tap > 0) {
@@ -38,6 +40,13 @@ function drive(ex, { pressAt, sec = 20, lim = FRESH, loadRel = 0.5, tapSteps = 4
       raw = true;
       tap = tapSteps - 1;
       pressed = true;
+    } else if (follow && b.state === 'act' && b.notes[b.ni]) {
+      const key = `${b.nth}:${b.ni}`;
+      if (key !== firedKey && b.pos >= b.notes[b.ni].at) {
+        raw = true;
+        tap = tapSteps - 1;
+        firedKey = key;
+      }
     }
     const out = stepBeat(b, ex, c, raw, lim, DT, { loadRel });
     events.push(...out.events);
@@ -205,15 +214,17 @@ describe('beat: 한 동작', () => {
   it('판정 통계는 기술 점수(formScore)로 읽힌다', () => {
     const { b } = drive('deadlift', { pressAt: 0.72, sec: 20 });
     expect(formScore(b.stats)).toBe(100);
-    const late = drive('deadlift', { pressAt: 0.97, sec: 20 });
-    expect(formScore(late.b.stats)).toBe(20);
+    // 첫 박도 늦고 후속 박도 못 치면 낮다(박마다 늦음 0.2 점, 놓침 0 점)
+    const late = drive('deadlift', { pressAt: 0.97, sec: 20, follow: false });
+    expect(formScore(late.b.stats)).toBeLessThan(20);
+    expect(formScore(late.b.stats)).toBeGreaterThanOrEqual(0);
   });
 });
 
 describe('beat: 박 품질과 피로', () => {
   it('완벽 박은 덜 지치고(1 미만) 늦은 박은 더 지친다(1 초과)', () => {
     const perfect = drive('deadlift', { pressAt: 0.72, sec: 4 });
-    const late = drive('deadlift', { pressAt: 0.97, sec: 6 });
+    const late = drive('deadlift', { pressAt: 0.97, sec: 6, follow: false });
     expect(takeFatigueMul(perfect.b)).toBeLessThan(1);
     expect(takeFatigueMul(late.b)).toBeGreaterThan(1);
   });

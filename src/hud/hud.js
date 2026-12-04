@@ -1,6 +1,6 @@
 // HUD 의 DOM 쪽: hudModel 이 준 값을 요소에 옮긴다. 인라인 스크립트 없이 이 파일 하나로 돈다.
 
-import { callText, hudModel, noteText } from './model.js';
+import { callText, comboText, hudModel, noteText } from './model.js';
 import { speak } from './voice.js';
 import {
   practiceKeys,
@@ -33,6 +33,8 @@ export function createHud() {
     rhythmFill: $('rhythm-fill'),
     rhythmLock: $('rhythm-lock'),
     rhythmNote: $('rhythm-note'),
+    rhythmNotes: $('rhythm-notes'),
+    rhythmCombo: $('rhythm-combo'),
     cmd: $('cmd'),
     cmdChips: $('cmd-chips'),
     cmdPre: $('cmd-pre'),
@@ -112,6 +114,20 @@ export function createHud() {
     while (el.cmdChips.children.length > n) el.cmdChips.lastChild.remove();
   }
 
+  // 조작 S 의 후속 박 표시: 막대 위에 박마다 작은 세로 막대를 세운다(안 친 박은 흰색, 친 박은 판정 색)
+  function paintNotes(notes) {
+    const box = el.rhythmNotes;
+    while (box.children.length < notes.length) box.append(document.createElement('i'));
+    while (box.children.length > notes.length) box.lastChild.remove();
+    notes.forEach((n, i) => {
+      const mark = box.children[i];
+      const left = `${(n.at * 100).toFixed(1)}%`;
+      if (mark.style.left !== left) mark.style.left = left;
+      const kind = n.kind ?? 'wait';
+      if (mark.dataset.kind !== kind) mark.dataset.kind = kind;
+    });
+  }
+
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
 
   return {
@@ -189,15 +205,18 @@ export function createHud() {
         el.rhythmFill.style.width = `${(r.fill * 100).toFixed(1)}%`;
         el.rhythmWin.style.left = `${(r.winStart * 100).toFixed(1)}%`;
         el.rhythmWin.style.width = `${((r.winEnd - r.winStart) * 100).toFixed(1)}%`;
-        el.rhythmWin.hidden = r.state !== 'bar';
+        el.rhythmWin.hidden = !r.showWin;
         // 조작 S: 좋음 구간(rhythmWin) 안에 완벽 구간을 한 번 더 그린다
-        const showPerfect = r.perfectStart !== null && r.state === 'bar';
+        const showPerfect = r.perfectStart !== null && r.showWin;
         el.rhythmPerfect.hidden = !showPerfect;
         if (showPerfect) {
           el.rhythmPerfect.style.left = `${(r.perfectStart * 100).toFixed(1)}%`;
           el.rhythmPerfect.style.width = `${((r.perfectEnd - r.perfectStart) * 100).toFixed(1)}%`;
         }
         el.rhythmLock.style.width = `${(r.lockRatio * 100).toFixed(1)}%`;
+        paintNotes(r.notes);
+        setText(el.rhythmCombo, comboText(r.combo));
+        el.rhythmCombo.dataset.hot = r.combo >= 8 ? '1' : '0';
       }
       el.cmd.hidden = !m.cmd;
       if (m.cmd) {

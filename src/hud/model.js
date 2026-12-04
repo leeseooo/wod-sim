@@ -168,19 +168,25 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
   let rhythm = null;
   if (beat) {
     // 조작 S: 같은 막대에 좋음 구간(바깥)과 완벽 구간(안)을 그린다. 일찍 눌러 멈춘 동안은 wait.
+    // 동작이 도는 동안(act)에는 막대가 동작 진행률을 채우고, 다음 후속 박의 창과 박 표시(notes)가 올라온다(STEP 21-3).
     const b = w.cmd;
     const bar = b.state === 'bar' && b.win;
+    const act = b.state === 'act';
+    const win = (bar || (act && b.win)) && b.win;
     rhythm = {
       scheme: 'S',
       state: b.state,
-      fill: b.state === 'bar' ? b.fill : 0,
-      winStart: bar ? b.win.goodStart : 0,
-      winEnd: bar ? b.win.goodEnd : 0,
-      perfectStart: bar ? b.win.perfectStart : null,
-      perfectEnd: bar ? b.win.perfectEnd : null,
+      fill: b.state === 'bar' ? b.fill : act ? b.pos : 0,
+      showWin: !!win,
+      winStart: win ? win.goodStart : 0,
+      winEnd: win ? win.goodEnd : 0,
+      perfectStart: win ? win.perfectStart : null,
+      perfectEnd: win ? win.perfectEnd : null,
       lockRatio: b.state === 'wait' ? Math.min(1, Math.max(0, b.wait / BEAT_TUNE.restartSec)) : 0,
       unit: b.unit,
       streak: b.streak,
+      notes: act ? b.notes.map((n) => ({ at: n.at, kind: n.kind })) : [],
+      combo: b.combo,
     };
   } else if (showRhythm) {
     const lockRatio =
@@ -189,6 +195,7 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       scheme: 'B',
       state: r.state,
       fill: r.state === 'bar' ? r.fill : 0,
+      showWin: r.state === 'bar',
       winStart: r.state === 'bar' ? r.winStart : 0,
       winEnd: r.state === 'bar' ? r.winEnd : 0,
       perfectStart: null,
@@ -196,6 +203,8 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       lockRatio,
       unit: r.unit,
       streak: r.streak,
+      notes: [],
+      combo: 0,
     };
   }
   return {
@@ -242,6 +251,11 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       scaleText: resultScaleText(w.timeScale),
     },
   };
+}
+
+// 연속 성공(콤보) 글. 3 부터 보인다.
+export function comboText(n) {
+  return n >= 3 ? `${n} COMBO` : '';
 }
 
 // 판정 사건을 짧은 글로

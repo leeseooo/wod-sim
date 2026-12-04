@@ -5,6 +5,7 @@ import { frameDt, splitDt } from './core/clock.js';
 import { getWod, isWodId, nextWodId } from './data/wods.js';
 import { boardLinesOf } from './hud/model.js';
 import { setMuted } from './hud/voice.js';
+import { playSfx } from './hud/sfx.js';
 import {
   cmdTotals,
   createWod,
@@ -396,6 +397,12 @@ function rawInput() {
   return game.pull && !game.swallow;
 }
 
+// 조작 S 의 박 하나: 화면 글과 효과음(콤보가 쌓일수록 음이 오른다)
+function sNote(kind) {
+  hud.note(kind, 'S');
+  playSfx(kind, wod.cmd.combo);
+}
+
 // 리듬(B)과 커맨드(C) 사건을 HUD 글로
 function emit(events) {
   for (const e of events) {
@@ -403,9 +410,9 @@ function emit(events) {
     else if (e === 'locked') hud.note('locked');
     else if (e === 'miss') hud.note('miss');
     else if (e === 'cmd') hud.note(wod.cmd.last?.kind, 'C', wod.mode === 'C2' ? wod.cmd.last?.offsetMs : null);
-    else if (e === 'tap') hud.note(wod.cmd.last?.kind, 'S');
-    else if (e === 'tapEarly') hud.note('early', 'S');
-    else if (e === 'tapMiss') hud.note('miss', 'S');
+    else if (e === 'tap' || e === 'tapNote') sNote(wod.cmd.last?.kind);
+    else if (e === 'tapEarly') sNote('early');
+    else if (e === 'tapMiss') sNote('miss');
   }
 }
 

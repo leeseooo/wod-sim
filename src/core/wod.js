@@ -24,7 +24,7 @@ import {
   TUNE as STAMINA_TUNE,
 } from './stamina.js';
 import { createRhythm, stepRhythm } from './rhythm.js';
-import { effectsOf, sanitizeAthlete } from './athlete.js';
+import { effectsOf, MAX_STAT, sanitizeAthlete } from './athlete.js';
 import { applyCondition, sanitizeCondition } from './day.js';
 import { COMMAND_EXERCISES, createCommand, stepCommand } from './command.js';
 import { createHold, HOLD_EXERCISES, stepHold } from './hold.js';
@@ -159,6 +159,8 @@ function logEvent(w, type, extra = {}) {
 
 // 선수가 실제로 느끼는 중량: 근력이 늘수록 같은 바벨이 가벼워진다(능력치 0 이면 w.loadRel 그대로)
 export const effLoadOf = (w) => w.loadRel * w.fx.loadMul;
+// 선수의 숙련(0..1). 조작 S 의 창과 콤보 상한이 이만큼 후하다(STEP 21-3)
+export const skillOf = (w) => (w.athlete?.skill ?? 0) / MAX_STAT;
 
 function freshCore(w, ex) {
   if (ex === 'deadlift') w.dl = createDeadlift({ loadRel: effLoadOf(w) });
@@ -467,7 +469,10 @@ function stepFree(w, raw, dt, keys, held) {
     out.push(...h.events);
     events = stepCore(w, h.signal, h.limits, dt, h.cap);
   } else if (w.practice && usesBeat(w)) {
-    const b = stepBeat(w.cmd, w.ex, currentCore(w), !!raw, lim, dt, { loadRel: effLoadOf(w) });
+    const b = stepBeat(w.cmd, w.ex, currentCore(w), !!raw, lim, dt, {
+      loadRel: effLoadOf(w),
+      skill: skillOf(w),
+    });
     out.push(...b.events);
     events = stepCore(w, b.signal, b.limits, dt);
   } else if (w.practice && usesCommand(w)) {
@@ -534,7 +539,10 @@ export function stepWod(w, raw, dt, keys = [], held = []) {
     cap = h.cap;
     out.push(...h.events);
   } else if (usesBeat(w)) {
-    const b = stepBeat(w.cmd, w.ex, core, !!raw, lim, dt, { loadRel: effLoadOf(w) });
+    const b = stepBeat(w.cmd, w.ex, core, !!raw, lim, dt, {
+      loadRel: effLoadOf(w),
+      skill: skillOf(w),
+    });
     signal = b.signal;
     coreLim = b.limits;
     out.push(...b.events);

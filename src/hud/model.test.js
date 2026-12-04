@@ -8,6 +8,7 @@ import {
   cmdModel,
   formText,
   hudModel,
+  comboText,
   noteText,
   staminaTone,
 } from './model.js';
@@ -380,6 +381,61 @@ describe('hud model: 조작 S', () => {
     const r = hudModel(w).rhythm;
     expect(r.scheme).toBe('B');
     expect(r.perfectStart).toBeNull();
+  });
+
+  // 막대가 0.72 에 닿는 순간 한 번 눌러 동작을 시작시킨다(STEP 21-3: 그 뒤로 후속 박이 놓인다)
+  function startAction(w) {
+    for (let i = 0; i < 400 && !(w.cmd.state === 'bar' && w.cmd.fill >= 0.72); i += 1) stepWod(w, false, dt);
+    stepWod(w, true, dt);
+    stepWod(w, false, dt);
+    expect(w.cmd.state).toBe('act');
+  }
+
+  it('동작이 도는 동안 막대는 진행률을 채우고 다음 후속 박의 창을 보여 준다', () => {
+    const w = practiceS();
+    startAction(w);
+    run(w, 0.1);
+    const r = hudModel(w).rhythm;
+    expect(r.state).toBe('act');
+    expect(r.fill).toBeGreaterThan(0);
+    expect(r.fill).toBeLessThan(1);
+    expect(r.fill).toBeCloseTo(w.cmd.pos, 5);
+    expect(r.showWin).toBe(true);
+    expect(r.winStart).toBeLessThan(r.perfectStart);
+    expect(r.perfectEnd).toBeLessThan(r.winEnd);
+    expect(r.notes.length).toBeGreaterThanOrEqual(1);
+    expect(r.notes.every((n) => n.at > 0 && n.at < 1)).toBe(true);
+    expect(r.notes.some((n) => n.kind === null)).toBe(true); // 아직 안 친 박
+  });
+
+  it('후속 박을 치면 그 박이 판정 색으로 바뀌고 콤보가 올라간다', () => {
+    const w = practiceS();
+    startAction(w);
+    const first = w.cmd.notes[0];
+    for (let i = 0; i < 400 && w.cmd.pos < first.at; i += 1) stepWod(w, false, dt);
+    stepWod(w, true, dt);
+    stepWod(w, false, dt);
+    const r = hudModel(w).rhythm;
+    expect(r.notes[0].kind).toMatch(/perfect|good/);
+    expect(r.combo).toBeGreaterThanOrEqual(2); // 첫 박과 이 박
+  });
+
+  it('막대를 기다리는 동안(bar)과 B 막대에는 박 표시가 없다', () => {
+    const w = practiceS();
+    run(w, 0.2);
+    expect(hudModel(w).rhythm.notes).toEqual([]);
+    expect(hudModel(w).rhythm.showWin).toBe(true); // 좋음 구간은 예전처럼 보인다
+    const b = createWod({ mode: 'B' });
+    startPractice(b, 'deadlift');
+    run(b, 0.3);
+    expect(hudModel(b).rhythm.notes).toEqual([]);
+  });
+
+  it('콤보 글자는 3 이상부터 나온다', () => {
+    expect(comboText(0)).toBe('');
+    expect(comboText(2)).toBe('');
+    expect(comboText(3)).toBe('3 COMBO');
+    expect(comboText(12)).toBe('12 COMBO');
   });
 
   it('판정 글: PERFECT, GOOD, 늦음, 너무 빠름, 놓침', () => {
