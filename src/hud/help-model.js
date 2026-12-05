@@ -88,8 +88,8 @@ export const HELP_KEY_HINTS = Object.freeze(helpKeyHints('keyboard'));
 
 export const HELP_CLOSE_CODES = Object.freeze(['KeyH', 'Escape', 'Enter']);
 
-// 창이 열려 있을 때 키 하나가 뜻하는 것: 'close' | 'sound' | 'motion' | 'hint' | 'pad' | 'deadzone' | null
-// 3, 4, 5(안내 글자, 패드 켜기, 스틱 데드존)는 컨트롤러 설정이다. 패드로는 메뉴 매핑의 LT, Back, RT 로 누른다.
+// 창이 열려 있을 때 키 하나가 뜻하는 것: 'close' | 'sound' | 'motion' | 'hint' | 'pad' | 'deadzone' | 'rumble' | null
+// 3, 4, 5, 6(안내 글자, 패드 켜기, 스틱 데드존, 패드 진동)은 컨트롤러 설정이다. 패드로는 메뉴 매핑의 LT, Back, RT, R3 으로 누른다.
 export function helpIntent(code) {
   if (HELP_CLOSE_CODES.includes(code)) return 'close';
   if (code === 'Digit1' || code === 'Numpad1') return 'sound';
@@ -97,6 +97,7 @@ export function helpIntent(code) {
   if (code === 'Digit3' || code === 'Numpad3') return 'hint';
   if (code === 'Digit4' || code === 'Numpad4') return 'pad';
   if (code === 'Digit5' || code === 'Numpad5') return 'deadzone';
+  if (code === 'Digit6' || code === 'Numpad6') return 'rumble';
   return null;
 }
 

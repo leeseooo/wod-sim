@@ -22,6 +22,35 @@ body {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
+/* 판정과 렙의 화면 가장자리 색(STEP 24). 세기(opacity)는 JS 가 프레임마다 정한다.
+   CSS 애니메이션이 아니라서 움직임 줄이기의 전환 0초 규칙과 상관없이 같은 모양으로 보인다.
+   가운데는 비워 두고 가장자리만 물들여 선수와 막대를 가리지 않는다. 색은 판정 글(.note)과 같다. */
+#feel-tint {
+  --feel: 74, 222, 128;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(var(--feel), 0) 55%,
+    rgba(var(--feel), 0.55) 85%,
+    rgba(var(--feel), 0.9) 100%
+  );
+}
+#feel-tint[data-kind='miss'] {
+  --feel: 248, 113, 113;
+}
+#feel-tint[data-kind='lockout'] {
+  /* 흰색은 밝은 바닥에서 묻히므로 띠를 더 넓고 진하게 깐다(세기 순서는 opacity 가 정한다) */
+  --feel: 255, 255, 255;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(var(--feel), 0) 38%,
+    rgba(var(--feel), 0.75) 78%,
+    rgba(var(--feel), 1) 100%
+  );
+}
 .chip {
   position: absolute;
   top: 14px;

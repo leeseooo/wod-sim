@@ -113,6 +113,7 @@ export const PAD_MAPS = Object.freeze({
     lt: 'Digit3', // 도움말의 안내 글자(STEP 18). 옷장과 캐릭터 만들기는 3, 4, 5 를 아무 일 없이 삼킨다
     back: 'Digit4', // 도움말의 패드 켜기와 끄기(트리거보다 일부러 눌러야 하는 버튼)
     rt: 'Digit5', // 도움말의 스틱 데드존
+    r3: 'Digit6', // 도움말의 패드 진동(STEP 24). 오른쪽 스틱 누르기라 일부러 눌러야 한다
     start: 'KeyH',
   }),
 });

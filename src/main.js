@@ -79,7 +79,17 @@ import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
-import { createFollower, followTo, snapFollower } from './render/pose-smooth.js';
+import {
+  createFollower,
+  createTrail,
+  followTo,
+  pushTrail,
+  resetTrail,
+  snapFollower,
+  trailAt,
+} from './render/pose-smooth.js';
+import { createFeel, pushFeel, resetFeel, rumbleOf, sampleFeel } from './render/feel-model.js';
+import { createFxBus, fxEventsOf } from './core/fx.js';
 import { attachBox } from './render/box.js';
 import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
 import { loadTownKit } from './render/real/kit.js';
@@ -110,13 +120,15 @@ import {
   padEnabledLabel,
   padEnabledOf,
   patchSettings,
+  rumbleEnabledOf,
+  rumbleLabel,
   saveSettings,
   soundLabel,
   timeScaleOf,
 } from './core/settings.js';
 import { rewardMulOf } from './core/timescale.js';
 import { stickTuneOf } from './core/gamepad.js';
-import { getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
+import { getHintDevice, getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
 import { ABORT_CONFIRM_SEC, createAbortGuard } from './hud/abort-guard.js';
 import { abortText } from './hud/workout-ux-model.js';
 import { createEmitGuard, createMouseGate } from './core/hints.js';
@@ -265,6 +277,12 @@ const tagPx = { x: 0, y: 0 };
 const wod = createWod(); // 조작은 S(스페이스 박자 맞추기) 하나다
 const game = {
   dlView: createFollower(), // 데드리프트 그림이 코어 progress 를 부드럽게 따라가는 값(속도가 계단으로 바뀌는 곳이 튀지 않게)
+  // 손맛 연출(STEP 24). 연출 시계는 코어 시계와 따로 간다(판이 끝나 코어 시계가 서도 걸린 효과는 잦아들어야 한다).
+  feel: createFeel(),
+  feelT: 0, // 연출 시계(초)
+  feelDrawn: null, // 지난번 그린 연출 값(개발 훅용)
+  feelApplied: 0, // 지난번 그림에서 카메라를 옮긴 거리(m, 개발 훅용)
+  dlTrail: createTrail(), // 코어 progress 의 지난 자취. 히트스톱 동안 데드리프트 그림은 「delay 초 전」 자세를 그린다
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
@@ -404,20 +422,33 @@ function sNote(kind) {
   playSfx(kind, wod.cmd.combo);
 }
 
-// 박 사건을 화면 글과 효과음으로
-function emit(events) {
+// 효과 사건 통로(STEP 24). 박과 렙 사건을 이름(core/fx.js)으로 바꿔 듣는 쪽에 나눠 준다.
+// 지금 듣는 쪽은 화면 연출(feel-model)과 패드 진동이고, STEP 44 의 소리도 여기서 듣는다.
+const fx = createFxBus({ onError: (err, e) => console.warn('[fx]', e?.name, err) });
+const fxRecent = []; // 개발 훅용: 최근 효과 사건 이름
+fx.on('*', (e) => {
+  pushFeel(game.feel, e.name, game.feelT);
+  fxRecent.push(e.name);
+  if (fxRecent.length > 50) fxRecent.shift();
+});
+
+// 박 사건을 화면 글과 효과음으로. ex 는 이 사건이 난 운동(마지막 렙에서 운동이 바뀌어도 그 렙의 운동).
+function emit(events, ex = wod.ex) {
   for (const e of events) {
     if (e === 'tap' || e === 'tapNote') sNote(wod.cmd.last?.kind);
     else if (e === 'tapEarly') sNote('early');
     else if (e === 'tapMiss') sNote('miss');
   }
+  for (const e of fxEventsOf(events, { ex, last: wod.cmd.last, combo: wod.cmd.combo })) fx.emit(e);
 }
 
 // stepWod 한 번.
 function stepOnce(raw, dt) {
   const before = wod.phase;
+  const ex = wod.ex;
   if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
-  emit(stepWod(wod, raw, dt));
+  game.feelT += dt;
+  emit(stepWod(wod, raw, dt), ex);
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
 }
@@ -522,12 +553,14 @@ const help = createHelp({
     hint: hintPrefLabel(game.settings),
     pad: padEnabledLabel(game.settings),
     deadzone: deadzoneLabel(game.settings),
+    rumble: rumbleLabel(game.settings),
   }),
   onToggle: (what) => {
     if (what === 'sound') setSettings({ muted: !game.settings.muted });
     else if (what === 'hint') setSettings({ hintMode: nextHintPref(game.settings) });
     else if (what === 'pad') setSettings({ padEnabled: !padEnabledOf(game.settings) });
     else if (what === 'deadzone') setSettings({ deadzone: nextDeadzone(game.settings) });
+    else if (what === 'rumble') setSettings({ rumble: !rumbleEnabledOf(game.settings) });
     else setSettings({ reduceMotion: nextReduceMotion(game.settings, osPrefersReduced()) });
   },
   onClose: () => {
@@ -801,10 +834,13 @@ function applyCompetition(entry) {
 
 // 한 걸음(실제 경과 시간은 잘게 나눠 넣는다)
 function advance(sec, rawOverride = null) {
+  let used = 0;
   for (const dt of splitDt(sec)) {
     stepOnce(rawOverride ?? rawInput(), dt);
+    used += dt;
     if (wod.phase === 'done') break; // 끝난 판에 남은 시간을 더 넣지 않는다
   }
+  if (sec > used) game.feelT += sec - used; // 연출 시계는 판이 끝나도 간다(걸린 효과가 잦아들게)
 }
 
 // 박스 장면 그리기(기존 그대로)
@@ -824,6 +860,15 @@ function drawGym() {
   view.env.position.y = onPlatform ? -PLATFORM_H : 0;
   const rower = game.model.rowing?.scene;
   if (rower) rower.visible = wod.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
+  // 손맛 연출(STEP 24): 지금 걸린 카메라, 느려짐, 바 출렁임, 가장자리 색
+  const feel = sampleFeel(game.feel, game.feelT, { reduced: reducedNow() });
+  game.feelDrawn = feel; // 개발 훅(fx)이 마지막으로 그린 값을 본다
+  hud.tint(feel.tint);
+  // 히트스톱은 그림만 늦춘다(코어는 실시간 그대로). 데드리프트 그림은 코어의 「delay 초 전」 자세를 따라간다.
+  // delay 는 스르륵 늘었다가 스르륵 0 으로 돌아와서, 멈췄다 풀릴 때 밀린 그림을 한꺼번에 따라잡지 않는다.
+  // 데드리프트만 늦춘다. 버피와 로잉은 카메라, 색, 진동만 받는다.
+  pushTrail(game.dlTrail, t, wod.dl.progress);
+  const tp = t - feel.delay;
   if (game.rig) {
     if (wod.ex === 'burpee') applyBurpee(game.rig, wod.burpee, { time: t, fatigue: wod.lim?.level ?? 0 });
     else if (wod.ex === 'rowing')
@@ -835,17 +880,43 @@ function drawGym() {
       applyDeadlift(
         game.rig,
         bar ?? null,
-        { ...wod.dl, progress: followTo(game.dlView, wod.dl.progress, t) },
+        { ...wod.dl, progress: followTo(game.dlView, trailAt(game.dlTrail, tp, wod.dl.progress), t) },
         {
-          time: t,
+          time: tp,
           restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
+          barLift: feel.bar, // 락아웃 출렁임, 바닥에 닿을 때의 튕김(움직임 줄이기면 0)
         },
       );
   }
   refreshStartLog();
   game.boxFx?.setTimer(clockText(wod));
   game.boxFx?.setBoard(boardLinesOf(wod.def));
-  view.renderer.render(view.scene, view.camera);
+  renderShaken(feel.cam);
+}
+
+// 카메라를 연출 양만큼 옮겨 그리고 바로 되돌린다. 카메라 자리는 크기 바뀜과 장면 전환에서만 정하므로 쌓이지 않는다.
+const shakeV = new Vector3();
+const shakeAxis = new Vector3();
+function renderShaken(cam) {
+  const c = view.camera;
+  const moved = cam[0] !== 0 || cam[1] !== 0 || cam[2] !== 0;
+  if (moved) {
+    shakeV.set(0, 0, 0);
+    shakeV.addScaledVector(shakeAxis.set(1, 0, 0).applyQuaternion(c.quaternion), cam[0]);
+    shakeV.addScaledVector(shakeAxis.set(0, 1, 0).applyQuaternion(c.quaternion), cam[1]);
+    shakeV.addScaledVector(shakeAxis.set(0, 0, -1).applyQuaternion(c.quaternion), cam[2]);
+    c.position.add(shakeV);
+  }
+  game.feelApplied = moved ? shakeV.length() : 0; // 이번 그림에서 카메라를 실제로 옮긴 거리(개발 훅용)
+  try {
+    view.renderer.render(view.scene, c);
+  } finally {
+    // 그리다 예외가 나도 카메라는 제자리로 돌린다(다음 프레임에 흔들림이 쌓이지 않게)
+    if (moved) {
+      c.position.sub(shakeV);
+      c.updateMatrixWorld();
+    }
+  }
 }
 
 // NPC 머리 위 월드 좌표를 화면 픽셀로(이름표가 따라다닌다). 화면 뒤쪽이면 null.
@@ -892,8 +963,10 @@ function drawWorld(dt = 0) {
 }
 
 function draw(dt = 0) {
-  if (game.scene === SCENE_WORLD) drawWorld(dt);
-  else drawGym();
+  if (game.scene === SCENE_WORLD) {
+    hud.tint(null); // 박스에서 걸린 가장자리 색이 월드에 남지 않게
+    drawWorld(dt);
+  } else drawGym();
 }
 
 // ---- 장면 전환(월드와 박스) ----
@@ -907,6 +980,7 @@ function hideGymProps() {
 
 // 장면 하나를 화면에 올린다. 월드 그룹은 한 번 만들어 두고 visible 만 바꾼다.
 function applyScene(next) {
+  if (next !== game.scene) resetFeel(game.feel); // 장면을 떠나면 걸려 있던 연출을 버린다(돌아왔을 때 지난 번쩍임이 다시 보이지 않게)
   game.scene = next;
   document.body.dataset.scene = next;
   music?.setScene(next);
@@ -1318,6 +1392,13 @@ const gamepad = createGamepadBridge({
     if (isTypingTarget(document.activeElement)) document.activeElement.blur();
   },
 });
+// 패드 진동(STEP 24): 마지막으로 쓴 입력이 패드일 때만 떤다(키보드로 치는 동안 책상 위 패드가 혼자 울지 않게).
+// 패드 끄기는 브리지가 막고, 진동 끄기는 도움말의 6 으로 정한다. 움직임 줄이기와는 따로다.
+fx.on('*', (e) => {
+  if (getHintDevice() !== 'pad' || !rumbleEnabledOf(game.settings)) return;
+  const r = rumbleOf(e.name);
+  if (r) gamepad.rumble(r);
+});
 const padRelease = () => gamepad.releaseAll();
 window.addEventListener('blur', padRelease);
 document.addEventListener('visibilitychange', padRelease);
@@ -1509,6 +1590,7 @@ if (DEV) {
     setProgress: (p) => {
       wod.dl.progress = p;
       snapFollower(game.dlView, p); // 스크린샷과 접촉 점검은 지정한 자세를 바로 봐야 한다
+      resetTrail(game.dlTrail);
       draw();
     },
     // 접촉 점검용: 손, 발, 손잡이의 월드 좌표(m)
@@ -1567,7 +1649,10 @@ if (DEV) {
     },
     patchState: (patch) => {
       Object.assign(currentCore(wod), patch);
-      if (typeof patch.progress === 'number') snapFollower(game.dlView, patch.progress);
+      if (typeof patch.progress === 'number') {
+        snapFollower(game.dlView, patch.progress);
+        resetTrail(game.dlTrail);
+      }
       draw();
     },
     // 피로 자세 확인용(개발): 연습에서도 피로 수준(0..1)을 정한다. 코어 규칙은 거치지 않고 그리는 쪽만 바뀐다.
@@ -1828,6 +1913,29 @@ if (DEV) {
     },
     settings: () => ({ ...game.settings, reduced: reducedNow() }),
     setSettings: (patch) => ({ ...setSettings(patch), reduced: reducedNow() }),
+    // 손맛 연출(개발용, STEP 24): 지금(또는 연출 시각 at 에) 걸린 연출 값과 최근 효과 사건 이름.
+    // clear 면 읽은 뒤 최근 목록을 비운다. fxFire 는 효과 사건 하나를 통로에 바로 넣는다(스크린샷용, 진동도 같이 간다).
+    fx: ({ clear = false, at } = {}) => {
+      const out = {
+        ...sampleFeel(game.feel, at ?? game.feelT, { reduced: reducedNow() }),
+        recent: [...fxRecent],
+        feelT: game.feelT,
+        live: game.feel.live.map((e) => ({ ...e })),
+        drawn: game.feelDrawn, // 마지막 그림에 쓴 값
+        applied: game.feelApplied, // 마지막 그림에서 카메라를 옮긴 거리(m)
+      };
+      if (clear) fxRecent.length = 0;
+      return out;
+    },
+    fxFire: (name) => {
+      fx.emit({ name, ex: wod.ex, combo: wod.cmd.combo });
+      draw();
+    },
+    // 연출 시계만 dt 초 돌리고 그린다(코어는 멈춘 채). 한 순간을 프레임마다 보거나 정한 순간을 찍을 때 쓴다.
+    fxStep: (dt = 1 / 60) => {
+      game.feelT += dt;
+      draw();
+    },
     // 그리기 부담(개발용): 마지막 그리기의 호출 수와 삼각형, 메모리에 올라간 것, 프레임 시간. reset 이면 집계를 비운다.
     perf: (reset = false) => {
       const info = view.renderer.info;

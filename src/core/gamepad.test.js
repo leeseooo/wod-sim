@@ -363,6 +363,7 @@ describe('컨트롤러: 매핑 코드는 기존 키 처리가 아는 코드다',
       Digit3: { creator: 'none', help: 'hint', wardrobe: 'none' },
       Digit4: { creator: 'none', help: 'pad', wardrobe: 'none' },
       Digit5: { creator: 'none', help: 'deadzone', wardrobe: 'none' },
+      Digit6: { creator: 'none', help: 'rumble', wardrobe: 'none' },
       KeyH: { creator: 'none', help: 'close', wardrobe: 'none' },
     };
     // 메뉴 맵이 쓰는 코드는 이 표와 정확히 같다(빠지거나 늘면 여기서 걸린다)

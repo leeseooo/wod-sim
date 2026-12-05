@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createFollower, followTo, snapFollower, SMOOTH_TIME } from './pose-smooth.js';
+import {
+  createFollower,
+  createTrail,
+  followTo,
+  pushTrail,
+  resetTrail,
+  snapFollower,
+  SMOOTH_TIME,
+  trailAt,
+} from './pose-smooth.js';
 
 const DT = 1 / 60;
 
@@ -102,3 +111,38 @@ describe('followTo', () => {
     expect(v).toBeLessThanOrEqual(0.36);
   });
 });
+
+describe('자취(trail)', () => {
+  it('두 점 사이를 곧게 잇고, 앞뒤 바깥은 끝 값을 준다', () => {
+    const tr = createTrail();
+    expect(trailAt(tr, 1, 0.42)).toBe(0.42);
+    pushTrail(tr, 1, 0.2);
+    pushTrail(tr, 1.1, 0.4);
+    pushTrail(tr, 1.2, 0.3);
+    expect(trailAt(tr, 1.05)).toBeCloseTo(0.3, 12);
+    expect(trailAt(tr, 1.15)).toBeCloseTo(0.35, 12);
+    expect(trailAt(tr, 1.1)).toBe(0.4);
+    expect(trailAt(tr, 0.5)).toBe(0.2);
+    expect(trailAt(tr, 2)).toBe(0.3);
+  });
+
+  it('같은 시각은 값만 바꾸고, 시계가 거꾸로 가면(새 판) 지난 자취를 버린다', () => {
+    const tr = createTrail();
+    pushTrail(tr, 1, 0.2);
+    pushTrail(tr, 1, 0.5);
+    expect(tr.t).toEqual([1]);
+    expect(trailAt(tr, 0.9)).toBe(0.5);
+    pushTrail(tr, 0.1, 0);
+    expect(tr.t).toEqual([0.1]);
+    resetTrail(tr);
+    expect(trailAt(tr, 0.1, 0.7)).toBe(0.7);
+  });
+
+  it('1초보다 오래된 점은 버리되, 1초 전 값은 꺼낼 수 있게 남긴다', () => {
+    const tr = createTrail();
+    for (let i = 0; i <= 600; i += 1) pushTrail(tr, i / 60, i / 600);
+    expect(tr.t.length).toBeLessThan(70);
+    expect(trailAt(tr, 9)).toBeCloseTo(0.9, 9);
+  });
+});
+

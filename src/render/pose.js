@@ -267,6 +267,9 @@ export function restDrop(restY, progress) {
 // opts.time(초)은 떨림에만 쓴다. 같은 상태와 시간이면 같은 자세가 나온다.
 // opts.restY(m)는 바 중심이 바닥에 놓일 때의 높이(가장 큰 원판 반지름)다. 표는 450 mm 원판(0.225)에 맞춰져 있어서,
 // 원판이 작으면 바가 그만큼 낮게 놓인다. 낮아진 만큼을 바닥에서 떼는 구간(progress 0.4 까지)에 부드럽게 줄여 넣는다.
+// opts.barLift(m)는 손맛 연출(STEP 24)의 바 출렁임이다. 상체 숙임은 출렁이기 전 바로 풀고, 바와 손목과 어깨(쇄골)만 같이
+// 올리고 내린다. 팔 모양이 그대로라 손이 바에서 떨어지지 않고, 머리와 골반은 흔들리지 않는다(락아웃 근처에서는 바 1 cm 에
+// 상체 숙임이 크게 바뀌어서, 바 높이에 그냥 더하면 머리가 같이 출렁인다).
 // 순서: 발과 골반과 다리를 정하고, 바를 표의 높이에서 다리 앞면에 스치게 놓고, 팔이 곧게 펴지도록 상체 숙임을 풀어서 구한다.
 // 그래서 팔꿈치는 어느 시점에도 접히지 않고, 바는 정강이와 허벅지를 따라 오른다. 돌려주는 값은 구한 상체 숙임(도).
 export function applyDeadlift(rig, bar, state, opts = {}) {
@@ -336,6 +339,13 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   );
   b.pelvis.updateMatrixWorld(true);
   placeLegs();
+  const lift = opts.barLift ?? 0;
+  if (lift !== 0) {
+    barPos.y += lift;
+    wrist.l.y += lift;
+    wrist.r.y += lift;
+    for (const side of ['l', 'r']) liftY(b[`clavicle_${side}`] ?? b[`upperarm_${side}`], lift);
+  }
   if (bar) bar.position.copy(barPos);
 
   // 팔: 손목을 바의 손잡이 자리로 뻗는다. 팔꿈치는 뒤로 향한다.
@@ -354,6 +364,14 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   // 손가락은 바를 감아 쥔다
   for (const f of rig.fingers) rotX(f, rig, 70 * RAD);
   return leanDeg;
+}
+
+// 뼈를 월드에서 위로 dy(m) 옮긴다(부모의 회전과 크기를 거쳐 로컬 위치로 바꾼다)
+function liftY(bone, dy) {
+  const p = bone.getWorldPosition(new Vector3());
+  p.y += dy;
+  bone.position.copy(bone.parent.worldToLocal(p));
+  bone.updateMatrixWorld(true);
 }
 
 // 발을 월드 Y 축으로 돌려 발끝이 바깥을 보게 한다(levelFoot 다음에 부른다)

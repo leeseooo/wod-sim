@@ -177,6 +177,7 @@ async function playOut(page) {
     '3 안내 글자: 자동',
     '4 패드: 켬',
     '5 스틱 데드존: 보통',
+    '6 패드 진동: 켬',
   ]);
   await page.screenshot({ path: SHOT('help-settings') });
   await page.keyboard.press('h');
@@ -254,6 +255,7 @@ async function playOut(page) {
     '3 안내 글자: 자동',
     '4 패드: 켬',
     '5 스틱 데드존: 보통',
+    '6 패드 진동: 켬',
   ]);
   await a.page.keyboard.press('2'); // 기기는 줄이라는데 직접 그대로로
   assert.equal((await hook(a.page, () => window.__wodSim.settings())).reduced, false);

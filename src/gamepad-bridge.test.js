@@ -385,3 +385,96 @@ describe('패드 켜기와 끄기, 데드존, 활동 알림(STEP 18)', () => {
     expect(normal.out).toEqual([]);
   });
 });
+
+describe('패드 진동(STEP 24)', () => {
+  // vibrationActuator 가 부른 값을 적어 두는 가짜 패드
+  const pad = (opts = {}) => {
+    const calls = [];
+    const p = {
+      connected: true,
+      mapping: 'standard',
+      ...snap(),
+      vibrationActuator: {
+        playEffect(type, params) {
+          calls.push({ type, ...params });
+          if (opts.throws) throw new Error('거절');
+          return opts.reject ? Promise.reject(new Error('거절')) : Promise.resolve('complete');
+        },
+      },
+      ...opts.extra,
+    };
+    return { p, calls };
+  };
+  const bridgeWith = (pads, extra = {}) =>
+    createGamepadBridge({ getPads: () => pads, context: () => 'gym', emit: () => {}, ...extra });
+
+  it('연결된 표준 패드에 dual-rumble 을 건다', () => {
+    const a = pad();
+    const n = bridgeWith([a.p]).rumble({ duration: 90, strong: 0.55, weak: 0.3 });
+    expect(n).toBe(1);
+    expect(a.calls).toEqual([
+      { type: 'dual-rumble', startDelay: 0, duration: 90, strongMagnitude: 0.55, weakMagnitude: 0.3 },
+    ]);
+  });
+
+  it('세기는 0~1, 길이는 1초로 묶는다', () => {
+    const a = pad();
+    bridgeWith([a.p]).rumble({ duration: 5000, strong: 3, weak: -1 });
+    expect(a.calls[0]).toMatchObject({ duration: 1000, strongMagnitude: 1, weakMagnitude: 0 });
+  });
+
+  it('세기나 길이가 0 이면 걸지 않는다', () => {
+    const a = pad();
+    const b = bridgeWith([a.p]);
+    expect(b.rumble({ duration: 0, strong: 1 })).toBe(0);
+    expect(b.rumble({ duration: 50, strong: 0, weak: 0 })).toBe(0);
+    expect(b.rumble()).toBe(0);
+    expect(a.calls).toEqual([]);
+  });
+
+  it('진동이 없는 패드, 표준이 아닌 패드, 뽑힌 패드는 건너뛴다', () => {
+    const plain = { connected: true, mapping: 'standard', ...snap() };
+    const odd = pad({ extra: { mapping: '' } });
+    const gone = pad({ extra: { connected: false } });
+    const ok = pad();
+    const n = bridgeWith([null, plain, odd.p, gone.p, ok.p]).rumble({ duration: 40, strong: 0.3 });
+    expect(n).toBe(1);
+    expect(odd.calls).toEqual([]);
+    expect(gone.calls).toEqual([]);
+    expect(ok.calls.length).toBe(1);
+  });
+
+  it('패드를 끈 설정이면 떨지 않는다', () => {
+    const a = pad();
+    expect(bridgeWith([a.p], { isEnabled: () => false }).rumble({ duration: 50, weak: 1 })).toBe(0);
+    expect(a.calls).toEqual([]);
+  });
+
+  it('던지거나 거절해도 게임은 그대로고 다른 패드는 떤다', async () => {
+    const bad = pad({ throws: true });
+    const rejecting = pad({ reject: true });
+    const ok = pad();
+    const b = bridgeWith([bad.p, rejecting.p, ok.p]);
+    expect(() => b.rumble({ duration: 50, weak: 0.5 })).not.toThrow();
+    expect(ok.calls.length).toBe(1);
+    expect(rejecting.calls.length).toBe(1);
+    await Promise.resolve(); // 거절된 약속이 잡히지 않은 거절로 새지 않는다
+  });
+
+  it('getGamepads 가 없거나 던져도 0 이고, 정리한 뒤에는 떨지 않는다', () => {
+    expect(createGamepadBridge({ context: () => 'gym', emit: () => {} }).rumble({ duration: 50, weak: 1 })).toBe(0);
+    const throwing = createGamepadBridge({
+      getPads: () => {
+        throw new Error('막힘');
+      },
+      context: () => 'gym',
+      emit: () => {},
+    });
+    expect(throwing.rumble({ duration: 50, weak: 1 })).toBe(0);
+    const a = pad();
+    const b = bridgeWith([a.p]);
+    b.dispose();
+    expect(b.rumble({ duration: 50, weak: 1 })).toBe(0);
+    expect(a.calls).toEqual([]);
+  });
+});

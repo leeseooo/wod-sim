@@ -137,6 +137,43 @@ export function createGamepadBridge({
     send(r.events);
   }
 
+  // 연결된 표준 매핑 패드를 모두 떨게 한다(STEP 24). 세기는 0~1, 길이는 ms(1초까지).
+  // 진동을 못 하는 패드(vibrationActuator 가 없음), API 가 없는 브라우저, 던지거나 거절해도 아무 일도 없다.
+  // 패드를 끈 설정(isEnabled false)이면 떨지 않는다. 돌려주는 값은 진동을 건 패드 수(시험과 개발 훅용).
+  function rumble({ duration = 0, strong = 0, weak = 0 } = {}) {
+    if (disposed || (isEnabled && !isEnabled())) return 0;
+    const unit = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+    const ms = Math.min(1000, Math.max(0, Number(duration) || 0));
+    const strongMagnitude = unit(strong);
+    const weakMagnitude = unit(weak);
+    if (ms <= 0 || (strongMagnitude <= 0 && weakMagnitude <= 0)) return 0;
+    let pads;
+    try {
+      pads = getPads?.();
+    } catch {
+      return 0;
+    }
+    let n = 0;
+    for (const p of Array.from(pads ?? [])) {
+      if (!p || p.connected === false || p.mapping !== 'standard') continue;
+      const act = p.vibrationActuator;
+      if (typeof act?.playEffect !== 'function') continue;
+      try {
+        const done = act.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: ms,
+          strongMagnitude,
+          weakMagnitude,
+        });
+        done?.catch?.(() => {});
+        n += 1;
+      } catch {
+        // 이 패드는 진동을 거절했다. 다른 패드는 계속 떨게 한다.
+      }
+    }
+    return n;
+  }
+
   // 정리: 눌린 것을 떼고 더는 읽지도 보내지도 않는다
   function dispose() {
     if (disposed) return;
@@ -149,6 +186,7 @@ export function createGamepadBridge({
     poll,
     releaseAll,
     dispose,
+    rumble,
     // 개발 훅: 스냅샷을 패드 입력으로 주입하고 바로 한 번 읽는다. null 은 패드가 뽑힌 것.
     inject(snapshot) {
       injected = snapshot == null ? null : snapshotOf(snapshot);

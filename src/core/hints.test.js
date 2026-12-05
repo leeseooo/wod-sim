@@ -59,6 +59,7 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
         Digit3: 'lt',
         Digit4: 'back',
         Digit5: 'rt',
+        Digit6: 'r3',
         KeyH: 'start',
       },
     };
@@ -211,6 +212,7 @@ describe('안내 글자', () => {
       3: true,
       4: false,
       5: false,
+      6: true,
       A: false,
       X: false,
       Y: false,

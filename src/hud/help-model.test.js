@@ -48,8 +48,12 @@ describe('키 규칙', () => {
     expect(helpIntent('Digit5')).toBe('deadzone');
     expect(helpIntent('Numpad5')).toBe('deadzone');
   });
+  it('6 은 패드 진동(STEP 24)', () => {
+    expect(helpIntent('Digit6')).toBe('rumble');
+    expect(helpIntent('Numpad6')).toBe('rumble');
+  });
   it('다른 키는 아무 뜻이 없다', () => {
-    for (const c of ['Space', 'KeyW', 'Digit6', 'ArrowUp']) expect(helpIntent(c)).toBeNull();
+    for (const c of ['Space', 'KeyW', 'Digit7', 'ArrowUp']) expect(helpIntent(c)).toBeNull();
   });
 });
 

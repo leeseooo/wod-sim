@@ -24,6 +24,8 @@ import {
   padEnabledOf,
   nextTimeScaleSetting,
   timeScaleOf,
+  rumbleEnabledOf,
+  rumbleLabel,
 } from './settings.js';
 
 const memStorage = () => {
@@ -236,5 +238,50 @@ describe('시간 압축 설정(STEP 21-2)', () => {
       seen.push(timeScaleOf(s));
     }
     expect(seen).toEqual([5, 10, 30, 1, 5]);
+  });
+});
+
+describe('패드 진동 설정(STEP 24)', () => {
+  const OLD = '{"v":1,"reduceMotion":null,"muted":false,"introSeen":false}';
+
+  it('기본(켬)이면 저장 바이트가 옛날과 똑같다', () => {
+    expect(rumbleEnabledOf(createSettings())).toBe(true);
+    expect(serializeSettings({ ...createSettings(), rumble: true })).toBe(OLD);
+    expect(loadSettings({ getItem: () => OLD })).toEqual(createSettings());
+  });
+
+  it('끄면 rumble 칸만 붙고 되읽힌다', () => {
+    const s = patchSettings(createSettings(), { rumble: false });
+    expect(serializeSettings(s)).toBe(
+      '{"v":1,"reduceMotion":null,"muted":false,"introSeen":false,"rumble":false}',
+    );
+    const m = memStorage();
+    saveSettings(m, s);
+    expect(rumbleEnabledOf(loadSettings(m))).toBe(false);
+    const on = patchSettings(s, { rumble: true });
+    expect('rumble' in on).toBe(false);
+    expect(serializeSettings(on)).toBe(OLD);
+  });
+
+  it('다른 칸과 같이 있어도 순서는 기존 칸 뒤다', () => {
+    const s = patchSettings(createSettings(), { padEnabled: false, timeScale: 5, rumble: false });
+    expect(Object.keys(JSON.parse(serializeSettings(s)))).toEqual([
+      'v',
+      'reduceMotion',
+      'muted',
+      'introSeen',
+      'padEnabled',
+      'timeScale',
+      'rumble',
+    ]);
+  });
+
+  it('이상한 값은 켬으로 본다', () => {
+    for (const v of ['no', 0, null, 1, 'false']) expect(rumbleEnabledOf({ rumble: v })).toBe(true);
+  });
+
+  it('문구', () => {
+    expect(rumbleLabel(createSettings())).toBe('켬');
+    expect(rumbleLabel({ rumble: false })).toBe('끔');
   });
 });

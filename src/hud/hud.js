@@ -61,6 +61,7 @@ export function createHud() {
     resCta: $('res-cta'),
     resKeys: $('res-keys'),
     sideNote: $('side-note'),
+    tint: $('feel-tint'),
   };
   // 정적 글(시작 화면, 결과 화면, 연습 패널의 키 안내)은 index.html 에 키보드 글자로 들어 있다.
   // 표기가 바뀔 때만 다시 쓴다(처음 키보드 표기에서는 손대지 않아 지금까지와 똑같다).
@@ -95,6 +96,7 @@ export function createHud() {
   let lastKey = null;
   let lastRunKey = null; // 판(phase, 연습, 운동)이 바뀌면 지난 판정 이유를 지운다(STEP 23)
   let lastCallId = 0;
+  let lastTint = '0.000'; // 가장자리 색 막의 지금 opacity(STEP 24)
 
   function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
@@ -139,6 +141,19 @@ export function createHud() {
         void why.offsetWidth;
         why.classList.add('show');
       }
+    },
+    // 판정과 렙의 화면 가장자리 색(STEP 24). t 는 feel-model 의 tint({ kind, alpha }) 또는 null(지운다).
+    tint(t) {
+      const node = el.tint;
+      if (!node) return;
+      const alpha = t && t.alpha > 0 ? Math.min(1, t.alpha) : 0;
+      const opacity = alpha.toFixed(3);
+      // 브라우저가 opacity 글을 고쳐 적어서(0.000 → 0) 지난 값은 따로 기억해 둔다
+      if (lastTint !== opacity) {
+        lastTint = opacity;
+        node.style.opacity = opacity;
+      }
+      if (alpha > 0 && node.dataset.kind !== t.kind) node.dataset.kind = t.kind;
     },
     // 도는 판을 포기하려는 확인 글. 글이 없으면 숨긴다.
     abortHint(text) {

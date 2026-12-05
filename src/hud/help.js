@@ -4,8 +4,8 @@
 // 단추는 tabindex -1 이고 눌린 뒤 blur 한다(스페이스, Enter 가 단추를 다시 누르지 않게).
 //
 // const help = createHelp({ getView, onToggle, onClose })
-//   getView(): { sound, motion, hint, pad, deadzone } 지금 설정 글(소리, 움직임, 안내 글자, 패드, 스틱 데드존).
-//   onToggle('sound' | 'motion' | 'hint' | 'pad' | 'deadzone'): 설정을 바꾸고 저장하는 일은 부르는 쪽이 한다. 바뀐 뒤 help.refresh() 가 글을 다시 그린다.
+//   getView(): { sound, motion, hint, pad, deadzone, rumble } 지금 설정 글(소리, 움직임, 안내 글자, 패드, 스틱 데드존, 패드 진동).
+//   onToggle('sound' | 'motion' | 'hint' | 'pad' | 'deadzone' | 'rumble'): 설정을 바꾸고 저장하는 일은 부르는 쪽이 한다. 바뀐 뒤 help.refresh() 가 글을 다시 그린다.
 // 키 글자는 안내 표기(hint-mode.js)를 따른다. 열려 있는 동안 표기가 바뀌면 글자만 바꿔 그린다.
 //   onClose(): 닫혔을 때(첫 안내를 봤다고 적는 일 등)
 //   save: { exportSave, prepareImport, quarantine? } 저장 내보내기와 가져오기, 깨져서 보관된 저장 내려받기(hud/save-panel.js). 없으면 그 칸을 만들지 않는다.
@@ -80,10 +80,12 @@ export function createHelp({ getView, onToggle, onClose, save = null }) {
     const hint = button('hp-toggle', '', () => onToggle('hint'));
     const padOn = button('hp-toggle', '', () => onToggle('pad'));
     const zone = button('hp-toggle', '', () => onToggle('deadzone'));
+    const rumble = button('hp-toggle', '', () => onToggle('rumble'));
     hint.dataset.setting = 'hint';
     padOn.dataset.setting = 'pad';
     zone.dataset.setting = 'deadzone';
-    pad.append(hint, padOn, zone);
+    rumble.dataset.setting = 'rumble';
+    pad.append(hint, padOn, zone, rumble);
     body.append(pad);
     if (save) body.append(createSavePanel(save).el);
 
@@ -102,20 +104,21 @@ export function createHelp({ getView, onToggle, onClose, save = null }) {
     panel.append(head, body, foot);
     root.append(panel);
     document.body.append(root);
-    nodes = { sound, motion, hint, pad: padOn, deadzone: zone, sub, keyEls, hintEls };
+    nodes = { sound, motion, hint, pad: padOn, deadzone: zone, rumble, sub, keyEls, hintEls };
   }
 
   function refresh() {
     if (!root) return;
     const v = getView();
     const mode = getHintMode();
-    // 패드 모드에서는 설정 단추 번호가 버튼 이름(1 X, 2 Y, 3 LT, 4 Back, 5 RT)으로 바뀐다
+    // 패드 모드에서는 설정 단추 번호가 버튼 이름(1 X, 2 Y, 3 LT, 4 Back, 5 RT, 6 R3)으로 바뀐다
     const k = (n) => keyLabel(`Digit${n}`, 'menu', mode);
     nodes.sound.textContent = `${k(1)}  소리: ${v.sound}`;
     nodes.motion.textContent = `${k(2)}  움직임 줄이기: ${v.motion}`;
     nodes.hint.textContent = `${k(3)}  안내 글자: ${v.hint ?? ''}`;
     nodes.pad.textContent = `${k(4)}  패드: ${v.pad ?? ''}`;
     nodes.deadzone.textContent = `${k(5)}  스틱 데드존: ${v.deadzone ?? ''}`;
+    nodes.rumble.textContent = `${k(6)}  패드 진동: ${v.rumble ?? ''}`;
     nodes.sub.textContent = helpSub(mode);
     root.classList.toggle('hp-padmode', mode === 'pad');
     const secs = helpSections(mode);

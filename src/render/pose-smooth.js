@@ -41,3 +41,45 @@ export function followTo(f, target, t, { smoothTime = SMOOTH_TIME, snapAbove = 0
   f.x = target + (change + temp) * decay;
   return f.x;
 }
+
+// 지난 값의 자취. 그림을 코어보다 조금 늦게 그릴 때(히트스톱) 「몇 초 전」 값을 꺼낸다.
+// 그릴 때마다 (시계, 값)을 넣고, 꺼낼 때는 두 점 사이를 곧게 잇는다.
+const TRAIL_KEEP = 1; // 초. 히트스톱으로 늦는 시간(0.1초 안)보다 넉넉히 둔다.
+
+export function createTrail() {
+  return { t: [], x: [] };
+}
+
+export function resetTrail(tr) {
+  tr.t.length = 0;
+  tr.x.length = 0;
+}
+
+// 시계가 거꾸로 갔으면(새 판) 지난 자취를 버린다. 같은 시각이면(일시정지) 값만 바꾼다.
+export function pushTrail(tr, t, x) {
+  const n = tr.t.length;
+  if (n && t < tr.t[n - 1]) resetTrail(tr);
+  else if (n && t === tr.t[n - 1]) {
+    tr.x[n - 1] = x;
+    return;
+  }
+  tr.t.push(t);
+  tr.x.push(x);
+  while (tr.t.length > 2 && tr.t[1] <= t - TRAIL_KEEP) {
+    tr.t.shift();
+    tr.x.shift();
+  }
+}
+
+// 시각 t 의 값. 자취보다 앞이면 가장 오래된 값, 뒤면 가장 새 값을 준다. 자취가 비었으면 fallback.
+export function trailAt(tr, t, fallback = 0) {
+  const n = tr.t.length;
+  if (!n) return fallback;
+  if (t >= tr.t[n - 1]) return tr.x[n - 1];
+  if (t <= tr.t[0]) return tr.x[0];
+  let i = n - 1;
+  while (tr.t[i - 1] > t) i -= 1;
+  const a = tr.t[i - 1];
+  const k = (t - a) / (tr.t[i] - a);
+  return tr.x[i - 1] + (tr.x[i] - tr.x[i - 1]) * k;
+}
