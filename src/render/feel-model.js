@@ -5,6 +5,9 @@
 //   delay: 그래서 데드리프트 그림이 코어보다 몇 초 늦었는가. 그리는 쪽은 코어의 「delay 초 전」 자세를 그린다.
 //   bar  : 바벨을 위아래로 옮길 양(m). 락아웃의 출렁임과 바닥에 닿을 때의 작은 튕김.
 //   tint : 화면 가장자리 색({ kind, alpha }) 또는 null.
+// 효과마다 그 사건이 난 운동(ex)을 같이 적어 둔다. 운동 그림에 붙는 느려짐, 늦어짐, 바 출렁임은 지금 그리는 운동의
+// 사건만 받는다(로잉 마지막 스트로크의 완벽이 바로 이어지는 데드리프트 그림을 늦추지 않게, STEP 24-1).
+// 화면 전체에 걸리는 카메라와 색은 운동이 바뀌어도 끝까지 간다. 운동이 없는 효과(ex 없음)는 어느 운동에나 걸린다.
 // 「움직임 줄이기」가 켜져 있으면 카메라와 바 움직임을 0 으로 둔다. 느려짐과 색은 남겨서 세 순간(완벽, 실패, 락아웃)을
 // 여전히 구별할 수 있게 한다. 패드 진동 세기도 이 표에 같이 둔다(진동은 설정에서 따로 끈다).
 
@@ -90,9 +93,9 @@ export function resetFeel(feel) {
   feel.lastT = null;
 }
 
-// 효과 사건 하나를 시각 t(초, 연출 시계)에 건다. 표에 없는 이름은 무시한다.
+// 효과 사건 하나를 시각 t(초, 연출 시계)에 건다. 표에 없는 이름은 무시한다. ex 는 그 사건이 난 운동이다.
 // 시계가 거꾸로 갔으면(새 판) 지난 효과는 다 지운다.
-export function pushFeel(feel, name, t) {
+export function pushFeel(feel, name, t, { ex = null } = {}) {
   if (!FEEL_PROFILE[name] || !Number.isFinite(t)) return false;
   if (feel.lastT !== null && t < feel.lastT) feel.live.length = 0;
   feel.lastT = t;
@@ -100,7 +103,7 @@ export function pushFeel(feel, name, t) {
     const e = feel.live[i];
     if (t - e.t0 >= feelDuration(e.name)) feel.live.splice(i, 1);
   }
-  feel.live.push({ name, t0: t });
+  feel.live.push({ name, t0: t, ex });
   while (feel.live.length > MAX_LIVE) feel.live.shift();
   return true;
 }
@@ -113,10 +116,14 @@ function slowOf(hold, age) {
   return s * s;
 }
 
+// 이 효과가 운동 ex 의 그림에 걸리는가. ex 를 안 주면(개발 훅, 옛 호출) 모두 걸린다.
+const drawsOn = (e, ex) => ex == null || e.ex == null || e.ex === ex;
+
 // 시각 t 의 느려짐. 겹치면 센 쪽을 따른다(더하면 1 을 넘어 그림 시계가 거꾸로 갈 수 있다).
-function slowAt(feel, t) {
+function slowAt(feel, t, ex) {
   let m = 0;
   for (const e of feel.live) {
+    if (!drawsOn(e, ex)) continue;
     const h = FEEL_PROFILE[e.name].hold ?? 0;
     if (h > 0) m = Math.max(m, slowOf(h, t - e.t0));
   }
@@ -137,9 +144,10 @@ function delayOf(hold, age) {
 
 // 시각 t 에 그림이 코어보다 늦은 시간(초). 겹치면 큰 쪽을 따른다.
 // 더하면 늦어짐이 1초에 1초보다 빨리 늘 수 있어서 그림이 거꾸로 간다. 큰 쪽만 따르면 그럴 일이 없고, 한 번 늦은 만큼 이상 쌓이지도 않는다.
-function delayAt(feel, t) {
+function delayAt(feel, t, ex) {
   let m = 0;
   for (const e of feel.live) {
+    if (!drawsOn(e, ex)) continue;
     const h = FEEL_PROFILE[e.name].hold ?? 0;
     if (h > 0) m = Math.max(m, delayOf(h, t - e.t0));
   }
@@ -192,8 +200,8 @@ function tintAlpha(tint, age) {
 }
 
 // 시각 t 에 걸린 연출을 모두 더한 값. reduced 이면 카메라와 바는 0 이다.
-// 바 출렁임은 가장 느린 순간(hold 초)부터 시작한다.
-export function sampleFeel(feel, t, { reduced = false } = {}) {
+// 바 출렁임은 가장 느린 순간(hold 초)부터 시작한다. ex 를 주면 느려짐, 늦어짐, 바는 그 운동의 효과만 센다.
+export function sampleFeel(feel, t, { reduced = false, ex = null } = {}) {
   const cam = [0, 0, 0];
   let bar = 0;
   let tint = null;
@@ -210,7 +218,7 @@ export function sampleFeel(feel, t, { reduced = false } = {}) {
         cam[2] += c[2];
       }
     }
-    if (!reduced && p.bar) bar += barOf(p.bar, age - holdFor);
+    if (!reduced && p.bar && drawsOn(e, ex)) bar += barOf(p.bar, age - holdFor);
     if (p.tint) {
       const a = tintAlpha(p.tint, age);
       if (a > 0 && (!tint || a > tint.alpha)) tint = { kind: p.tint.kind, alpha: a };
@@ -223,5 +231,5 @@ export function sampleFeel(feel, t, { reduced = false } = {}) {
   }
   cam[2] = Math.min(CAM_FWD_MAX, Math.max(-CAM_FWD_MAX, cam[2]));
   bar = Math.min(BAR_MAX, Math.max(-BAR_MAX, bar));
-  return { cam, slow: slowAt(feel, t), delay: delayAt(feel, t), bar, tint };
+  return { cam, slow: slowAt(feel, t, ex), delay: delayAt(feel, t, ex), bar, tint };
 }

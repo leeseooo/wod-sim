@@ -280,6 +280,7 @@ const game = {
   // 손맛 연출(STEP 24). 연출 시계는 코어 시계와 따로 간다(판이 끝나 코어 시계가 서도 걸린 효과는 잦아들어야 한다).
   feel: createFeel(),
   feelT: 0, // 연출 시계(초)
+  feelClock: wod.clock, // 연출이 속한 판의 코어 시계. 바뀌면 새 판이라 연출을 비운다(syncFeelSession)
   feelDrawn: null, // 지난번 그린 연출 값(개발 훅용)
   feelApplied: 0, // 지난번 그림에서 카메라를 옮긴 거리(m, 개발 훅용)
   dlTrail: createTrail(), // 코어 progress 의 지난 자취. 히트스톱 동안 데드리프트 그림은 「delay 초 전」 자세를 그린다
@@ -427,7 +428,8 @@ function sNote(kind) {
 const fx = createFxBus({ onError: (err, e) => console.warn('[fx]', e?.name, err) });
 const fxRecent = []; // 개발 훅용: 최근 효과 사건 이름
 fx.on('*', (e) => {
-  pushFeel(game.feel, e.name, game.feelT);
+  syncFeelSession();
+  pushFeel(game.feel, e.name, game.feelT, { ex: e.ex });
   fxRecent.push(e.name);
   if (fxRecent.length > 50) fxRecent.shift();
 });
@@ -442,8 +444,21 @@ function emit(events, ex = wod.ex) {
   for (const e of fxEventsOf(events, { ex, last: wod.cmd.last, combo: wod.cmd.combo })) fx.emit(e);
 }
 
+// 새 판(다시 하기, 연습 시작과 운동 바꾸기, WOD 바꾸기, 박스에서 나가기)은 코어가 시계를 새로 만든다(core/wod.js).
+// 그 시계가 바뀐 것을 보고 지난 판의 연출과 데드리프트 그림의 자취, 따라가기를 버린다(STEP 24-1).
+// 길마다 부르지 않고 한곳에서 보는 것은 새 판을 여는 길이 여럿이라(대회, 첫날 안내, 개발 훅) 하나를 빠뜨리기 쉬워서다.
+// 판이 끝나도(done) 시계는 그대로라 마지막 렙과 판 끝 효과는 끝까지 잦아든다.
+function syncFeelSession() {
+  if (game.feelClock === wod.clock) return;
+  game.feelClock = wod.clock;
+  resetFeel(game.feel);
+  resetTrail(game.dlTrail);
+  snapFollower(game.dlView, wod.dl.progress);
+}
+
 // stepWod 한 번.
 function stepOnce(raw, dt) {
+  syncFeelSession();
   const before = wod.phase;
   const ex = wod.ex;
   if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
@@ -860,8 +875,9 @@ function drawGym() {
   view.env.position.y = onPlatform ? -PLATFORM_H : 0;
   const rower = game.model.rowing?.scene;
   if (rower) rower.visible = wod.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
-  // 손맛 연출(STEP 24): 지금 걸린 카메라, 느려짐, 바 출렁임, 가장자리 색
-  const feel = sampleFeel(game.feel, game.feelT, { reduced: reducedNow() });
+  // 손맛 연출(STEP 24): 지금 걸린 카메라, 느려짐, 바 출렁임, 가장자리 색. 느려짐과 바는 지금 운동의 효과만 받는다.
+  syncFeelSession();
+  const feel = sampleFeel(game.feel, game.feelT, { reduced: reducedNow(), ex: wod.ex });
   game.feelDrawn = feel; // 개발 훅(fx)이 마지막으로 그린 값을 본다
   hud.tint(feel.tint);
   // 히트스톱은 그림만 늦춘다(코어는 실시간 그대로). 데드리프트 그림은 코어의 「delay 초 전」 자세를 따라간다.
@@ -1917,7 +1933,7 @@ if (DEV) {
     // clear 면 읽은 뒤 최근 목록을 비운다. fxFire 는 효과 사건 하나를 통로에 바로 넣는다(스크린샷용, 진동도 같이 간다).
     fx: ({ clear = false, at } = {}) => {
       const out = {
-        ...sampleFeel(game.feel, at ?? game.feelT, { reduced: reducedNow() }),
+        ...sampleFeel(game.feel, at ?? game.feelT, { reduced: reducedNow(), ex: wod.ex }),
         recent: [...fxRecent],
         feelT: game.feelT,
         live: game.feel.live.map((e) => ({ ...e })),

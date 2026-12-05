@@ -353,3 +353,106 @@ describe('그림 늦어짐(delay)', () => {
     expect(sampleFeel(l, h * 2, { reduced: true }).delay).toBeCloseTo(h, 9);
   });
 });
+
+// STEP 24-1: 운동 그림에 붙는 느려짐, 늦어짐, 바 출렁임은 그 운동의 사건만 받는다.
+// 카메라와 색은 화면 전체의 연출이라 운동이 바뀌어도 끝까지 간다.
+describe('운동별 범위', () => {
+  const hold = (n) => FEEL_PROFILE[n].hold;
+  const at = (feel, t, ex, reduced = false) => sampleFeel(feel, t, { ex, reduced });
+
+  it('효과마다 그 사건이 난 운동을 같이 적는다(안 주면 없음)', () => {
+    const feel = createFeel();
+    pushFeel(feel, FX.PERFECT, 0, { ex: 'rowing' });
+    pushFeel(feel, FX.MISS, 0);
+    expect(feel.live.map((e) => e.ex)).toEqual(['rowing', null]);
+  });
+
+  it('다른 운동의 완벽은 이 운동 그림을 늦추지도 느리게 하지도 않는다', () => {
+    const feel = createFeel();
+    pushFeel(feel, FX.PERFECT, 0, { ex: 'rowing' });
+    const h = hold(FX.PERFECT);
+    for (let t = 0; t < 1; t += DT) {
+      expect(at(feel, t, 'deadlift').delay).toBe(0);
+      expect(at(feel, t, 'deadlift').slow).toBe(0);
+    }
+    // 같은 운동이나 운동을 안 주면(개발 훅) 그대로 걸린다
+    expect(at(feel, h * 2, 'rowing').delay).toBeCloseTo(h, 9);
+    expect(at(feel, h * 2, null).delay).toBeCloseTo(h, 9);
+  });
+
+  it('카메라와 색은 운동이 바뀌어도 그대로 간다', () => {
+    for (const name of [FX.PERFECT, FX.MISS, FX.LOCKOUT]) {
+      const feel = createFeel();
+      pushFeel(feel, name, 0, { ex: 'rowing' });
+      let seen = 0;
+      for (let t = 0; t < feelDuration(name) + 0.05; t += DT) {
+        const same = at(feel, t, 'rowing');
+        const other = at(feel, t, 'deadlift');
+        expect(other.cam).toEqual(same.cam);
+        expect(other.tint).toEqual(same.tint);
+        if (other.tint) seen += 1;
+      }
+      expect(seen, name).toBeGreaterThan(0);
+    }
+  });
+
+  it('바 출렁임은 그 바를 든 운동의 효과만 받는다', () => {
+    const feel = createFeel();
+    pushFeel(feel, FX.LOCKOUT, 0, { ex: 'deadlift' });
+    let dl = 0;
+    for (let t = 0; t < 1; t += DT) {
+      expect(at(feel, t, 'burpee').bar).toBe(0);
+      dl = Math.max(dl, Math.abs(at(feel, t, 'deadlift').bar));
+    }
+    expect(dl).toBeGreaterThan(0.004);
+  });
+
+  it('운동이 적히지 않은 효과는 어느 운동 그림에나 걸린다', () => {
+    const feel = createFeel();
+    pushFeel(feel, FX.LOCKOUT, 0);
+    const h = hold(FX.LOCKOUT);
+    for (const ex of ['deadlift', 'burpee', 'rowing']) expect(at(feel, h * 2, ex).delay).toBeCloseTo(h, 9);
+  });
+
+  it('전환 직전의 판정과 연달은 판정이 섞여도 데드리프트 그림은 데드리프트 효과만 따른다', () => {
+    // 로잉 완벽 직후 데드리프트로 넘어가 곧바로 락아웃과 완벽이 겹치고, 그 사이에도 로잉 사건이 끼어든다
+    const mixed = createFeel();
+    const only = createFeel();
+    const put = (name, t, ex) => {
+      pushFeel(mixed, name, t, { ex });
+      if (ex === 'deadlift') pushFeel(only, name, t, { ex });
+    };
+    put(FX.PERFECT, 0, 'rowing');
+    put(FX.REP, 0, 'rowing');
+    put(FX.PERFECT, 0.03, 'deadlift');
+    put(FX.LOCKOUT, 0.05, 'deadlift');
+    put(FX.PERFECT, 0.08, 'rowing');
+    for (let i = 0; i < 12; i += 1) put(i % 2 ? FX.PERFECT : FX.LOCKOUT, 0.3 + i * 0.09, i % 3 ? 'deadlift' : 'rowing');
+    const step = 1 / 960;
+    let prev = -Infinity;
+    let most = 0;
+    for (let t = 0; t < 2.5; t += step) {
+      const d = at(mixed, t, 'deadlift').delay;
+      expect(d).toBe(at(only, t, 'deadlift').delay);
+      expect(t - d).toBeGreaterThanOrEqual(prev - 1e-12); // 그림이 거꾸로 가지 않는다
+      prev = t - d;
+      most = Math.max(most, d);
+    }
+    expect(most).toBeLessThanOrEqual(hold(FX.LOCKOUT) + 1e-9); // 쌓이지 않는다
+    expect(most).toBeGreaterThan(hold(FX.PERFECT));
+  });
+
+  it('움직임 줄이기에서도 같은 운동의 늦어짐만 남고 카메라와 바는 0 이다', () => {
+    const feel = createFeel();
+    pushFeel(feel, FX.LOCKOUT, 0, { ex: 'deadlift' });
+    pushFeel(feel, FX.PERFECT, 0, { ex: 'rowing' });
+    const h = hold(FX.LOCKOUT);
+    for (let t = 0; t < 1; t += DT) {
+      const s = at(feel, t, 'deadlift', true);
+      expect(s.cam).toEqual([0, 0, 0]);
+      expect(s.bar).toBe(0);
+    }
+    expect(at(feel, h * 2, 'deadlift', true).delay).toBeCloseTo(h, 9);
+    expect(at(feel, hold(FX.PERFECT) * 2, 'burpee', true).delay).toBe(0);
+  });
+});
