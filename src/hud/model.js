@@ -13,7 +13,9 @@ import { limits, TUNE as STAMINA } from '../core/stamina.js';
 import { formScore, hasFormScore } from '../core/beat.js';
 import { BEAT_EXERCISES, BEAT_TUNE } from '../data/beats.js';
 import { FIRST_WOD_ID } from '../data/wods.js';
+import { EXERCISE_IDS, exBoardOf, exNameOf, isMeterEx } from '../data/exercises.js';
 import {
+  exerciseTip,
   firstWodTip,
   modeHelpOf,
   modeLabelOf,
@@ -28,10 +30,9 @@ export const MODE_LABEL = {
 };
 
 // 시작 화면의 한 줄 설명. 정의에서 만든다.
-const EX_NAME = { deadlift: '데드리프트', burpee: '버피', rowing: '로잉' };
 export function wodDesc(def) {
   const moves = def.movements
-    .map((m) => `${EX_NAME[m.ex]} ${m.target}${m.ex === 'rowing' ? 'm' : ''}`)
+    .map((m) => `${exNameOf(m.ex)} ${m.target}${isMeterEx(m.ex) ? 'm' : ''}`)
     .join(', ');
   if (def.type === 'fortime') {
     return `${def.rounds}라운드 포 타임 (${Math.round(def.timeCapSec / 60)}분 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
@@ -40,14 +41,13 @@ export function wodDesc(def) {
 }
 
 // 박스 벽 화이트보드 5줄(제목, WOD 이름, 운동 3줄). 정의에서 만든다.
-const BOARD_EX = { deadlift: 'DEADLIFT', burpee: 'BURPEE', rowing: 'ROW' };
 export function boardLinesOf(def) {
   const title =
     def.type === 'fortime'
       ? `${def.rounds} ROUNDS FOR TIME`
       : `AMRAP ${clockLabel(def.timeCapSec)}`;
   const moves = def.movements.map((m) =>
-    m.ex === 'rowing' ? `${m.target} m  ${BOARD_EX[m.ex]}` : `${m.target}  ${BOARD_EX[m.ex]}`,
+    isMeterEx(m.ex) ? `${m.target} m  ${exBoardOf(m.ex)}` : `${m.target}  ${exBoardOf(m.ex)}`,
   );
   return ['TODAY WOD', title, ...moves];
 }
@@ -68,7 +68,7 @@ const BEAT_KIND_TEXT = {
   miss: '놓침',
 };
 
-export const EX_LABEL = { deadlift: 'DEADLIFT', burpee: 'BURPEE', rowing: 'ROW' };
+export const EX_LABEL = Object.fromEntries(EXERCISE_IDS.map((ex) => [ex, exBoardOf(ex)]));
 
 // 체력 막대 색 단계
 export function staminaTone(ratio, depleted) {
@@ -77,7 +77,7 @@ export function staminaTone(ratio, depleted) {
   return 'ok';
 }
 
-// 조작 S 가 도는 운동인가(세 운동 모두)
+// 조작 S 가 도는 운동인가(모든 운동)
 export function usesBeatHud(w) {
   return w.mode === 'S' && BEAT_EXERCISES.includes(w.ex);
 }
@@ -99,10 +99,13 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
   const showRhythm = beat;
   const scale = wodTimeScale(w); // 연습과 자유 모드는 1
   // 첫 WOD 가 도는 동안은 지금 운동의 조작 안내가 도움말 자리에 나온다(STEP 21-3).
+  // 새 운동(STEP 25)은 판이 돌거나 연습하는 동안 늘 그 운동의 안내가 나온다.
   const tip =
     w.phase === 'run' && !w.practice && w.def.id === FIRST_WOD_ID
       ? firstWodTip(w.ex, w.mode, mode)
-      : undefined;
+      : w.phase === 'run' || w.practice
+        ? exerciseTip(w.ex, w.mode, mode)
+        : undefined;
   let rhythm = null;
   if (beat) {
     // 조작 S: 같은 막대에 좋음 구간(바깥)과 완벽 구간(안)을 그린다. 일찍 눌러 멈춘 동안은 wait.
@@ -172,11 +175,22 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
       burpee: w.reps.burpee,
       rowM: Math.floor(w.rowMeters),
       rowPoints: Math.floor(w.rowMeters / WOD.rowMetersPerPoint),
+      // STEP 25 새 운동. 이 WOD 에 들어 있거나 센 것이 있을 때만 결과 카드에 줄이 보인다(extra[ex].show)
+      extra: {
+        skierg: {
+          text: `${Math.floor(w.skiMeters)} m (${Math.floor(w.skiMeters / WOD.rowMetersPerPoint)} 점)`,
+          show: w.skiMeters > 0 || hasMove(w.def, 'skierg'),
+        },
+        wallball: { text: `${w.reps.wallball} 회`, show: w.reps.wallball > 0 || hasMove(w.def, 'wallball') },
+        thruster: { text: `${w.reps.thruster} 회`, show: w.reps.thruster > 0 || hasMove(w.def, 'thruster') },
+      },
       form: hasFormScore(w.mode) ? formText(totals ?? w.cmd.stats) : null,
       scaleText: resultScaleText(w.timeScale),
     },
   };
 }
+
+const hasMove = (def, ex) => !!def?.movements?.some((m) => m.ex === ex);
 
 // 연속 성공(콤보) 글. 3 부터 보인다.
 export function comboText(n) {
@@ -193,10 +207,10 @@ export function noteReason(kind, last) {
   return last && last.kind === kind ? reasonOf(last) : '';
 }
 
-// 옆 사람이 외치는 말. call 은 wod.call({ kind, n, target }). 렙은 숫자, 마지막 렙은 느낌표, 노렙은 NO REP!, 로잉은 거리.
+// 옆 사람이 외치는 말. call 은 wod.call({ kind, n, target }). 렙은 숫자, 마지막 렙은 느낌표, 노렙은 NO REP!, 거리 운동은 거리.
 export function callText(call) {
   if (!call) return null;
-  const meters = call.ex === 'rowing';
+  const meters = isMeterEx(call.ex);
   if (call.kind === 'noRep') return { text: 'NO REP!', say: 'No rep!', tone: 'bad' };
   const num = meters ? `${call.n}m` : String(call.n);
   if (call.kind === 'last') return { text: `${num}!`, say: `${call.n}! Time!`, tone: 'last' };

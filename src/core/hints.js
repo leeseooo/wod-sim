@@ -41,6 +41,9 @@ export const KEY_LABEL = Object.freeze({
   Digit4: '4',
   Digit5: '5',
   Digit6: '6',
+  Digit8: '8',
+  Digit9: '9',
+  Digit0: '0',
 });
 
 // 패드 버튼이 화면에 보일 이름
@@ -63,7 +66,7 @@ export const PAD_LABEL = Object.freeze({
 export const DIR_LABEL = Object.freeze({ keyboard: '방향키', pad: '왼쪽 스틱' });
 
 // 받침이 있어서 조사가 으로, 을 로 붙는 글자(나머지는 로, 를). 키보드 글자와 패드 이름을 함께 센다.
-const FINAL_CONSONANT = new Set(['N', 'M', 'Tab', '3', '6', 'Back', DIR_LABEL.pad]);
+const FINAL_CONSONANT = new Set(['N', 'M', 'Tab', '3', '6', '0', 'Back', DIR_LABEL.pad]);
 
 // 장면 ctx 에서 코드 code 를 보내는 패드 버튼 이름(a, b, ...). 같은 코드를 여러 버튼이 보내면 표에서 먼저 나온 것. 없으면 null.
 export function padButtonOf(code, ctx) {

@@ -10,7 +10,7 @@
 // wodVersion 이 없는 옛 항목은 처음 버전(1)으로 읽는다. 정의 버전을 올리면 새 버전은 「첫 기록」부터 다시 쌓인다.
 // 저장 키는 새로 만든다(wod-sim.trainingLog). 기존 profile, wallet, liftHistory 는 건드리지 않는다.
 
-import { settleRun } from './economy.js';
+import { newExerciseFields, settleRun } from './economy.js';
 import { createAthlete, sanitizeAthlete } from './athlete.js';
 import { sanitizeCondition } from './day.js';
 import { sanitizeTimeScale } from './timescale.js';
@@ -134,6 +134,7 @@ export function entryFromWod(w, meta) {
     rowM: Math.floor(w.rowMeters ?? 0),
     deadlift: w.reps?.deadlift ?? 0,
     burpee: w.reps?.burpee ?? 0,
+    ...newExerciseFields(w.skiMeters, w.reps),
     form: meta.form ?? null,
     yen: meta.reward?.yen ?? 0,
     xp: meta.reward?.xp ?? 0,
@@ -198,6 +199,7 @@ function cleanEntry(e) {
     rowM: count(e.rowM),
     deadlift: count(e.deadlift),
     burpee: count(e.burpee),
+    ...newExerciseFields(e.skiM, e),
     form: Number.isFinite(e.form) ? Math.min(100, Math.max(0, e.form)) : null,
     yen: count(e.yen),
     xp: count(e.xp),

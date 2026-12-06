@@ -1,8 +1,9 @@
 // 운동 포즈가 끊기는 곳을 잰다. 개발 서버의 실제 게임에서 연습을 돌리고 매 프레임(1/60초) 뼈 위치를 읽어서
 //   - 이어짐: 위치의 3차 차분(프레임 사이 가속이 바뀐 크기, m). 빠르지만 매끈한 동작은 작고, 속도가 갑자기 꺾이거나 멈췄다 가는 곳은 크게 나온다.
 //   - 접촉: 발이 바닥 아래로 내려간 깊이(m)의 최댓값.
-// 를 운동 세 종류와 남녀로 낸다. 기준을 넘으면 종료 코드 1.
-// 사용: node scripts/pose-continuity.mjs [url] [초=20] [--json 파일] [--ex deadlift|burpee|rowing] [--sex male|female]
+// 를 운동 여섯 종류(STEP 25 에 스키에르그, 월볼, 스러스터를 더함)와 남녀로 낸다. 기준을 넘으면 종료 코드 1.
+// 새 운동은 뼈에 더해 장비(스키 손잡이, 월볼 공, 스러스터 바의 손잡이 자리)도 같은 기준으로 잰다. 기존 세 운동은 전과 같은 뼈만 잰다.
+// 사용: node scripts/pose-continuity.mjs [url] [초=20] [--json 파일] [--ex deadlift|burpee|rowing|skierg|wallball|thruster] [--sex male|female]
 // 개발 서버가 먼저 떠 있어야 한다(npx vite --port 5180 --host 127.0.0.1).
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
@@ -23,6 +24,8 @@ const FPS = 60;
 const LIMIT_ACC = Number(process.env.JERK_LIMIT ?? 0.03);
 const LIMIT_SINK = 0.01;
 const BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'upperarm_l', 'calf_l', 'foot_l', 'foot_r', 'pelvis', 'spine_03', 'Head'];
+const PROPS = { skierg: ['Handle_L', 'Handle_R'], wallball: ['Ball'], thruster: ['Grip_L', 'Grip_R'] };
+const EXES = ['deadlift', 'burpee', 'rowing', 'skierg', 'wallball', 'thruster'];
 
 const browser = await chromium.launch({
   executablePath: CHROME,
@@ -43,7 +46,8 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.waitForFunction(() => window.__wodSim && document.getElementById('start-cta')?.textContent !== '불러오는 중...', null, { timeout: 120000 });
-    for (const ex of ['deadlift', 'burpee', 'rowing'].filter((x) => !onlyEx || x === onlyEx)) {
+    for (const ex of EXES.filter((x) => !onlyEx || x === onlyEx)) {
+      const tracked = [...BONES, ...(PROPS[ex] ?? [])];
       const run = await page.evaluate(
         async ({ ex, seconds, FPS, BONES }) => {
           const S = window.__wodSim;
@@ -60,7 +64,7 @@ try {
           }
           return frames;
         },
-        { ex, seconds, FPS, BONES },
+        { ex, seconds, FPS, BONES: tracked },
       );
       // 2차 차분과 발 가라앉음
       const worst = {};
@@ -74,7 +78,7 @@ try {
           skipped += 1;
           continue;
         }
-        for (const b of BONES) {
+        for (const b of tracked) {
           const a = run[i - 1][b];
           const c = run[i][b];
           const d = run[i + 1][b];

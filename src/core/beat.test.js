@@ -3,6 +3,8 @@ import { BEAT_TUNE } from '../data/beats.js';
 import { createBurpee, stepBurpee } from './burpee.js';
 import { createDeadlift, stepDeadlift } from './deadlift.js';
 import { createRowing, stepRowing } from './rowing.js';
+import { createThruster, stepThruster } from './thruster.js';
+import { createWallball } from './wallball.js';
 import {
   beatSide,
   beatWindow,
@@ -291,6 +293,31 @@ describe('beat: 시간 제한이 노렙을 만들지 않는다', () => {
       noReps += stepBurpee(c, { press: out.signal, limits: out.limits }, DT).filter((e) => e === 'noRep').length;
     }
     expect(noReps).toBe(0);
+  });
+
+  // STEP 25 리뷰: 많이 지쳐 바닥나면 스러스터 밀기만 8 초를 넘긴다(lv 0.6, sn 0.3, 바닥남에서 약 8.3 초).
+  // 여기서 놓으면 렙이 말없이 사라지므로, 밀기 중에는 시간 제한으로 놓지 않는다.
+  it('스러스터가 머리 위로 미는 중 8 초가 되어도 놓지 않는다', () => {
+    const c = createThruster({ loadRel: 0.5 });
+    c.phase = 'drive';
+    c.progress = 0.5;
+    const { b } = actingAtLimit('thruster', c, 'thrust');
+    const seen = [];
+    for (let i = 0; i < 120; i += 1) {
+      const out = stepBeat(b, 'thruster', c, false, FRESH, DT, { loadRel: 0.5 });
+      seen.push(...stepThruster(c, { press: out.signal, limits: out.limits }, DT));
+    }
+    expect(seen).not.toContain('noRep');
+    expect(c.reps).toBe(1);
+  });
+
+  it('월볼이 앉는 중 8 초가 되어도 놓지 않는다(던지기 전에 놓으면 렙이 사라진다)', () => {
+    const c = createWallball();
+    c.phase = 'squat';
+    c.progress = 0.5;
+    const { b } = actingAtLimit('wallball', c, 'throw');
+    const out = stepBeat(b, 'wallball', c, false, FRESH, DT);
+    expect(out.signal).toBe(true);
   });
 
   it('그래도 끝없이 막히면 아주 긴 시간 뒤에는 놓는다(멈춤 방지)', () => {

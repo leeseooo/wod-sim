@@ -16,6 +16,7 @@
 // 11) [훅] 효과 도중에 움직임 줄이기를 켜고 끈다
 // 12) [플레이] 긴 프레임과 탭 복귀(페이지를 얼렸다 푼다): 효과가 쌓이거나 터지지 않는다
 // 13) [플레이] 남녀 데드리프트: 히트스톱과 바 출렁임 중에도 손이 바를 떠나지 않는다
+// 14) [플레이] 새 운동(STEP 25): 검증 WOD mix2 의 운동 전환(월볼, 스러스터, 스키에르그)에서 앞 운동의 멈춤이 다음 운동 그림에 새지 않는다
 //  (4 에 패드 연결이 끊긴 경우도 있다)
 //  --shots 이면 docs/assets/step24 에 세 순간과 줄인 화면, 도움말을 남긴다(local/ 데이터가 없는 서버에서 찍는다).
 // 손맛 자체는 사람이 판단한다. 이 스크립트는 연출이 걸리고, 구별되고, 꺼지는지만 본다.
@@ -305,11 +306,13 @@ async function shots(suffix) {
     const h = window.__wodSim;
     h.practice('deadlift');
     h.setManual(true);
-    for (let i = 0; i < 600 && h.state().progress < 0.85; i += 1) await h.botAdvance('pace', 1 / 60);
+    for (let i = 0; i < 600 && h.state().progress < 0.85; i += 1)
+      await h.botAdvance('pace', 1 / 60);
   });
   await page.waitForTimeout(1500); // 그림이 멈춘 자세를 다 따라잡고 판정 글자가 사라지게(둘 다 실제 시계로 간다)
   if (suffix === '') await shotAt('none.png', null, 0.5);
-  for (const [name, at] of Object.entries(PEAK)) await shotAt(`${SHOT_NAME[name]}${suffix}.png`, name, at);
+  for (const [name, at] of Object.entries(PEAK))
+    await shotAt(`${SHOT_NAME[name]}${suffix}.png`, name, at);
   await hook(() => window.__wodSim.fxStep(1));
 }
 if (SHOTS) await shots('');
@@ -340,7 +343,10 @@ if (SHOTS) await shots('');
     '줄여도 세 순간 색이 달라야 한다',
   );
   assert.ok(m['beat.perfect'].slowMs >= 40, '줄여도 완벽 느려짐은 남는다');
-  assert.ok(m['rep.lockout'].slowMs >= m['beat.perfect'].slowMs + 10, '줄여도 락아웃 느려짐이 더 길다');
+  assert.ok(
+    m['rep.lockout'].slowMs >= m['beat.perfect'].slowMs + 10,
+    '줄여도 락아웃 느려짐이 더 길다',
+  );
   assert.equal(m['beat.miss'].slowMs, 0);
   const r = await hitStop();
   assert.ok(r.most > 0.04, `줄여도 히트스톱은 남는다 ${r.most}`);
@@ -408,8 +414,14 @@ if (SHOTS) await shots('');
     await h.botAdvance('pace', 4);
   });
   const run = (await rumbleLog()).slice(before);
-  assert.ok(run.some((e) => e.strongMagnitude === 0.55), '실제 판 락아웃 진동이 없다');
-  assert.ok(run.some((e) => e.strongMagnitude === 0 && e.weakMagnitude === 0.35), '실제 판 완벽 진동이 없다');
+  assert.ok(
+    run.some((e) => e.strongMagnitude === 0.55),
+    '실제 판 락아웃 진동이 없다',
+  );
+  assert.ok(
+    run.some((e) => e.strongMagnitude === 0 && e.weakMagnitude === 0.35),
+    '실제 판 완벽 진동이 없다',
+  );
   // 진동 끄기
   await hook(() => window.__wodSim.setSettings({ rumble: false }));
   assert.equal((await fire('rep.lockout')).length, 0, '진동을 껐는데 떨었다');
@@ -440,7 +452,10 @@ if (SHOTS) await shots('');
 {
   // 처음부터 저장에 rumble 키가 없다(새 설정 기본값은 쓰지 않는다)
   await hook(() => window.__wodSim.setSettings({ rumble: true }));
-  assert.ok(!(await savedSettings() ?? '').includes('rumble'), `켬인데 저장에 rumble: ${await savedSettings()}`);
+  assert.ok(
+    !((await savedSettings()) ?? '').includes('rumble'),
+    `켬인데 저장에 rumble: ${await savedSettings()}`,
+  );
   await hook(() => window.__wodSim.openHelp());
   await page.waitForTimeout(150);
   const line = () => page.locator('[data-setting="rumble"]').innerText();
@@ -449,12 +464,18 @@ if (SHOTS) await shots('');
   await page.waitForTimeout(100);
   assert.match(await line(), /패드 진동: 끔/);
   assert.equal((await hook(() => window.__wodSim.settings())).rumble, false);
-  assert.ok((await savedSettings()).includes('"rumble":false'), `끔이 저장 안 됐다: ${await savedSettings()}`);
+  assert.ok(
+    (await savedSettings()).includes('"rumble":false'),
+    `끔이 저장 안 됐다: ${await savedSettings()}`,
+  );
   if (SHOTS) await page.screenshot({ path: `${SHOT_DIR}/help-rumble.png` });
   await page.keyboard.press('Digit6');
   await page.waitForTimeout(100);
   assert.match(await line(), /패드 진동: 켬/);
-  assert.ok(!(await savedSettings() ?? '').includes('rumble'), `다시 켰는데 rumble 키가 남았다: ${await savedSettings()}`);
+  assert.ok(
+    !((await savedSettings()) ?? '').includes('rumble'),
+    `다시 켰는데 rumble 키가 남았다: ${await savedSettings()}`,
+  );
   await hook(() => window.__wodSim.closeHelp());
   ok('5 진동 설정', '도움말 6 으로 끔과 켬. 끄면 "rumble":false 저장, 켜면 키가 사라진다');
 }
@@ -527,7 +548,10 @@ const botUntil = (name, frames = 900) =>
   assert.ok(await botUntil('rep.lockout'), '판에서 락아웃이 안 나왔다');
   await hook(() => window.__wodSim.fxStep(1 / 60)); // 막 걸린 효과는 0초라 아직 안 보인다. 한 프레임 보낸다
   const mid = await look();
-  assert.ok(mid.live.some((e) => e.name === 'rep.lockout' && e.ex === 'deadlift'), '락아웃이 걸려 있지 않다');
+  assert.ok(
+    mid.live.some((e) => e.name === 'rep.lockout' && e.ex === 'deadlift'),
+    '락아웃이 걸려 있지 않다',
+  );
   assert.ok(mid.tint && mid.delay > 0, `락아웃 직후 색 ${mid.tint}, 늦어짐 ${mid.delay}`);
   // 기록이 걸린 판은 R 을 두 번 눌러야 다시 한다(STEP 23)
   await key('KeyR');
@@ -543,7 +567,10 @@ const botUntil = (name, frames = 900) =>
   const again = await look();
   assert.ok(again.delay > 0 && again.tint, `다시 한 판 늦어짐 ${again.delay}, 색 ${again.tint}`);
   await hook(() => window.__wodSim.restart());
-  ok('6 다시 하기 [플레이]', `락아웃이 걸린 채 R 두 번: 효과 ${mid.liveAll}개 → 0, 다음 판에서 다시 걸린다`);
+  ok(
+    '6 다시 하기 [플레이]',
+    `락아웃이 걸린 채 R 두 번: 효과 ${mid.liveAll}개 → 0, 다음 판에서 다시 걸린다`,
+  );
 }
 
 // 7) 운동 바꾸기
@@ -554,7 +581,10 @@ const botUntil = (name, frames = 900) =>
   assert.ok(await botUntil('beat.perfect'), '로잉 연습에서 완벽이 안 나왔다');
   await hook(() => window.__wodSim.fxStep(1 / 60));
   const row = await look();
-  assert.ok(row.live.some((e) => e.name === 'beat.perfect' && e.ex === 'rowing'), '로잉 완벽이 걸려 있지 않다');
+  assert.ok(
+    row.live.some((e) => e.name === 'beat.perfect' && e.ex === 'rowing'),
+    '로잉 완벽이 걸려 있지 않다',
+  );
   await key('Digit1');
   const dl = await look();
   assert.equal(dl.ex, 'deadlift');
@@ -572,7 +602,12 @@ const botUntil = (name, frames = 900) =>
     for (let i = 0; i < 20; i += 1) {
       h.fxStep(1 / 60);
       const d = h.fx().drawn;
-      out.push({ delay: d.delay, slow: d.slow, cam: Math.hypot(...d.cam), tint: d.tint?.kind ?? null });
+      out.push({
+        delay: d.delay,
+        slow: d.slow,
+        cam: Math.hypot(...d.cam),
+        tint: d.tint?.kind ?? null,
+      });
     }
     // 데드리프트에서 난 완벽은 그대로 늦춘다
     h.fxStep(1);
@@ -582,9 +617,18 @@ const botUntil = (name, frames = 900) =>
     return { onRow: onRow.delay, out, own };
   });
   assert.ok(hookSwitch.onRow > 0.049, `로잉에서 로잉 완벽 늦어짐 ${hookSwitch.onRow}`);
-  assert.ok(hookSwitch.out.every((x) => x.delay === 0 && x.slow === 0), '로잉 완벽이 데드리프트 그림을 늦췄다');
-  assert.ok(hookSwitch.out.some((x) => x.cam > 0), '운동이 바뀌자 카메라가 끊겼다');
-  assert.ok(hookSwitch.out.some((x) => x.tint === 'perfect'), '운동이 바뀌자 색이 끊겼다');
+  assert.ok(
+    hookSwitch.out.every((x) => x.delay === 0 && x.slow === 0),
+    '로잉 완벽이 데드리프트 그림을 늦췄다',
+  );
+  assert.ok(
+    hookSwitch.out.some((x) => x.cam > 0),
+    '운동이 바뀌자 카메라가 끊겼다',
+  );
+  assert.ok(
+    hookSwitch.out.some((x) => x.tint === 'perfect'),
+    '운동이 바뀌자 색이 끊겼다',
+  );
   assert.ok(hookSwitch.own > 0.04, `데드리프트 완벽 늦어짐 ${hookSwitch.own}`);
   ok(
     '7 운동 바꾸기',
@@ -606,7 +650,8 @@ const botUntil = (name, frames = 900) =>
     let n = 0;
     while (h.wodState().ex !== 'rowing' && n++ < 600) await h.botAdvance('pace', 0.25);
     h.fx({ clear: true });
-    for (let i = 0; i < 3600 && h.wodState().phase !== 'done'; i += 1) await h.botAdvance('pace', 1 / 60);
+    for (let i = 0; i < 3600 && h.wodState().phase !== 'done'; i += 1)
+      await h.botAdvance('pace', 1 / 60);
     const f = h.fx();
     const fade = [];
     for (let k = 0; k <= 60; k += 1) {
@@ -630,14 +675,21 @@ const botUntil = (name, frames = 900) =>
   // 끝난 판에서 실제로 1초를 보내면 그림도 0 으로 돌아온다
   await hook(() => window.__wodSim.advance(1));
   const settled = await look();
-  assert.deepEqual([settled.delay, settled.tint, settled.applied], [0, null, 0], '끝난 판의 연출이 잦아들지 않았다');
+  assert.deepEqual(
+    [settled.delay, settled.tint, settled.applied],
+    [0, null, 0],
+    '끝난 판의 연출이 잦아들지 않았다',
+  );
   // W 로 WOD 를 바꾸면 비운다(끝난 판에 효과를 하나 걸어 둔 채로)
   await hook(() => window.__wodSim.fxFire('rep.lockout'));
   await key('KeyW');
   const w = await look();
   assert.equal(w.phase, 'ready', 'W 뒤 시작 대기가 아니다');
   assertClean('WOD 바꾸기', w);
-  ok('8 판 끝과 WOD 바꾸기 [플레이]', `끝난 순간 효과 ${end.live.length}개가 남아 1초 안에 잦아든다. W 로 바꾸면 비운다`);
+  ok(
+    '8 판 끝과 WOD 바꾸기 [플레이]',
+    `끝난 순간 효과 ${end.live.length}개가 남아 1초 안에 잦아든다. W 로 바꾸면 비운다`,
+  );
 }
 
 // 9) [플레이] 배속마다: 연출 시계는 실제 시간으로 가고, 로잉에서 데드리프트로 넘어갈 때 로잉의 멈춤이 안 넘어간다
@@ -702,14 +754,27 @@ const botUntil = (name, frames = 900) =>
     );
     assert.equal(r.scale, scale, `배속이 ${r.scale}`);
     assert.ok(r.switched, `x${scale} 로잉에서 데드리프트로 안 넘어갔다`);
-    assert.equal(r.leak, 0, `x${scale} 다른 운동의 멈춤이 데드리프트 그림을 ${r.leak} 프레임 늦췄다`);
-    assert.ok(Math.abs(r.feel - r.real) < 1e-6, `x${scale} 연출 시계 ${r.feel}초, 실제 ${r.real}초`);
-    assert.ok(Math.abs(r.game - r.real * scale) < 0.05 * r.real * scale, `x${scale} 게임 시계 ${r.game}초, 실제 ${r.real}초`);
+    assert.equal(
+      r.leak,
+      0,
+      `x${scale} 다른 운동의 멈춤이 데드리프트 그림을 ${r.leak} 프레임 늦췄다`,
+    );
+    assert.ok(
+      Math.abs(r.feel - r.real) < 1e-6,
+      `x${scale} 연출 시계 ${r.feel}초, 실제 ${r.real}초`,
+    );
+    assert.ok(
+      Math.abs(r.game - r.real * scale) < 0.05 * r.real * scale,
+      `x${scale} 게임 시계 ${r.game}초, 실제 ${r.real}초`,
+    );
     assert.ok(r.most > 0.04 && r.most <= 0.07 + 1e-9, `x${scale} 가장 늦은 때 ${r.most}`);
     // 30배는 운동 사이 전환이 두 프레임뿐이라 로잉 마지막 완벽이 걸린 채 데드리프트로 넘어간다(고치기 전 재현 조건).
     // 걸린 것이 없으면 leak 0 이 아무것도 증명하지 못하니 실패로 본다.
-    if (scale === 30) assert.ok(r.carried >= 1, `x30 에서 넘어갈 때 걸린 로잉 멈춤이 없다(${r.carried})`);
-    rows.push(`x${scale} 실제 ${r.real.toFixed(1)}초 게임 ${r.game.toFixed(0)}초 연출 ${r.feel.toFixed(1)}초, 넘어갈 때 로잉 멈춤 ${r.carried}개 → 데드리프트 그림 0`);
+    if (scale === 30)
+      assert.ok(r.carried >= 1, `x30 에서 넘어갈 때 걸린 로잉 멈춤이 없다(${r.carried})`);
+    rows.push(
+      `x${scale} 실제 ${r.real.toFixed(1)}초 게임 ${r.game.toFixed(0)}초 연출 ${r.feel.toFixed(1)}초, 넘어갈 때 로잉 멈춤 ${r.carried}개 → 데드리프트 그림 0`,
+    );
   }
   await hook(() => {
     const h = window.__wodSim;
@@ -731,7 +796,8 @@ const botUntil = (name, frames = 900) =>
       const wallet = JSON.stringify(h.wallet());
       for (let i = 0; i < 1200; i += 1) {
         await h.botAdvance('pace', 1 / 60);
-        if (storm) for (const n of ['rep.lockout', 'beat.miss', 'beat.perfect', 'bar.touch']) h.fxFire(n);
+        if (storm)
+          for (const n of ['rep.lockout', 'beat.miss', 'beat.perfect', 'bar.touch']) h.fxFire(n);
       }
       const w = h.wodState();
       return {
@@ -758,7 +824,10 @@ const botUntil = (name, frames = 900) =>
   assert.deepEqual(storm.core, calm.core, '효과를 걸자 코어 값이 달라졌다');
   assert.ok(calm.walletSame && storm.walletSame, '판 도중에 지갑이 바뀌었다');
   await hook(() => window.__wodSim.restart());
-  ok('10 코어와 따로 [훅]', `20초 판을 효과 없이와 프레임마다 4개씩 걸고 두 번: 점수 ${calm.core.points}, 렙, 체력 W ${Math.round(calm.core.W)}, 판정 수가 같다`);
+  ok(
+    '10 코어와 따로 [훅]',
+    `20초 판을 효과 없이와 프레임마다 4개씩 걸고 두 번: 점수 ${calm.core.points}, 렙, 체력 W ${Math.round(calm.core.W)}, 판정 수가 같다`,
+  );
 }
 
 // 11) [훅] 효과 도중에 움직임 줄이기를 켜고 끈다
@@ -783,11 +852,26 @@ const botUntil = (name, frames = 900) =>
     return seq;
   });
   const on = r.filter((x) => x.reduced);
-  assert.ok(r.slice(0, 6).some((x) => x.cam > 0), '줄이기 전에 카메라가 안 움직였다');
-  assert.ok(on.every((x) => x.cam === 0 && x.bar === 0), '도중에 줄였는데 카메라나 바가 움직였다');
-  assert.ok(on.every((x) => x.tint === 'lockout' && x.delay > 0), '줄여도 색과 늦어짐은 남아야 한다');
-  assert.ok(r.slice(-4).some((x) => x.cam > 0), '도중에 다시 켰는데 카메라가 안 돌아왔다');
-  ok('11 도중에 움직임 줄이기 [훅]', '락아웃 도중 켜면 바로 카메라와 바 0(색과 늦어짐은 남음), 끄면 남은 효과가 다시 움직인다');
+  assert.ok(
+    r.slice(0, 6).some((x) => x.cam > 0),
+    '줄이기 전에 카메라가 안 움직였다',
+  );
+  assert.ok(
+    on.every((x) => x.cam === 0 && x.bar === 0),
+    '도중에 줄였는데 카메라나 바가 움직였다',
+  );
+  assert.ok(
+    on.every((x) => x.tint === 'lockout' && x.delay > 0),
+    '줄여도 색과 늦어짐은 남아야 한다',
+  );
+  assert.ok(
+    r.slice(-4).some((x) => x.cam > 0),
+    '도중에 다시 켰는데 카메라가 안 돌아왔다',
+  );
+  ok(
+    '11 도중에 움직임 줄이기 [훅]',
+    '락아웃 도중 켜면 바로 카메라와 바 0(색과 늦어짐은 남음), 끄면 남은 효과가 다시 움직인다',
+  );
 }
 
 // 12) [플레이] 긴 프레임과 탭 복귀: 실제 프레임(rAF)으로 판을 돌리다 메인 스레드를 막거나 페이지를 얼린다
@@ -806,12 +890,21 @@ const botUntil = (name, frames = 900) =>
     const r = await hook(() => {
       const h = window.__wodSim;
       const f = h.fx();
-      return { real: h.wodState().real, feelT: f.feelT, phase: h.wodState().phase, d: f.drawn, liveAll: f.live.length };
+      return {
+        real: h.wodState().real,
+        feelT: f.feelT,
+        phase: h.wodState().phase,
+        d: f.drawn,
+        liveAll: f.live.length,
+      };
     });
     const nums = [...r.d.cam, r.d.bar, r.d.delay, r.d.slow, r.real, r.feelT];
     assert.ok(nums.every(Number.isFinite), `${name}: 숫자가 아니다 ${nums}`);
     assert.ok(r.d.delay <= 0.07 + 1e-9, `${name}: 늦어짐이 쌓였다 ${r.d.delay}`);
-    assert.ok(Math.hypot(r.d.cam[0], r.d.cam[1]) <= 0.04 + 1e-9 && Math.abs(r.d.cam[2]) <= 0.15 + 1e-9, `${name}: 카메라 ${r.d.cam}`);
+    assert.ok(
+      Math.hypot(r.d.cam[0], r.d.cam[1]) <= 0.04 + 1e-9 && Math.abs(r.d.cam[2]) <= 0.15 + 1e-9,
+      `${name}: 카메라 ${r.d.cam}`,
+    );
     assert.ok(r.liveAll <= 16, `${name}: 효과 ${r.liveAll}개`);
     return r;
   };
@@ -854,7 +947,10 @@ const botUntil = (name, frames = 900) =>
     p2.on('pageerror', (e) => errors.push(`pageerror(${sex}): ${e.message}`));
     await p2.addInitScript((s) => {
       if (!localStorage.getItem('wod-sim.profile'))
-        localStorage.setItem('wod-sim.profile', JSON.stringify({ created: true, name: '측정', sex: s }));
+        localStorage.setItem(
+          'wod-sim.profile',
+          JSON.stringify({ created: true, name: '측정', sex: s }),
+        );
     }, sex);
     await p2.goto(url);
     await p2.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
@@ -887,9 +983,73 @@ const botUntil = (name, frames = 900) =>
     assert.ok(r.underFx > 20, `${sex} 연출이 걸린 프레임이 ${r.underFx}`);
     assert.ok(r.worst.cross < 0.2, `${sex} 손이 바 축에서 단면으로 멀다 ${r.worst.cross}`);
     assert.ok(r.worst.axis < 0.6, `${sex} 손이 바 중심에서 축으로 멀다 ${r.worst.axis}`);
-    rows.push(`${sex} 단면 ${fmt(r.worst.cross)} m, 축 ${fmt(r.worst.axis)} m(연출 중 ${r.underFx} 프레임)`);
+    rows.push(
+      `${sex} 단면 ${fmt(r.worst.cross)} m, 축 ${fmt(r.worst.axis)} m(연출 중 ${r.underFx} 프레임)`,
+    );
   }
   ok('13 남녀 손과 바 [플레이]', rows.join(' / '));
+}
+
+// 14) [플레이] 새 운동(STEP 25): mix2(월볼 6, 스러스터 5, 스키 100 m 두 바퀴)를 30배속으로 돌린다.
+// 30배는 전환이 두 프레임뿐이라 앞 운동의 마지막 멈춤(완벽, 스러스터 락아웃)이 걸린 채 넘어간다.
+// 넘어간 뒤 그림이 늦으면 그 운동 자신의 멈춤이 걸려 있어야 한다. 스러스터와 데드리프트가 바벨 하나를 같이 써도 서로 넘지 않는다.
+{
+  await hook(() => {
+    const h = window.__wodSim;
+    h.restart();
+    h.setManual(true);
+    h.setWod('mix2');
+    h.setTimeScale(30);
+    h.start();
+  });
+  const r = await hook(
+    async ({ holds, holdLive }) => {
+      const h = window.__wodSim;
+      let prev = h.wodState().ex;
+      const seen = {}; // '월볼>스러스터' 같은 전환마다 [넘어갈 때 걸린 다른 운동 멈춤 수, 새 프레임]
+      let leak = 0;
+      let key = null;
+      let after = 0;
+      for (let i = 0; i < 7200; i += 1) {
+        await h.botAdvance('pace', 1 / 60);
+        const w = h.wodState();
+        if (w.phase !== 'run') break;
+        const f = h.fx();
+        const hot = f.live.filter((e) => holds.includes(e.name) && f.feelT - e.t0 < holdLive);
+        if (w.ex !== prev) {
+          key = `${prev}>${w.ex}`;
+          seen[key] ??= [0, 0];
+          seen[key][0] += hot.filter((e) => e.ex !== w.ex).length;
+          after = 0;
+        }
+        if (key && after < 40) {
+          after += 1;
+          seen[key][1] += 1;
+          if (f.drawn.delay > 0 && !hot.some((e) => e.ex === w.ex)) leak += 1;
+        }
+        prev = w.ex;
+      }
+      return { seen, leak, done: h.wodState().phase };
+    },
+    { holds: HOLDS, holdLive: HOLD_LIVE },
+  );
+  await hook(() => {
+    const h = window.__wodSim;
+    h.restart();
+    h.setTimeScale(1);
+    h.setWod('amrap12');
+  });
+  const keys = Object.keys(r.seen);
+  for (const k of ['wallball>thruster', 'thruster>skierg', 'skierg>wallball'])
+    assert.ok(keys.includes(k), `mix2 에서 ${k} 전환을 못 봤다(${keys.join(', ')})`);
+  assert.equal(r.leak, 0, `앞 운동의 멈춤이 다음 운동 그림을 ${r.leak} 프레임 늦췄다`);
+  const carried = Object.values(r.seen).reduce((a, [c]) => a + c, 0);
+  // 걸린 채 넘어간 것이 하나도 없으면 leak 0 이 아무것도 증명하지 못한다
+  assert.ok(carried >= 1, `넘어갈 때 걸린 앞 운동의 멈춤이 없다(${JSON.stringify(r.seen)})`);
+  ok(
+    '14 새 운동 전환 [플레이]',
+    `x30 mix2 ${keys.map((k) => `${k} 걸린 멈춤 ${r.seen[k][0]}개`).join(', ')} → 다음 운동 그림 늦춤 0`,
+  );
 }
 
 await ctx.close();

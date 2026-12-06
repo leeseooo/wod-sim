@@ -1,4 +1,5 @@
-// WOD 엔진: 정의(data/wods.js)대로 데드리프트, 버피, 로잉을 한 라운드로 돌린다. 기본은 12분 AMRAP(10, 10, 200m).
+// WOD 엔진: 정의(data/wods.js)대로 운동들을 한 라운드로 돌린다. 기본은 12분 AMRAP(데드리프트 10, 버피 10, 로잉 200m).
+// 운동은 data/exercises.js 의 여섯 가지다(STEP 25 에 스키에르그, 월볼, 스러스터를 더했다). 운동마다 코어 하나가 CORES 에 있다.
 // AMRAP 은 시간 끝까지 라운드를 반복하고, 포 타임은 정해진 라운드를 끝내면 완주로 끝난다.
 // DOM, 시계, Math.random 을 모른다. 바깥 틀이 dt 만 넣는다.
 //
@@ -7,7 +8,7 @@
 //   beat.js 가 박 판정을 코어 입력(press/pull)으로 바꿔 준다.
 // 체력(stamina.js)은 이 엔진이 소유한다. 매 걸음 limits() 를 코어에 넘기고, 코어가 내는 power 를 spend 에 넘긴다.
 //
-// 점수: 완료한 횟수의 합. 데드리프트 1회 1점, 버피 1회 1점, 로잉은 rowMetersPerPoint(m)마다 1점. noRep 은 점수에 안 든다.
+// 점수: 완료한 횟수의 합. 렙 운동은 1회 1점, 거리 운동(로잉, 스키에르그)은 rowMetersPerPoint(m)마다 1점. noRep 은 점수에 안 든다.
 // 기록 표기는 "라운드 + 그 라운드에서 모은 점수"(예: "3 + 14").
 
 import { createClock, tickClock } from './clock.js';
@@ -15,6 +16,10 @@ import { DEFAULT_WOD_ID, getWod, roundPointsOf, totalPointsOf } from '../data/wo
 import { createDeadlift, stepDeadlift } from './deadlift.js';
 import { createBurpee, stepBurpee } from './burpee.js';
 import { createRowing, stepRowing } from './rowing.js';
+import { createSki, stepSki } from './ski.js';
+import { createWallball, stepWallball } from './wallball.js';
+import { createThruster, stepThruster } from './thruster.js';
+import { EXERCISES, EXERCISE_IDS, isExerciseId, isMeterEx } from '../data/exercises.js';
 import {
   addFatigue,
   createStamina,
@@ -33,16 +38,17 @@ export const TUNE = {
   // 기본 WOD(amrap12)의 값. 실제 판은 w.def(data/wods.js)를 읽는다. 연습과 기존 테스트가 기본값을 본다.
   timeCapSec: 720, // 12분
   order: ['deadlift', 'burpee', 'rowing'],
-  target: { deadlift: 10, burpee: 10, rowing: 200 }, // 회, 회, m
+  // 운동별 기본 목표(회 또는 m). 앞의 셋은 기본 WOD 의 값이고, 뒤의 셋(STEP 25)은 연습에서 쓰는 값이다
+  target: { deadlift: 10, burpee: 10, rowing: 200, skierg: 200, wallball: 10, thruster: 10 },
   transitionSec: 0.8, // TUNE: 운동 사이 이동 시간(시계는 간다)
   walkPower: 140, // TUNE: 이동 중 내는 출력(W). CP 보다 약하면 W 가 조금 찬다
   powerMul: 1, // TUNE: 코어가 내는 출력에 곱해 W 에서 빼는 배율(크면 더 빨리 지친다)
   restPower: 100, // TUNE: 코어가 내는 출력이 이 이하면 쉬는 걸음으로 본다(부위 피로도 풀린다)
   loadRel: 0.5, // TUNE: 데드리프트 상대 중량(코어 loadRel)
-  rowMetersPerPoint: 10, // TUNE: 로잉 몇 m 에 1점인가
+  rowMetersPerPoint: 10, // TUNE: 거리 운동 몇 m 에 1점인가
   // 반복(스트로크) 한 번의 피로에 쓰는 rel(선택 중량 대 능력). stamina.addFatigue 로 넘긴다
-  rel: { deadlift: 0.6, burpee: 0.35, rowing: 0.35 }, // TUNE
-  // 데드리프트 rel 은 loadRel 에 따라 움직인다: rel = rel.deadlift + (loadRel - loadRel 기본값) * relPerLoad.
+  rel: { deadlift: 0.6, burpee: 0.35, rowing: 0.35, skierg: 0.35, wallball: 0.4, thruster: 0.6 }, // TUNE
+  // 바벨 운동(데드리프트, 스러스터)의 rel 은 loadRel 에 따라 움직인다: rel = rel[운동] + (loadRel - loadRel 기본값) * relPerLoad.
   // loadRel 0.5(기본 135 lb)에서 기존 값 0.6 과 같고, 0 이면 0.2, 1 이면 1.0 이다.
   relPerLoad: 0.8, // TUNE
   relMin: 0.05, // 피로 rel 의 바닥(0 이면 아예 안 지친다)
@@ -55,11 +61,11 @@ export function sanitizeLoadRel(x) {
   return typeof x === 'number' && Number.isFinite(x) ? clamp01(x) : TUNE.loadRel;
 }
 
-// 반복 한 번의 피로 rel. 데드리프트만 중량을 따라가고 나머지 운동은 고정이다.
-// 중량 효과는 속도(deadlift.js)와 피로(여기) 두 곳에만 들어가고, 한 곳에서 두 번 세지 않는다.
+// 반복 한 번의 피로 rel. 바벨 운동(데드리프트, 스러스터)만 중량을 따라가고 나머지 운동은 고정이다.
+// 중량 효과는 속도(deadlift.js, thruster.js)와 피로(여기) 두 곳에만 들어가고, 한 곳에서 두 번 세지 않는다.
 export function fatigueRelOf(ex, loadRel = TUNE.loadRel) {
-  if (ex !== 'deadlift') return TUNE.rel[ex];
-  const rel = TUNE.rel.deadlift + (sanitizeLoadRel(loadRel) - TUNE.loadRel) * TUNE.relPerLoad;
+  if (!EXERCISES[ex]?.barbell) return TUNE.rel[ex];
+  const rel = TUNE.rel[ex] + (sanitizeLoadRel(loadRel) - TUNE.loadRel) * TUNE.relPerLoad;
   return Math.max(TUNE.relMin, rel);
 }
 
@@ -82,17 +88,54 @@ const scaleOf = (w) => (w.practice || w.free ? 1 : w.timeScale);
 // 지금 이 판에 적용되는 시간 압축 배속(연습과 자유 모드는 늘 1). HUD 와 main.js 가 읽는다.
 export const wodTimeScale = scaleOf;
 const repPlanOf = (w, ex) => repPlan(targetOf(w, ex), scaleOf(w));
-const rowPlanOf = (w) => rowPlan(targetOf(w, 'rowing'), scaleOf(w));
+// 거리 운동의 압축 계획(timescale.rowPlan 은 이름만 로잉이고 거리 운동 모두에 쓴다)
+const meterPlanOf = (w, ex) => rowPlan(targetOf(w, ex), scaleOf(w));
 // 코어가 실제로 해야 하는 횟수와 거리(압축 판은 줄어든다)
-const physTargetOf = (w, ex) => (ex === 'rowing' ? rowPlanOf(w).physM : repPlanOf(w, ex).phys);
+const physTargetOf = (w, ex) => (isMeterEx(ex) ? meterPlanOf(w, ex).physM : repPlanOf(w, ex).phys);
 // 코어 한 번(렙, 스트로크 한 번의 피로)이 센 무게. 1 배속은 1 이다.
-const weightOf = (w, ex) => (ex === 'rowing' ? rowPlanOf(w).ratio : repPlanOf(w, ex).k);
-// 로잉으로 간 게임 거리(m). 실제 거리에 비율을 곱한다.
-const rowGameM = (w) =>
-  w.row.done ? targetOf(w, 'rowing') : w.row.distance * rowPlanOf(w).ratio;
+const weightOf = (w, ex) => (isMeterEx(ex) ? meterPlanOf(w, ex).ratio : repPlanOf(w, ex).k);
+// 이 운동의 코어(w.dl, w.burpee, w.row, w.ski, w.wb, w.th)
+const coreOf = (w, ex) => w[EXERCISES[ex].core];
+// 거리 운동으로 간 게임 거리(m). 실제 거리에 비율을 곱한다.
+const meterGameM = (w, ex) => {
+  const c = coreOf(w, ex);
+  return c.done ? targetOf(w, ex) : c.distance * meterPlanOf(w, ex).ratio;
+};
+// 거리 운동마다 지금 코어에서 이미 센 점수의 칸과, 판 전체 거리를 쌓는 칸. 로잉은 예전 이름 그대로다
+const METER = {
+  rowing: { pts: 'rowPts', meters: 'rowMeters' },
+  skierg: { pts: 'skiPts', meters: 'skiMeters' },
+};
 
 const LOG_CAP = 20000;
-const STAMINA_KEY = { deadlift: 'deadlift', burpee: 'burpee', rowing: 'row' };
+
+// 운동마다 코어를 만들고 한 걸음 돌리는 법. signal 은 조작 S 가 만든 누름(press/pull), lim 은 그 걸음의 limits 다.
+const CORES = {
+  deadlift: {
+    make: (w) => createDeadlift({ loadRel: effLoadOf(w) }),
+    step: (c, signal, lim, dt) => stepDeadlift(c, { pull: signal, fatigue: lim.level, limits: lim }, dt),
+  },
+  burpee: {
+    make: () => createBurpee(),
+    step: (c, signal, lim, dt) => stepBurpee(c, { press: signal, limits: lim }, dt),
+  },
+  rowing: {
+    make: (w) => createRowing({ targetM: physTargetOf(w, 'rowing') }),
+    step: (c, signal, lim, dt) => stepRowing(c, { pull: signal, limits: lim }, dt),
+  },
+  skierg: {
+    make: (w) => createSki({ targetM: physTargetOf(w, 'skierg') }),
+    step: (c, signal, lim, dt) => stepSki(c, { pull: signal, limits: lim }, dt),
+  },
+  wallball: {
+    make: () => createWallball(),
+    step: (c, signal, lim, dt) => stepWallball(c, { press: signal, limits: lim }, dt),
+  },
+  thruster: {
+    make: (w) => createThruster({ loadRel: effLoadOf(w) }),
+    step: (c, signal, lim, dt) => stepThruster(c, { press: signal, limits: lim }, dt),
+  },
+};
 
 // 조작은 S 하나다. 일지와 결과에 남는 조작 이름이라 값으로 둔다(예전 저장에는 A, B, C, C2 가 남아 있다).
 export const CONTROL_MODE = 'S';
@@ -122,18 +165,23 @@ export function createWod({
     lim: null,
     cmd: createBeat(), // 박 판정 상태(옛 이름 cmd)
     cmdBank: { perfect: 0, good: 0, bad: 0, miss: 0, wrong: 0, early: 0, idle: 0 }, // 이미 끝난 구간의 판정 합(운동이 바뀔 때 쌓는다)
-    ex: 'deadlift',
+    ex: 'deadlift', // 아래에서 정의의 첫 운동으로 바꾼다
     dl: null,
     burpee: null,
     row: null,
+    ski: null, // 스키에르그(STEP 25)
+    wb: null, // 월볼(STEP 25)
+    th: null, // 스러스터(STEP 25)
     trans: null, // { left, next } 운동 사이 이동 중
     rowPts: 0, // 지금 로잉에서 이미 센 점수
+    skiPts: 0, // 지금 스키에르그에서 이미 센 점수
     round: 0, // 끝낸 라운드 수
     roundPoints: 0, // 지금 라운드에서 모은 점수
     points: 0, // 전체 점수
-    reps: { deadlift: 0, burpee: 0 },
+    reps: { deadlift: 0, burpee: 0, wallball: 0, thruster: 0 },
     rowMeters: 0, // 로잉으로 간 거리(m)
-    noReps: { deadlift: 0, burpee: 0 },
+    skiMeters: 0, // 스키에르그로 간 거리(m)
+    noReps: { deadlift: 0, burpee: 0, wallball: 0, thruster: 0 },
     noRepCount: 0,
     call: null, // 옆 사람이 외치는 소리: { id, kind: 'rep'|'last'|'noRep'|'meter', ex, n, target }(HUD 와 소리가 읽는다)
     callSeq: 0,
@@ -144,9 +192,10 @@ export function createWod({
     started: false,
     result: null, // 끝난 뒤 기록: { completed, timeSec }(포 타임 완주면 completed true)
   };
-  // 개발 훅(setExercise, patchState)이 어느 운동이든 바로 만지도록 코어를 셋 다 만들어 둔다
-  for (const ex of TUNE.order) freshCore(w, ex);
-  enterExercise(w, 'deadlift');
+  // 개발 훅(setExercise, patchState)이 어느 운동이든 바로 만지도록 코어를 모두 만들어 둔다
+  for (const ex of EXERCISE_IDS) freshCore(w, ex);
+  // 첫 운동은 정의의 첫 운동이다(기존 WOD 는 모두 데드리프트로 시작해서 전과 같다. STEP 25 의 mix2 는 월볼)
+  enterExercise(w, def.movements[0]?.ex ?? 'deadlift');
   return w;
 }
 
@@ -160,12 +209,14 @@ export const effLoadOf = (w) => w.loadRel * w.fx.loadMul;
 export const skillOf = (w) => (w.athlete?.skill ?? 0) / MAX_STAT;
 
 function freshCore(w, ex) {
-  if (ex === 'deadlift') w.dl = createDeadlift({ loadRel: effLoadOf(w) });
-  else if (ex === 'burpee') w.burpee = createBurpee();
-  else {
-    w.row = createRowing({ targetM: physTargetOf(w, 'rowing') });
-    w.rowPts = 0;
-  }
+  w[EXERCISES[ex].core] = CORES[ex].make(w);
+  if (METER[ex]) w[METER[ex].pts] = 0;
+}
+
+// 바벨 코어들이 지금 중량(effLoad)을 쓰게 한다
+function syncLoad(w) {
+  w.dl.loadRel = effLoadOf(w);
+  w.th.loadRel = effLoadOf(w);
 }
 
 function enterExercise(w, ex) {
@@ -189,7 +240,7 @@ export function cmdTotals(w) {
 }
 
 export function selectExercise(w, ex) {
-  if (!TUNE.order.includes(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
+  if (!isExerciseId(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
   w.ex = ex;
   renewCommand(w);
 }
@@ -197,7 +248,7 @@ export function selectExercise(w, ex) {
 // 연습: 운동 하나를 점수와 체력 없이 해 본다. WOD 도중에는 못 바꾼다(false 를 돌려준다).
 // 끝난 판(done)에서는 처음 상태로 돌린 뒤 시작한다.
 export function startPractice(w, ex) {
-  if (!TUNE.order.includes(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
+  if (!isExerciseId(ex)) throw new Error(`알 수 없는 운동: ${ex}`);
   if (w.phase === 'run') return false;
   if (w.phase === 'done') resetWod(w);
   w.practice = true;
@@ -207,7 +258,7 @@ export function startPractice(w, ex) {
 }
 
 export function currentCore(w) {
-  return w.ex === 'burpee' ? w.burpee : w.ex === 'rowing' ? w.row : w.dl;
+  return coreOf(w, w.ex);
 }
 
 // 바벨 중량(상대 0..1)을 정한다. 판이 도는 중(run)에는 못 바꾼다(false). 시작 대기, 연습, 끝난 뒤에는 바꾼다.
@@ -216,7 +267,7 @@ export function setWodLoad(w, loadRel) {
   if (w.phase === 'run') return false;
   const v = sanitizeLoadRel(loadRel);
   w.loadRel = v;
-  w.dl.loadRel = effLoadOf(w);
+  syncLoad(w);
   return true;
 }
 
@@ -234,16 +285,16 @@ export function setWodAthlete(w, athlete) {
   if (w.phase === 'run') return false;
   w.athlete = sanitizeAthlete(athlete);
   w.fx = effectsOf(w.athlete);
-  w.dl.loadRel = effLoadOf(w);
+  syncLoad(w);
   return true;
 }
 
 // 시간 압축 배속을 바꾼다(1, 5, 10, 30). 판이 도는 중(run)에는 못 바꾼다(false).
-// 로잉 코어는 배속마다 실제로 저을 거리가 다르니 다시 만든다(끝난 판의 상태는 건드리지 않는다).
+// 거리 운동 코어는 배속마다 실제로 갈 거리가 다르니 다시 만든다(끝난 판의 상태는 건드리지 않는다).
 export function setWodTimeScale(w, timeScale) {
   if (w.phase === 'run') return false;
   w.timeScale = sanitizeTimeScale(timeScale);
-  if (w.phase !== 'done' && !w.practice) freshCore(w, 'rowing');
+  if (w.phase !== 'done' && !w.practice) for (const ex of Object.keys(METER)) freshCore(w, ex);
   return true;
 }
 
@@ -277,10 +328,7 @@ function usesBeat(w) {
 }
 
 function stepCore(w, signal, lim, dt) {
-  if (w.ex === 'deadlift')
-    return stepDeadlift(w.dl, { pull: signal, fatigue: lim.level, limits: lim }, dt);
-  if (w.ex === 'burpee') return stepBurpee(w.burpee, { press: signal, limits: lim }, dt);
-  return stepRowing(w.row, { pull: signal, limits: lim }, dt);
+  return CORES[w.ex].step(currentCore(w), signal, lim, dt);
 }
 
 // 체력 한 걸음. 쉬는 시간은 게임 시간(scale 배)으로 회복하고, 힘쓰는 시간은 workScale 배로 쓴다.
@@ -295,7 +343,7 @@ function addScore(w, n) {
   w.roundPoints += n;
 }
 
-const ROW_CALL_M = 50; // 로잉은 이 거리마다 외쳐 준다
+const ROW_CALL_M = 50; // 거리 운동은 이 거리마다 외쳐 준다
 
 function callOut(w, kind, ex, n, target) {
   w.callSeq += 1;
@@ -306,12 +354,12 @@ function callOut(w, kind, ex, n, target) {
 function handleEvents(w, events) {
   let finished = false;
   const ex = w.ex;
-  const key = STAMINA_KEY[ex];
+  const key = EXERCISES[ex].stamina;
   const rel = fatigueRelOf(ex, effLoadOf(w)) * w.fx.fatigueMul;
   // 렙, 스트로크에 든 박의 품질이 피로를 줄이거나 늘린다(잘 맞춘 박은 덜 지친다)
   const relOf = () => (usesBeat(w) ? rel * takeFatigueMul(w.cmd) : rel);
   // 시간 압축 판: 코어 한 번이 여러 번 한 것으로 센다(1 배속은 plan.k 가 1 이라 기존과 같다)
-  const plan = ex === 'rowing' ? null : repPlanOf(w, ex);
+  const plan = isMeterEx(ex) ? null : repPlanOf(w, ex);
   const weight = weightOf(w, ex);
   for (const e of events) {
     if (e === 'rep') {
@@ -338,15 +386,16 @@ function handleEvents(w, events) {
       finished = true;
     }
   }
-  if (ex === 'rowing') {
-    const pts = Math.floor(rowGameM(w) / w.def.rowMetersPerPoint + 1e-9);
-    while (w.rowPts < pts) {
-      w.rowPts += 1;
+  const meter = METER[ex];
+  if (meter) {
+    const pts = Math.floor(meterGameM(w, ex) / w.def.rowMetersPerPoint + 1e-9);
+    while (w[meter.pts] < pts) {
+      w[meter.pts] += 1;
       addScore(w, 1);
       logEvent(w, 'rep', { ex });
-      const m = w.rowPts * w.def.rowMetersPerPoint;
-      if (m >= targetOf(w, 'rowing')) callOut(w, 'last', ex, m, targetOf(w, 'rowing'));
-      else if (m % ROW_CALL_M === 0) callOut(w, 'meter', ex, m, targetOf(w, 'rowing'));
+      const m = w[meter.pts] * w.def.rowMetersPerPoint;
+      if (m >= targetOf(w, ex)) callOut(w, 'last', ex, m, targetOf(w, ex));
+      else if (m % ROW_CALL_M === 0) callOut(w, 'meter', ex, m, targetOf(w, ex));
     }
   }
   return finished;
@@ -356,7 +405,7 @@ function finishExercise(w) {
   const order = orderOf(w);
   const idx = order.indexOf(w.ex);
   const next = order[(idx + 1) % order.length];
-  if (w.ex === 'rowing') w.rowMeters += rowGameM(w);
+  if (METER[w.ex]) w[METER[w.ex].meters] += meterGameM(w, w.ex);
   if (idx === order.length - 1) {
     w.round += 1;
     w.roundPoints = 0;
@@ -370,10 +419,10 @@ function finishExercise(w) {
   logEvent(w, 'switch', { from: w.ex, to: next });
 }
 
-// completed: 포 타임을 시간 제한 안에 끝냈는가. 이때는 마지막 로잉 거리를 finishExercise 가 이미 더했다.
+// completed: 포 타임을 시간 제한 안에 끝냈는가. 이때는 마지막 거리 운동의 거리를 finishExercise 가 이미 더했다.
 function endWod(w, completed = false) {
   w.phase = 'done';
-  if (w.ex === 'rowing' && !w.trans && !completed) w.rowMeters += rowGameM(w);
+  if (METER[w.ex] && !w.trans && !completed) w[METER[w.ex].meters] += meterGameM(w, w.ex);
   w.result = { completed, timeSec: w.clock.t };
   logEvent(w, 'end', { points: w.points, completed });
 }
@@ -384,7 +433,7 @@ function trackStamina(w, dt) {
   if (w.st.depleted) w.depletedSec += dt;
 }
 
-// 연습에서도 렙과 노렙, 로잉 거리를 외쳐 준다(점수는 없다)
+// 연습에서도 렙과 노렙, 거리 운동의 거리를 외쳐 준다(점수는 없다)
 function callPractice(w, events) {
   if (!w.practice) return;
   const ex = w.ex;
@@ -397,13 +446,14 @@ function callPractice(w, events) {
       callOut(w, 'noRep', ex, core.reps, targetOf(w, ex));
     }
   }
-  if (ex === 'rowing') {
-    const pts = Math.floor(w.row.distance / w.def.rowMetersPerPoint + 1e-9);
-    while (w.rowPts < pts) {
-      w.rowPts += 1;
-      const m = w.rowPts * w.def.rowMetersPerPoint;
-      if (m >= targetOf(w, 'rowing')) callOut(w, 'last', ex, m, targetOf(w, 'rowing'));
-      else if (m % ROW_CALL_M === 0) callOut(w, 'meter', ex, m, targetOf(w, 'rowing'));
+  const meter = METER[ex];
+  if (meter) {
+    const pts = Math.floor(core.distance / w.def.rowMetersPerPoint + 1e-9);
+    while (w[meter.pts] < pts) {
+      w[meter.pts] += 1;
+      const m = w[meter.pts] * w.def.rowMetersPerPoint;
+      if (m >= targetOf(w, ex)) callOut(w, 'last', ex, m, targetOf(w, ex));
+      else if (m % ROW_CALL_M === 0) callOut(w, 'meter', ex, m, targetOf(w, ex));
     }
   }
 }
@@ -431,8 +481,8 @@ function stepFree(w, raw, dt) {
   }
   out.push(...events);
   callPractice(w, events);
-  // 연습 중 로잉 200m 를 채우면 처음부터 다시 저어 볼 수 있게 한다
-  if (w.practice && w.ex === 'rowing' && w.row.done) enterExercise(w, 'rowing');
+  // 연습 중 거리 운동의 목표를 채우면 처음부터 다시 해 볼 수 있게 한다
+  if (w.practice && isMeterEx(w.ex) && currentCore(w).done) enterExercise(w, w.ex);
   return out;
 }
 
@@ -554,17 +604,17 @@ export function clockText(w) {
 
 // 지금 운동의 진행 표시: { label, done, target, unit }
 export function progressOf(w) {
-  if (w.ex === 'rowing') {
+  if (isMeterEx(w.ex)) {
     return {
-      label: 'ROW',
-      done: Math.floor(rowGameM(w)),
-      target: targetOf(w, 'rowing'),
+      label: EXERCISES[w.ex].board,
+      done: Math.floor(meterGameM(w, w.ex)),
+      target: targetOf(w, w.ex),
       unit: 'm',
     };
   }
   const c = currentCore(w);
   return {
-    label: w.ex === 'burpee' ? 'BURPEE' : 'DEADLIFT',
+    label: EXERCISES[w.ex].board,
     done: Math.min(targetOf(w, w.ex), c.reps * repPlanOf(w, w.ex).k),
     target: targetOf(w, w.ex),
     unit: '',

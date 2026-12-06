@@ -3,7 +3,8 @@
 // 조작은 S 하나다(STEP 21-4). 봇이 막대를 보고 스페이스를 톡 누르며, 폴더 이름 끝에 -S 가 붙는다.
 // 결과: review-pack/<브랜치>@<커밋>/ 안에 play.mp4, 스크린샷, SUMMARY.md. review-pack/ 은 git 에 올리지 않는다(.gitignore). 사람이 ChatGPT 대화에 직접 첨부한다.
 //
-// 영상은 실제 시간으로 흐른다(건너뛰지 않는다): 집 걷기, 동네 걷기, 연습 3종(데드리프트, 버피, 로잉) 각 12~15초(스크린샷은 시작, 중간, 끝 무렵), WOD 앞 25초, 결과 화면.
+// 영상은 실제 시간으로 흐른다: 집 걷기, 동네 걷기, 연습 6종(데드리프트, 버피, 로잉, 스키에르그, 월볼, 스러스터) 각 12~15초(스크린샷은 시작, 중간, 끝 무렵),
+// 검증 WOD mix2 앞 55초(운동 전환 포함)와 결과, 12분 WOD 앞 25초와 결과. 결과로 넘어가는 구간만 건너뛴다.
 // 키 입력은 걷기는 진짜 키보드, 운동은 개발 훅의 봇이 실제 시간 속도로 대신 누른다. 사람의 손맛 검수를 대신하지 않는다.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -110,6 +111,9 @@ try {
     ['deadlift', 15],
     ['burpee', 12],
     ['rowing', 12],
+    ['skierg', 12], // STEP 25 새 운동
+    ['wallball', 14],
+    ['thruster', 14],
   ]) {
     await hook((e) => window.__wodSim.practice(e), ex);
     await page.waitForTimeout(300);
@@ -121,6 +125,22 @@ try {
     await shot(`04-practice-${ex}-end`, `연습 ${ex} 끝 무렵`);
     await realtime('pace', 1);
   }
+
+  // STEP 25 검증 WOD(월볼, 스러스터, 스키에르그 2라운드): 운동이 바뀌는 곳까지 실제 속도로 본 뒤 끝까지 건너뛴다
+  await hook(() => window.__wodSim.restart());
+  await hook(() => window.__wodSim.setManual(true));
+  await hook(() => window.__wodSim.setWod('mix2'));
+  await page.waitForTimeout(600);
+  await hook(() => window.__wodSim.start());
+  await realtime('pace', 30);
+  await shot('04-mix2-30s', '검증 WOD mix2 30초(월볼에서 스러스터로)');
+  await realtime('pace', 25);
+  await shot('04-mix2-55s', '검증 WOD mix2 55초(스키에르그)');
+  await hook(() => window.__wodSim.botAdvance('pace', 400));
+  await page.waitForTimeout(1500);
+  await shot('04-mix2-result', '검증 WOD mix2 결과');
+  await hook(() => window.__wodSim.restart());
+  await hook(() => window.__wodSim.setWod('amrap12'));
 
   // 연습을 끝내고 WOD 시작 화면으로 돌아온 뒤 시작한다(연습 중에는 start 가 무시된다)
   await hook(() => window.__wodSim.restart());
@@ -193,7 +213,7 @@ fs.writeFileSync(
     `# 검수 자료 (${branch}@${sha}, 캐릭터 ${sex}, 조작 ${control})`,
     '',
     `- 영상: ${mp4 ? `${path.basename(mp4)} (${sizeMb(mp4)}MB)` : '만들지 못함'}`,
-    '- 영상 내용: 집 걷기, 동네 걷기, 박스에서 연습 3종(데드리프트, 버피, 로잉), WOD 앞 25초와 결과. 시간은 건너뛰지 않고 실제 속도다.',
+    '- 영상 내용: 집 걷기, 동네 걷기, 박스에서 연습 6종(데드리프트, 버피, 로잉, 스키에르그, 월볼, 스러스터), 검증 WOD mix2 앞 55초와 결과, 12분 WOD 앞 25초와 결과. 건너뛴 구간 말고는 실제 속도다.',
     '- 한계: 걷기만 진짜 키보드 입력이고 운동은 봇이 대신 누른다. 봇은 타이밍을 정확히 맞추므로 박자를 타는 맛과 판정 창이 너그러운지는 영상으로 알 수 없다. 손맛과 재미는 사람이 직접 플레이해서 판단해야 한다.',
     `- 화면 오류: ${errors.length ? errors.join(' / ') : '없음'}`,
     '',

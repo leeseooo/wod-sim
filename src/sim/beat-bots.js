@@ -7,8 +7,18 @@
 //   random  무작위 봇: 막대를 보지 않고 0.3~1.3 초 사이 아무 때나 한 번 톡 누른다(후속 박은 우연히만 맞는다).
 //   mash    연타 봇: 4 걸음마다 톡 누른다(늘 일찍이라 렙이 없다).
 
-import { cmdTotals, createWod, startPractice, startWod, stepWod, wodScore } from '../core/wod.js';
+import {
+  cmdTotals,
+  createWod,
+  currentCore,
+  startPractice,
+  startWod,
+  stepWod,
+  wodScore,
+} from '../core/wod.js';
 import { formScore } from '../core/beat.js';
+import { PARTS } from '../core/stamina.js';
+import { isMeterEx } from '../data/exercises.js';
 
 export const DT = 1 / 60;
 
@@ -135,6 +145,8 @@ function finish(w, kind, seed) {
     text: sc.text,
     reps: { ...w.reps },
     rowM: Math.floor(w.rowMeters),
+    skiM: Math.floor(w.skiMeters),
+    noRepsBy: { ...w.noReps },
     noReps: w.noRepCount,
     form: formScore(cmdTotals(w)),
     stats: cmdTotals(w),
@@ -143,6 +155,7 @@ function finish(w, kind, seed) {
 
 // 한 판(12분 WOD)을 돌린다.
 // loadRel, athlete, condition 은 createWod 로 그대로 넘긴다(안 주면 기본값).
+// fatigue(0..1)를 주면 모든 부위가 그만큼 지친 채로 시작한다(STEP 25: 지친 월볼의 노렙을 보려는 비교용. 안 주면 기존과 같다).
 export function simulateBeat({
   bot: kind,
   seed = 1,
@@ -151,8 +164,10 @@ export function simulateBeat({
   loadRel,
   athlete,
   condition,
+  fatigue,
 } = {}) {
   const w = createWod({ wodId, timeScale, loadRel, athlete, condition });
+  if (typeof fatigue === 'number') for (const p of PARTS) w.st.fatigue[p] = fatigue;
   startWod(w);
   const bot = createBeatBot(kind, { seed });
   let guard = 0;
@@ -168,16 +183,27 @@ export function practiceBeat({ bot: kind, seed = 1, ex = 'deadlift', sec = 120 }
   const w = createWod();
   startPractice(w, ex);
   const bot = createBeatBot(kind, { seed });
-  let rowTotal = 0; // 로잉 코어는 목표 거리를 채우면 새로 시작하므로 늘어난 스트로크를 따로 쌓는다
-  let rowSeen = 0;
+  // 거리 운동(로잉, 스키에르그) 코어는 목표 거리를 채우면 새로 시작하므로 늘어난 스트로크를 따로 쌓는다
+  let strokeTotal = 0;
+  let strokeSeen = 0;
   for (let i = 0; i < Math.round(sec / DT); i += 1) {
     stepWod(w, bot.think(w), DT);
-    const n = w.row.strokes;
-    if (n !== rowSeen) rowTotal += n > rowSeen ? n - rowSeen : n;
-    rowSeen = n;
+    if (!isMeterEx(ex)) continue;
+    const n = currentCore(w).strokes;
+    if (n !== strokeSeen) strokeTotal += n > strokeSeen ? n - strokeSeen : n;
+    strokeSeen = n;
   }
-  const reps = ex === 'burpee' ? w.burpee.reps : ex === 'rowing' ? rowTotal : w.dl.reps;
-  return { bot: kind, seed, ex, reps, form: formScore(w.cmd.stats), stats: { ...w.cmd.stats } };
+  const core = currentCore(w);
+  const reps = isMeterEx(ex) ? strokeTotal : core.reps;
+  return {
+    bot: kind,
+    seed,
+    ex,
+    reps,
+    noReps: core.noReps ?? 0,
+    form: formScore(w.cmd.stats),
+    stats: { ...w.cmd.stats },
+  };
 }
 
 export function compareBeat({ seeds = [1, 2, 3, 4, 5], kinds = BEAT_BOT_KINDS } = {}) {

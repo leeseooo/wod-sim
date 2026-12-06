@@ -46,6 +46,14 @@ describe('fxEventsOf', () => {
     expect(names(fxEventsOf(['stroke'], { ex: 'rowing' }))).toEqual([FX.REP]);
   });
 
+  it('새 운동(STEP 25): 스러스터 렙은 락아웃, 월볼 렙과 스키에르그 스트로크는 렙 세기다', () => {
+    expect(names(fxEventsOf(['rep'], { ex: 'thruster' }))).toEqual([FX.LOCKOUT]);
+    expect(names(fxEventsOf(['rep'], { ex: 'wallball' }))).toEqual([FX.REP]);
+    expect(names(fxEventsOf(['stroke'], { ex: 'skierg' }))).toEqual([FX.REP]);
+    // 월볼의 공 사건(throw, hit, catch)과 노렙은 손맛 사건을 만들지 않는다(외침과 까닭 글이 맡는다)
+    expect(fxEventsOf(['throw', 'hit', 'catch', 'noRep'], { ex: 'wallball' })).toEqual([]);
+  });
+
   it('바 닿음과 판 끝을 옮기고, 나머지 사건은 버린다', () => {
     expect(
       names(fxEventsOf(['touch', 'noRep', 'lift', 'phaseEnter', 'switch', 'done', 'end'])),

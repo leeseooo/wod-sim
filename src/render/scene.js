@@ -23,21 +23,32 @@ export const FRAME = {
   height: 2.5, // 화면에 꼭 들어와야 하는 높이(m): 키 1.9 + 점프와 HUD 여유
   width: 2.6, // 화면에 꼭 들어와야 하는 폭(m): 바벨 끝과 끝
 };
+// 운동마다 화면에 꼭 들어와야 하는 높이가 다르다(STEP 25). 보는 점과 높이를 바꾼다.
+//   월볼: 바닥부터 표적(남 3.05 m, 여 2.74 m)과 공이 가장 높이 오르는 자리(표적 위 약 0.3 m)까지.
+//     표적 기둥이 선수 앞(+Z)에 서 있어서 기존 방향(앞 오른쪽)으로 보면 기둥이 선수를 가린다. 그래서 선수 왼쪽 옆에서 본다
+//   스키에르그: 머리 위로 뻗은 손과 머신 윗부분(도르래 약 2.1 m)까지. 머신도 선수 앞에 서 있어 기둥과 바퀴가 몸을 가리고,
+//     당기기는 앞뒤로 숙이는 동작이라 옆에서 봐야 보인다. 그래서 월볼처럼 선수 왼쪽 옆에서 본다
+// 다른 운동은 기존 FRAME 그대로다.
+export const FRAME_OF = {
+  wallball: { ...FRAME, target: [0, 1.8, 0.35], dir: [2.5, 0.5, -0.35], height: 3.95, width: 2.2 },
+  skierg: { ...FRAME, target: [0, 1.15, 0.2], dir: [2.5, 0.45, -0.45], height: 2.85, width: 2.0 },
+};
+export const frameFor = (ex) => FRAME_OF[ex] ?? FRAME;
 // 가로로 아주 넓은 화면(폰 가로 등)은 높이가 빠듯해 가까운 아래쪽(로잉 머신 휠)이 잘린다.
 // 그런 화면은 보는 점을 내려 장면을 위로 올린다. 머리 위쪽은 여유가 남는다.
 export function wideDrop(aspect) {
   return Math.min(0.15, Math.max(0, (aspect - 1.9) * 0.35));
 }
-export function frameCamera(camera) {
+export function frameCamera(camera, frame = FRAME) {
   const half = Math.tan((camera.fov * Math.PI) / 360);
-  const dist = Math.max(FRAME.height / 2 / half, FRAME.width / 2 / (half * camera.aspect));
-  const len = Math.hypot(...FRAME.dir);
-  const [tx, ty, tz] = FRAME.target;
+  const dist = Math.max(frame.height / 2 / half, frame.width / 2 / (half * camera.aspect));
+  const len = Math.hypot(...frame.dir);
+  const [tx, ty, tz] = frame.target;
   const y = ty - wideDrop(camera.aspect);
   camera.position.set(
-    tx + (FRAME.dir[0] / len) * dist,
-    y + (FRAME.dir[1] / len) * dist,
-    tz + (FRAME.dir[2] / len) * dist,
+    tx + (frame.dir[0] / len) * dist,
+    y + (frame.dir[1] / len) * dist,
+    tz + (frame.dir[2] / len) * dist,
   );
   camera.lookAt(tx, y, tz);
 }
@@ -91,13 +102,25 @@ export function createScene(canvas) {
   scene.add(env);
 
   // mode: 'gym' 은 고정 카메라(frameCamera), 'world' 는 월드 뷰가 카메라를 직접 움직인다.
-  const api = { renderer, scene, camera, resize: null, env, floor, gymLights, key, mode: 'gym' };
+  // frame: 박스 장면의 카메라 맞춤(frameFor(운동)). 바꾸면 resize() 로 다시 맞춘다.
+  const api = {
+    renderer,
+    scene,
+    camera,
+    resize: null,
+    env,
+    floor,
+    gymLights,
+    key,
+    mode: 'gym',
+    frame: FRAME,
+  };
   function resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    if (api.mode === 'gym') frameCamera(camera);
+    if (api.mode === 'gym') frameCamera(camera, api.frame);
     camera.updateProjectionMatrix();
   }
   api.resize = resize;

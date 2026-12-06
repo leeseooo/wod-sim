@@ -13,7 +13,14 @@ export function pressName(mode = 'keyboard') {
 const pressReul = (mode) => (mode === 'pad' ? withReul(pressName(mode)) : '스페이스를');
 
 // 운동에서 막대 단위를 정한다(창이 무게에 얼마나 흔들리는지만 알면 되어서 대표 단위 하나면 된다)
-const UNIT_OF = { deadlift: 'lift', burpee: 'down', rowing: 'stroke' };
+const UNIT_OF = {
+  deadlift: 'lift',
+  burpee: 'down',
+  rowing: 'stroke',
+  skierg: 'pole',
+  wallball: 'throw',
+  thruster: 'thrust',
+};
 
 // 지금 눌러야 할 것을 한 줄로. rhythm 은 hudModel 의 rhythm 값이다.
 // tone: wait(기다리기) | go(지금 누르기) | late(늦어 가는 중) | rest(쉬거나 동작 중) | none(안내 없음)
@@ -57,6 +64,16 @@ export function reasonOf(last) {
     default:
       return '';
   }
+}
+
+// 노렙이 난 까닭 한 줄(STEP 25). 크로스핏을 몰라도 무엇이 모자랐는지 알게 한다.
+// 조작 S 에서 노렙이 나는 운동은 월볼(공이 표적에 못 닿음)과 스러스터(머리 위에서 버티기 전에 놓음)뿐이다.
+const NO_REP_WHY = {
+  wallball: '공이 표적까지 못 갔어요. 지치면 박을 더 정확히',
+  thruster: '머리 위에서 팔을 다 펴고 버텨야 해요',
+};
+export function noRepReasonOf(ex) {
+  return NO_REP_WHY[ex] ?? '';
 }
 
 // 구간이 좁아진 까닭. 10% 보다 덜 좁으면 말하지 않는다. lim 은 stamina.limits, loadRel 은 선수가 느끼는 중량.

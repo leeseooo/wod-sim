@@ -33,6 +33,9 @@ export const WORLD_BLOCKED_KEYS = new Set([
   'Digit1',
   'Digit2',
   'Digit3',
+  'Digit8',
+  'Digit9',
+  'Digit0',
   'KeyR',
   'KeyM',
 ]);

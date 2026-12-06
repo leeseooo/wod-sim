@@ -1,12 +1,14 @@
 // WOD 정의 데이터. 판이 시작될 때 코어에 주입하고, 판이 도는 동안은 바뀌지 않는다.
-// 새 WOD 는 여기에 한 항목을 더하면 된다(운동은 core/wod.js 의 deadlift, burpee, rowing 세 가지).
+// 새 WOD 는 여기에 한 항목을 더하면 된다(운동 목록은 data/exercises.js).
 //
 //   version     점수 규칙이나 목표를 바꾸면 올린다(훈련일지에 같이 남아 옛 기록과 구분한다)
 //   type        'amrap' 시간 안에 최대한 많이 | 'fortime' 정해진 라운드를 가장 빨리
 //   timeCapSec  시간 제한(초). fortime 에서는 이 안에 못 끝내면 CAP 으로 기록한다
 //   rounds      fortime 의 라운드 수(amrap 은 쓰지 않는다)
-//   movements   한 라운드의 순서. target 은 deadlift, burpee 는 회, rowing 은 m
-//   rowMetersPerPoint  로잉 몇 m 에 1점인가
+//   movements   한 라운드의 순서. target 은 렙 운동은 회, 거리 운동(rowing, skierg)은 m
+//   rowMetersPerPoint  거리 운동 몇 m 에 1점인가(이름은 예전 그대로다. 스키에르그도 같은 값을 쓴다)
+
+import { isMeterEx } from './exercises.js';
 
 export const DEFAULT_WOD_ID = 'amrap12';
 // 처음 하는 사람의 첫 WOD(STEP 21-3). 1라운드를 채우면 끝나는 짧은 판이다.
@@ -123,6 +125,23 @@ export const WODS = Object.freeze({
       Object.freeze({ ex: 'rowing', target: 50 }),
     ]),
   }),
+  // 새 운동 맛보기(STEP 25): 월볼, 스러스터, 스키에르그를 2라운드 돈다. 새 운동 사이의 전환과 라운드 전환을 함께 본다.
+  // 기존 판의 점수와 순서는 건드리지 않고 맨 뒤에 더한다.
+  mix2: Object.freeze({
+    id: 'mix2',
+    version: 1,
+    name: '새 운동 맛보기',
+    short: '새 운동 맛보기',
+    type: 'fortime',
+    timeCapSec: 480,
+    rounds: 2,
+    rowMetersPerPoint: 10,
+    movements: Object.freeze([
+      Object.freeze({ ex: 'wallball', target: 6 }),
+      Object.freeze({ ex: 'thruster', target: 5 }),
+      Object.freeze({ ex: 'skierg', target: 100 }),
+    ]),
+  }),
 });
 
 export const WOD_IDS = Object.freeze(Object.keys(WODS));
@@ -142,10 +161,10 @@ export function nextWodId(id) {
   return WOD_IDS[(i + 1) % WOD_IDS.length];
 }
 
-// 한 라운드의 점수(렙 + 로잉 m / rowMetersPerPoint)
+// 한 라운드의 점수(렙 + 거리 m / rowMetersPerPoint)
 export function roundPointsOf(def) {
   return def.movements.reduce(
-    (sum, m) => sum + (m.ex === 'rowing' ? m.target / def.rowMetersPerPoint : m.target),
+    (sum, m) => sum + (isMeterEx(m.ex) ? m.target / def.rowMetersPerPoint : m.target),
     0,
   );
 }

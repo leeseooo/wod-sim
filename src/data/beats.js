@@ -80,6 +80,37 @@ export const BEAT_UNITS = {
     patterns: [[0.46, 0.86], [0.62]],
     track: { drive: [0, 1, 'pos'], finish: [1, 1, 'pos'] },
   },
+  // 스키에르그(STEP 25): 선 채로 두 손잡이를 내려 당긴다. 로잉보다 짧고 빠른 스트로크라 박이 촘촘하고, 당김 끝의 박 하나다
+  pole: {
+    ex: 'skierg',
+    beatSec: 0.6,
+    actSec: 0.55,
+    loadSens: 0,
+    patterns: [[0.72], [0.5, 0.9]],
+    track: { drive: [0, 1, 'pos'], finish: [1, 1, 'pos'] },
+  },
+  // 월볼(STEP 25): 앉은 바닥 박과 던지는 박. 던지는 박의 판정이 공을 얼마나 세게 미는지(노렙 여부)를 정한다
+  throw: {
+    ex: 'wallball',
+    beatSec: 0.75,
+    actSec: 1.0,
+    loadSens: 0,
+    patterns: [[0.43, 0.86]],
+    track: { squat: [0, 0.45, 'progress'], drive: [0.45, 1, 'progress'] },
+  },
+  // 스러스터(STEP 25): 앉은 바닥 박과 락아웃 박, 가끔 다리에서 팔로 넘어가는 박이 끼는 4박. 무게를 데드리프트보다 조금 덜 탄다
+  thrust: {
+    ex: 'thruster',
+    beatSec: 0.85,
+    actSec: 1.4,
+    loadSens: 0.8,
+    patterns: [[0.36, 0.93], [0.36, 0.66, 0.94]],
+    track: {
+      squat: [0, 0.36, 'progress'],
+      drive: [0.36, 1, 'progress'],
+      lockout: [1, 1, 'progress'],
+    },
+  },
 };
 
 // S 가 도는 운동(단위가 있는 운동)

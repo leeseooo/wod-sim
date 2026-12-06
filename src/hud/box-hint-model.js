@@ -37,6 +37,20 @@ export function firstWodTip(ex, modeKey, mode = 'keyboard') {
   return undefined;
 }
 
+// 새 운동(STEP 25)의 한 줄 안내. 크로스핏을 몰라도 무슨 동작인지와 언제 누르는지를 알게 쓴다.
+// 첫 WOD 안내(firstWodTip)와 같은 자리에, 이 운동을 하는 동안 늘 나온다. 다른 운동이면 undefined.
+export function exerciseTip(ex, modeKey, mode = 'keyboard') {
+  if (modeKey !== 'S') return undefined;
+  const key = startKeyReul(mode);
+  if (ex === 'skierg')
+    return `스키에르그: 위에 달린 손잡이를 아래로 끌어내리는 기계. 당길 때 ${key} 톡, 표시에 맞춰 한 번 더. 로잉보다 박이 빨라요.`;
+  if (ex === 'wallball')
+    return `월볼: 공을 안고 앉았다 일어서며 벽 위 표적에 던져요. ${key} 톡, 앉은 바닥에서 톡, 던질 때 톡. 공이 표적에 닿아야 1회예요.`;
+  if (ex === 'thruster')
+    return `스러스터: 어깨의 바벨을 앉았다 일어서며 머리 위로 밀어요. ${key} 톡, 표시에 맞춰 톡톡. 머리 위에서 팔을 다 펴야 1회예요.`;
+  return undefined;
+}
+
 // 시작 화면 아래 키 안내(여러 줄)
 export const startKeyLines = (mode = 'keyboard') => [
   `${k('KeyW', mode)}: WOD 바꾸기`,
@@ -53,11 +67,15 @@ export const resultKeyLines = (mode = 'keyboard') => [
   `${k('Escape', mode)}: 박스에서 나가기`,
 ];
 
-// 연습 패널: 운동 단추 옆 키 글자(데드리프트, 버피, 로잉)와 아래 안내
+// 연습 패널: 운동 단추 옆 키 글자(데드리프트, 버피, 로잉, 스키에르그, 월볼, 스러스터)와 아래 안내.
+// 새 운동(STEP 25)은 패드 버튼이 남지 않아 키보드 글자(8 9 0)만 있다. 패드로는 단추를 눌러 고른다.
 export const practiceKeys = (mode = 'keyboard') => [
   k('Digit1', mode),
   k('Digit2', mode),
   k('Digit3', mode),
+  k('Digit8', mode),
+  k('Digit9', mode),
+  k('Digit0', mode),
 ];
 export const sideNoteText = (mode = 'keyboard') =>
   `WOD 도중에는 못 바꿔요. ${withRo(k('KeyR', mode))} 처음부터. ${withRo(k('KeyM', mode))} 외침 소리 끄기.`;

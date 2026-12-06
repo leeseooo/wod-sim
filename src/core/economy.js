@@ -84,6 +84,7 @@ export function summarizeWod(w) {
     deadlift: w.reps?.deadlift ?? 0,
     burpee: w.reps?.burpee ?? 0,
     rowM: Math.floor(w.rowMeters ?? 0),
+    ...newExerciseFields(w.skiMeters, w.reps), // STEP 25 새 운동(0 이면 안 적는다)
     mode: w.mode,
     form: hasFormScore(w.mode) ? formScore(stats) : null, // 지금 판의 기술 점수(0..100, 판정이 없으면 null)
     ...(scale !== 1 ? { timeScale: scale } : {}), // 시간 압축 판만 적는다(1 배속 요약의 모양은 그대로)
@@ -91,6 +92,19 @@ export function summarizeWod(w) {
 }
 
 const nonNeg = (n) => (Number.isFinite(n) ? Math.max(0, n) : 0);
+
+// STEP 25 새 운동의 기록 칸. 0 보다 클 때만 적어서, 새 운동이 없는 WOD 의 항목 모양과 옛 저장은 그대로다.
+// skiM: 스키에르그 거리(m), reps: { wallball, thruster } 를 가진 객체(wod.reps 나 저장된 항목)
+export function newExerciseFields(skiM, reps) {
+  const out = {};
+  const ski = Math.floor(nonNeg(skiM));
+  const wallball = Math.floor(nonNeg(reps?.wallball));
+  const thruster = Math.floor(nonNeg(reps?.thruster));
+  if (ski > 0) out.skiM = ski;
+  if (wallball > 0) out.wallball = wallball;
+  if (thruster > 0) out.thruster = thruster;
+  return out;
+}
 
 // 결과 요약 -> { yen, xp, parts }. 점수 0(아무것도 못 함)이어도 최소값은 받는다.
 export function computeReward(result, tune = ECON) {

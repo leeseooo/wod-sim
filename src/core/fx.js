@@ -10,8 +10,8 @@ export const FX = Object.freeze({
   LATE: 'beat.late', // 박을 늦게 쳤다
   EARLY: 'beat.early', // 박을 너무 일찍 쳤다
   MISS: 'beat.miss', // 박을 놓쳤다(막대가 다 찼거나 후속 박이 지나갔다)
-  LOCKOUT: 'rep.lockout', // 데드리프트 한 렙이 락아웃에서 세어졌다
-  REP: 'rep.count', // 버피 한 렙, 로잉 한 스트로크가 세어졌다
+  LOCKOUT: 'rep.lockout', // 바벨 한 렙이 락아웃에서 세어졌다(데드리프트, 스러스터)
+  REP: 'rep.count', // 버피 한 렙, 로잉과 스키에르그 한 스트로크, 월볼 한 렙(공이 표적에 닿음)이 세어졌다
   BAR_TOUCH: 'bar.touch', // 데드리프트 바가 바닥에 다시 닿았다
   WOD_END: 'wod.end', // 판이 끝났다(시간이 다 됐거나 포 타임 완주)
 });
@@ -26,6 +26,9 @@ const BEAT_FX = Object.freeze({
   miss: FX.MISS,
 });
 
+// 렙이 락아웃(바벨이 서는 순간)으로 끝나는 운동. 바 출렁임과 히트스톱이 이 운동의 그림에만 걸린다
+const LOCKOUT_EX = new Set(['deadlift', 'thruster']);
+
 // stepWod 의 사건 목록을 효과 사건 목록으로. ctx 는 { ex(지금 운동), last(코어의 b.last), combo }.
 // 'tap', 'tapNote' 는 방금 판정(last.kind)을 따른다. 알 수 없는 판정이나 사건은 건너뛴다.
 export function fxEventsOf(events, { ex = null, last = null, combo = 0 } = {}) {
@@ -37,7 +40,7 @@ export function fxEventsOf(events, { ex = null, last = null, combo = 0 } = {}) {
       if (name) push(name);
     } else if (e === 'tapEarly') push(FX.EARLY);
     else if (e === 'tapMiss') push(FX.MISS);
-    else if (e === 'rep') push(ex === 'deadlift' ? FX.LOCKOUT : FX.REP);
+    else if (e === 'rep') push(LOCKOUT_EX.has(ex) ? FX.LOCKOUT : FX.REP);
     else if (e === 'stroke') push(FX.REP);
     else if (e === 'touch') push(FX.BAR_TOUCH);
     else if (e === 'end') push(FX.WOD_END);

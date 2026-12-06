@@ -401,6 +401,11 @@
     top: 176px;
     transform: none;
   }
+  /* 원판 패널은 WOD 시작 대기에서만 뜨므로 「WOD 시작 화면」 단추는 할 일이 없다.
+     STEP 25 에 연습 단추가 셋 늘어 패널이 원판 패널에 닿으니 이 단추를 접어 자리를 만든다 */
+  #hud[data-plates='on'] .side .wod {
+    display: none;
+  }
 }
 
 /* 무게 목표: Rx'd, Scaled, 추천 셋이 한 줄에 같은 폭으로 들어간다 */

@@ -1,6 +1,7 @@
 // HUD 의 DOM 쪽: hudModel 이 준 값을 요소에 옮긴다. 인라인 스크립트 없이 이 파일 하나로 돈다.
 
 import { callText, comboText, hudModel, noteReason, noteText } from './model.js';
+import { noRepReasonOf } from './workout-ux-model.js';
 import { speak } from './voice.js';
 import {
   practiceKeys,
@@ -52,6 +53,11 @@ export function createHud() {
     resDeadlift: $('res-deadlift'),
     resBurpee: $('res-burpee'),
     resRow: $('res-row'),
+    resExtra: {
+      skierg: $('res-skierg'),
+      wallball: $('res-wallball'),
+      thruster: $('res-thruster'),
+    },
     resMode: $('res-mode'),
     resScale: $('res-scale'),
     resForm: $('res-form'),
@@ -176,6 +182,14 @@ export function createHud() {
         void el.callout.offsetWidth;
         el.callout.classList.add('pop');
         speak(c.say, c.tone);
+        // STEP 25: 노렙이면 까닭 한 줄을 판정 이유 자리에 띄운다(월볼, 스러스터)
+        const why = call.kind === 'noRep' ? noRepReasonOf(call.ex) : '';
+        if (why && el.rhythmReason) {
+          el.rhythmReason.classList.remove('show');
+          el.rhythmReason.textContent = why;
+          void el.rhythmReason.offsetWidth;
+          el.rhythmReason.classList.add('show');
+        }
       }
       const key = `${m.phase}:${m.practice}`;
       if (key !== lastKey) {
@@ -258,6 +272,13 @@ export function createHud() {
         setText(el.resDeadlift, `${x.deadlift} 회`);
         setText(el.resBurpee, `${x.burpee} 회`);
         setText(el.resRow, `${x.rowM} m (${x.rowPoints} 점)`);
+        // STEP 25 새 운동 줄: 이 WOD 에 있거나 센 것이 있을 때만 보인다
+        for (const [ex, cell] of Object.entries(el.resExtra)) {
+          const e = x.extra?.[ex];
+          if (!cell || !e) continue;
+          setText(cell, e.text);
+          if (cell.parentElement) cell.parentElement.hidden = !e.show;
+        }
       }
     },
   };

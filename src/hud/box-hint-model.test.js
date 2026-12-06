@@ -36,7 +36,7 @@ describe('박스 안 안내: 키보드는 옛 글자 그대로', () => {
     expect(startCtaText()).toBe('스페이스를 눌러 시작');
     expect(resultCtaText()).toBe('R 로 다시 하기');
     expect(resultKeyLines()).toEqual(['Esc: 박스에서 나가기']);
-    expect(practiceKeys()).toEqual(['1', '2', '3']);
+    expect(practiceKeys()).toEqual(['1', '2', '3', '8', '9', '0']);
     expect(sideNoteText()).toBe('WOD 도중에는 못 바꿔요. R 로 처음부터. M 으로 외침 소리 끄기.');
   });
 });
@@ -54,7 +54,8 @@ describe('박스 안 안내: 패드 표기', () => {
     ]);
     expect(startCtaText('pad')).toBe('A 를 눌러 시작');
     expect(resultCtaText('pad')).toBe('X 로 다시 하기');
-    expect(practiceKeys('pad')).toEqual(['LB', 'RB', 'LT']);
+    // 새 운동(8 9 0)은 패드 버튼이 없어 키보드 글자 그대로다
+    expect(practiceKeys('pad')).toEqual(['LB', 'RB', 'LT', '8', '9', '0']);
     expect(sideNoteText('pad')).toBe(
       'WOD 도중에는 못 바꿔요. X 로 처음부터. R3 로 외침 소리 끄기.',
     );

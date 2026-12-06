@@ -78,3 +78,44 @@ describe('beat-bots: 연습', () => {
     }
   });
 });
+
+describe('beat-bots: 새 운동(STEP 25)', () => {
+  const NEW = ['skierg', 'wallball', 'thruster'];
+
+  it('연습에서 정확한 봇은 렙을 내고 연타 봇은 0 이다', () => {
+    for (const ex of NEW) {
+      const exact = practiceBeat({ bot: 'exact', seed: 1, ex, sec: 60 });
+      const mash = practiceBeat({ bot: 'mash', seed: 1, ex, sec: 60 });
+      expect(exact.reps).toBeGreaterThan(0);
+      expect(exact.form).toBe(100);
+      expect(exact.noReps).toBe(0);
+      expect(mash.reps).toBe(0);
+    }
+  });
+
+  it('연습에서 늦은 봇과 무작위 봇은 정확한 봇보다 적다', () => {
+    for (const ex of NEW) {
+      const exact = practiceBeat({ bot: 'exact', seed: 1, ex, sec: 60 }).reps;
+      expect(practiceBeat({ bot: 'late', seed: 1, ex, sec: 60 }).reps).toBeLessThan(exact);
+      expect(practiceBeat({ bot: 'random', seed: 1, ex, sec: 60 }).reps).toBeLessThan(exact);
+    }
+  });
+
+  it('검증 WOD mix2 를 정확한 봇이 끝내고 연타 봇은 0 점이다', () => {
+    const exact = simulateBeat({ bot: 'exact', seed: 1, wodId: 'mix2' });
+    const mash = simulateBeat({ bot: 'mash', seed: 1, wodId: 'mix2' });
+    expect(exact.reps.wallball).toBe(12);
+    expect(exact.reps.thruster).toBe(10);
+    expect(exact.skiM).toBe(200);
+    expect(exact.noReps).toBe(0);
+    expect(exact.t).toBeLessThan(480);
+    expect(mash.points).toBe(0);
+  });
+
+  it('지친 채로 늦게 던지면 월볼 노렙이 나고, 정확하게 던지면 나지 않는다', () => {
+    const exact = simulateBeat({ bot: 'exact', seed: 1, wodId: 'mix2', fatigue: 0.9 });
+    const late = simulateBeat({ bot: 'late', seed: 1, wodId: 'mix2', fatigue: 0.9 });
+    expect(exact.noRepsBy.wallball).toBe(0);
+    expect(late.noRepsBy.wallball).toBeGreaterThan(0);
+  });
+});

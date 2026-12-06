@@ -41,6 +41,7 @@ export function createPlatesPanel({
   set,
   active,
   goals = () => [],
+  exWeight = () => null, // 바벨이 아닌 운동의 무게 글(월볼 공). 없으면 바벨 무게를 보인다
   hud = $('hud'),
   root = $('plates'),
 }) {
@@ -213,7 +214,7 @@ export function createPlatesPanel({
 
   // 와드 중과 결과 화면의 무게 글
   function renderWeight(barbell) {
-    setText(hudWeight, `바벨 ${weightText(barbell)}`);
+    setText(hudWeight, exWeight() ?? `바벨 ${weightText(barbell)}`);
     setText(resWeight, weightTextFull(barbell));
   }
 
@@ -222,7 +223,7 @@ export function createPlatesPanel({
     const isActive = !!active();
     const barbell = get();
     const goalKey = JSON.stringify(goals());
-    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}|${getHintMode()}`;
+    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}|${getHintMode()}|${exWeight()}`;
     if (key === lastKey) return;
     lastKey = key;
     root.hidden = !isActive;

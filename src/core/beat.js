@@ -10,6 +10,8 @@
 // STEP 21-3: 한 동작이 한 박이 아니라 여러 박이다. 첫 박은 위처럼 막대(시간)를 맞춰 동작을 시작하고,
 // 동작이 도는 동안 진행률(0..1) 위에 후속 박이 줄을 선다(운동 단위마다 자리와 개수가 다르고 반복마다 패턴이 번갈아 간다).
 // 후속 박도 같은 판정(perfect, good, late)이고 실패(너무 이름, 놓침)는 늦음과 같은 배율(0.85)일 뿐이다. 노렙은 없다.
+// 예외(STEP 25): 월볼은 던지는 박의 배율이 공의 힘이 된다. 많이 지쳤는데 그 박을 늦게 치거나 놓치면 공이 표적에 못 닿아 노렙이다
+// (core/wallball.js). 박 판정 자체는 다른 운동과 같다.
 // perfect 나 good 이 이어지면 콤보가 쌓이고 콤보만큼 동작이 빨라진다(상한이 있다). 숙련이 높으면 창이 넓고 상한이 높다.
 // 코어에는 기존 입력(press/pull)을 대신 만들어 주고, 속도와 힘은 limits 로 넘긴다. 코어는 이 모듈을 모른다.
 // 판정 통계(stats)로 기술 점수(formScore)를 내고, 판 전체 합산은 wod.js 의 cmdBank 가 한다.
@@ -27,6 +29,10 @@ function releaseMakesNoRep(unit, c) {
   if (unit === 'lift') return c.phase === 'lockout';
   if (unit === 'down') return c.phase === 'chest' && c.progress < 1;
   if (unit === 'jump') return c.phase === 'jump' && !c.landing;
+  // 스러스터는 미는 중에 놓아도 렙이 사라진다. 바닥나면 밀기만 8 초를 넘길 수 있어 밀기도 붙든다(60 초 상한은 그대로)
+  if (unit === 'thrust') return c.phase === 'drive' || c.phase === 'lockout';
+  // 월볼은 던지기 전에 놓으면 그 렙이 사라진다(노렙은 아니지만 같은 까닭으로 붙든다)
+  if (unit === 'throw') return c.phase === 'squat' || c.phase === 'drive';
   return false;
 }
 

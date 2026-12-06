@@ -79,6 +79,11 @@ import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
+import { WALLBALL_LB } from './data/exercises.js';
+import { applySki, SKI_Z } from './render/pose-ski.js';
+import { applyThruster } from './render/pose-thruster.js';
+import { bodyAt as skiBodyAt } from './core/ski.js';
+import { applyWallball, TARGET_H, WALLBALL_Z } from './render/pose-wallball.js';
 import {
   createFollower,
   createTrail,
@@ -91,7 +96,7 @@ import {
 import { createFeel, pushFeel, resetFeel, rumbleOf, sampleFeel } from './render/feel-model.js';
 import { createFxBus, fxEventsOf } from './core/fx.js';
 import { attachBox } from './render/box.js';
-import { createScene, frameCamera, loadModel, loadTexture } from './render/scene.js';
+import { createScene, frameCamera, frameFor, loadModel, loadTexture } from './render/scene.js';
 import { loadTownKit } from './render/real/kit.js';
 import { createWorldView } from './render/world-view.js';
 import { createBoxNpcs, loadBoxNpcAssets } from './render/box-npcs.js';
@@ -284,12 +289,25 @@ const game = {
   feelDrawn: null, // 지난번 그린 연출 값(개발 훅용)
   feelApplied: 0, // 지난번 그림에서 카메라를 옮긴 거리(m, 개발 훅용)
   dlTrail: createTrail(), // 코어 progress 의 지난 자취. 히트스톱 동안 데드리프트 그림은 「delay 초 전」 자세를 그린다
+  thSquatView: createFollower(), // 스러스터 앉은 깊이와 팔 민 정도를 부드럽게 따라가는 값(STEP 25)
+  thPressView: createFollower(),
+  thSquatTrail: createTrail(), // 스러스터 그림도 히트스톱 동안 「delay 초 전」 자세를 그린다(데드리프트와 같은 틀)
+  thPressTrail: createTrail(),
+  skiView: createFollower(), // 스키에르그 그림이 코어 pos 를 부드럽게 따라가는 값(후속 박마다 당기는 빠르기가 바뀌는 곳이 튀지 않게, STEP 25)
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
-  model: { player: null, barbell: null, rowing: null, platform: null, box: null },
+  model: {
+    player: null,
+    barbell: null,
+    rowing: null,
+    platform: null,
+    box: null,
+    skierg: null,
+    wallball: null,
+  },
   barbell: loadBarbell(safeStorage()), // 바벨 원판 구성 { barId, plates }(보여주기용, 저장한다)
   wallet: loadWallet(safeStorage()), // 원, 경험치, 레벨, 가진 옷과 입은 옷(core/economy.js, 저장한다)
   settled: false, // 끝난 판의 보상을 이미 지갑에 넣었는가(판이 끝날 때 한 번만)
@@ -407,6 +425,8 @@ const platesUi = createPlatesPanel({
   get: () => game.barbell,
   set: setBarbell,
   goals: () => goalOptions({ sex: game.profile.sex, st: wod.st, history: game.lifts }),
+  exWeight: () =>
+    wod.ex === 'wallball' ? `월볼 ${WALLBALL_LB[game.profile.sex] ?? WALLBALL_LB.male} lb` : null,
   active: () => game.scene === SCENE_GYM && wod.phase === 'ready' && !wod.practice && !wod.free,
 });
 
@@ -454,6 +474,11 @@ function syncFeelSession() {
   resetFeel(game.feel);
   resetTrail(game.dlTrail);
   snapFollower(game.dlView, wod.dl.progress);
+  snapFollower(game.skiView, wod.ski?.pos ?? 0);
+  resetTrail(game.thSquatTrail);
+  resetTrail(game.thPressTrail);
+  snapFollower(game.thSquatView, wod.th?.squat ?? 0);
+  snapFollower(game.thPressView, wod.th?.press ?? 0);
 }
 
 // stepWod 한 번.
@@ -866,15 +891,27 @@ function drawGym() {
   applySceneShift(platesUi.shift());
   game.barbellPlates?.setState(game.barbell);
   // 운동 장비는 쓰는 운동에서만 보인다
+  // 스러스터는 데드리프트와 같은 바벨, 같은 플랫폼을 쓴다(STEP 25)
+  const barbellEx = wod.ex === 'deadlift' || wod.ex === 'thruster';
   const bar = game.model.barbell?.scene;
-  if (bar) bar.visible = wod.ex === 'deadlift';
+  if (bar) bar.visible = barbellEx;
   // 데드리프트는 나무 플랫폼 위에서 한다: 윗면(0.05 m)이 y=0 에 오도록 환경을 내린다
-  const onPlatform = wod.ex === 'deadlift' && !!game.model.platform;
+  const onPlatform = barbellEx && !!game.model.platform;
   const plat = game.model.platform?.scene;
   if (plat) plat.visible = onPlatform;
   view.env.position.y = onPlatform ? -PLATFORM_H : 0;
   const rower = game.model.rowing?.scene;
   if (rower) rower.visible = wod.ex === 'rowing'; // 로잉 포즈가 선수 발밑으로 옮겨 놓는다
+  const ski = game.model.skierg?.scene;
+  if (ski) ski.visible = wod.ex === 'skierg';
+  const ball = game.model.wallball?.scene;
+  if (ball) ball.visible = wod.ex === 'wallball';
+  // 운동이 바뀌면(WOD 안 전환, 연습 고르기) 그 운동의 구도로 카메라를 다시 잡는다
+  const frame = frameFor(wod.ex);
+  if (view.frame !== frame) {
+    view.frame = frame;
+    view.resize();
+  }
   // 손맛 연출(STEP 24): 지금 걸린 카메라, 느려짐, 바 출렁임, 가장자리 색. 느려짐과 바는 지금 운동의 효과만 받는다.
   syncFeelSession();
   const feel = sampleFeel(game.feel, game.feelT, { reduced: reducedNow(), ex: wod.ex });
@@ -882,21 +919,58 @@ function drawGym() {
   hud.tint(feel.tint);
   // 히트스톱은 그림만 늦춘다(코어는 실시간 그대로). 데드리프트 그림은 코어의 「delay 초 전」 자세를 따라간다.
   // delay 는 스르륵 늘었다가 스르륵 0 으로 돌아와서, 멈췄다 풀릴 때 밀린 그림을 한꺼번에 따라잡지 않는다.
-  // 데드리프트만 늦춘다. 버피와 로잉은 카메라, 색, 진동만 받는다.
+  // 데드리프트와 스러스터(같은 바벨)만 늦춘다. 버피, 로잉, 스키에르그, 월볼은 카메라, 색, 진동만 받는다.
   pushTrail(game.dlTrail, t, wod.dl.progress);
+  if (wod.th) {
+    pushTrail(game.thSquatTrail, t, wod.th.squat);
+    pushTrail(game.thPressTrail, t, wod.th.press);
+  }
   const tp = t - feel.delay;
   if (game.rig) {
-    if (wod.ex === 'burpee') applyBurpee(game.rig, wod.burpee, { time: t, fatigue: wod.lim?.level ?? 0 });
+    if (wod.ex === 'burpee')
+      applyBurpee(game.rig, wod.burpee, { time: t, fatigue: wod.lim?.level ?? 0 });
     else if (wod.ex === 'rowing')
       applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, {
         time: t,
         fatigue: wod.lim?.level ?? 0,
       });
+    else if (wod.ex === 'skierg') {
+      // 몸과 손잡이는 pos 하나에서 나온다(core/ski.js 의 bodyAt). 그림은 따라가는 pos 로 다시 구한다.
+      const pos = followTo(game.skiView, wod.ski.pos, t);
+      applySki(
+        game.rig,
+        ski ?? null,
+        { ...wod.ski, ...skiBodyAt(pos) },
+        { time: t, fatigue: wod.lim?.level ?? 0 },
+      );
+    } else if (wod.ex === 'thruster') {
+      // 코어가 일찍 놓으면 앉은 깊이가 한 프레임에 꺾여서 앉기 쪽은 조금 더 느슨하게(0.13 초) 따라간다
+      const th = wod.th;
+      const squat = followTo(game.thSquatView, trailAt(game.thSquatTrail, tp, th.squat), t, {
+        smoothTime: 0.13,
+        snapAbove: 9,
+      });
+      const press = followTo(game.thPressView, trailAt(game.thPressTrail, tp, th.press), t);
+      applyThruster(
+        game.rig,
+        bar ?? null,
+        { squat, press, loadRel: th.loadRel },
+        { time: tp, fatigue: wod.lim?.level ?? 0, barLift: feel.bar },
+      );
+    } else if (wod.ex === 'wallball')
+      applyWallball(game.rig, ball ?? null, wod.wb, {
+        time: t,
+        fatigue: wod.lim?.level ?? 0,
+        targetH: TARGET_H[game.profile.sex] ?? TARGET_H.male, // 여자는 2.74 m, 남자는 3.05 m 표적
+      });
     else
       applyDeadlift(
         game.rig,
         bar ?? null,
-        { ...wod.dl, progress: followTo(game.dlView, trailAt(game.dlTrail, tp, wod.dl.progress), t) },
+        {
+          ...wod.dl,
+          progress: followTo(game.dlView, trailAt(game.dlTrail, tp, wod.dl.progress), t),
+        },
         {
           time: tp,
           restY: barRestHeightM(game.barbell), // 작은 원판이면 바가 더 낮게 놓인다
@@ -988,7 +1062,7 @@ function draw(dt = 0) {
 // ---- 장면 전환(월드와 박스) ----
 // 바벨과 로잉 머신은 env 밖에 있어 월드에서는 따로 숨긴다(박스에 들어가면 drawGym 이 다시 켠다)
 function hideGymProps() {
-  for (const k of ['barbell', 'rowing']) {
+  for (const k of ['barbell', 'rowing', 'skierg', 'wallball']) {
     const m = game.model[k]?.scene;
     if (m) m.visible = false;
   }
@@ -1013,7 +1087,8 @@ function applyScene(next) {
     view.mode = 'gym';
     view.env.visible = true;
     for (const l of view.gymLights) l.visible = true;
-    frameCamera(view.camera);
+    view.frame = frameFor(wod.ex); // 운동마다 정한 구도(월볼은 표적까지 보이게 멀리)
+    frameCamera(view.camera, view.frame);
     view.camera.updateProjectionMatrix();
     view.resize();
   }
@@ -1252,7 +1327,15 @@ function requestLeave() {
 }
 
 // 연습: 옆 패널(또는 1, 2, 3 키)로 운동 하나를 점수 없이 해 본다. WOD 도중에는 안 된다.
-const PRACTICE_KEY = { Digit1: 'deadlift', Digit2: 'burpee', Digit3: 'rowing' };
+// 4 5 6 7 은 시작 화면의 원판 목표 키라서 STEP 25 새 운동은 8 9 0 이다
+const PRACTICE_KEY = {
+  Digit1: 'deadlift',
+  Digit2: 'burpee',
+  Digit3: 'rowing',
+  Digit8: 'skierg',
+  Digit9: 'wallball',
+  Digit0: 'thruster',
+};
 function practice(ex) {
   if (!startPractice(wod, ex)) return;
   game.swallow = game.pull; // 누르고 있던 스페이스는 새 운동의 첫 입력이 아니다
@@ -1275,7 +1358,7 @@ function isTypingTarget(t) {
 }
 
 // 월드에서의 키: 방향키는 누르고 있는 동안 걷고, E 는 한 번 눌림이다.
-// 운동 키(스페이스, Tab, 1 2 3, R, M)는 박스 입력으로 새지 않게 여기서 끝낸다.
+// 운동 키(스페이스, Tab, 1 2 3 8 9 0, R, M)는 박스 입력으로 새지 않게 여기서 끝낸다.
 function onWorldKey(e) {
   if (WALK_CODES[e.code]) {
     e.preventDefault(); // 페이지 스크롤과 포커스 이동을 막는다
@@ -1454,23 +1537,40 @@ async function load() {
   const url = (name) => new URL(`../public/models/${name}.glb`, import.meta.url).href;
   // 선수는 athlete.glb 를 틀로 읽어 두고 옷과 머리카락을 얹는다(render/player). 미리보기도 같은 틀을 쓴다.
   const texUrl = (name) => new URL(`../public/textures/${name}.webp`, import.meta.url).href;
-  const [base, baseF, npcAssets, barbell, rowing, platform, box, gear, home, homeFloor, homeWall] =
-    await Promise.all([
-      loadPlayerBase(url('athlete'), url('hair')),
-      loadPlayerBase(url('athlete-female'), url('hair-female'), 'female'),
-      loadBoxNpcAssets(url), // 박스 NPC 몸(사람 넷, 강아지). 못 읽으면 NPC 없이 돈다
-      loadModel(url('barbell')),
-      loadModel(url('rowing')),
-      loadModel(url('platform')),
-      loadModel(url('box')),
-      loadModel(url('box-gear')),
-      loadModel(url('home')),
-      loadTexture(texUrl('home-floor')),
-      loadTexture(texUrl('home-wall')),
-    ]);
+  const [
+    base,
+    baseF,
+    npcAssets,
+    barbell,
+    rowing,
+    platform,
+    box,
+    gear,
+    home,
+    homeFloor,
+    homeWall,
+    skierg,
+    wallball,
+  ] = await Promise.all([
+    loadPlayerBase(url('athlete'), url('hair')),
+    loadPlayerBase(url('athlete-female'), url('hair-female'), 'female'),
+    loadBoxNpcAssets(url), // 박스 NPC 몸(사람 넷, 강아지). 못 읽으면 NPC 없이 돈다
+    loadModel(url('barbell')),
+    loadModel(url('rowing')),
+    loadModel(url('platform')),
+    loadModel(url('box')),
+    loadModel(url('box-gear')),
+    loadModel(url('home')),
+    loadTexture(texUrl('home-floor')),
+    loadTexture(texUrl('home-wall')),
+    loadModel(url('skierg')), // STEP 25 새 운동 장비. 못 읽으면 장비 없이 포즈만 돈다
+    loadModel(url('wallball')),
+  ]);
   worldView.setHome(home, { floor: homeFloor, wall: homeWall });
   game.model.barbell = barbell;
   game.model.rowing = rowing;
+  game.model.skierg = skierg;
+  game.model.wallball = wallball;
   game.model.platform = platform;
   game.model.box = box;
   // 여자 모델을 못 읽어도 남자 몸으로 돈다(createPlayer 가 읽힌 틀로 고른다). 둘 다 못 읽으면 선수 없이 돈다.
@@ -1486,6 +1586,17 @@ async function load() {
   if (rowing) {
     rowing.scene.position.set(-2.4, 0, -1);
     view.scene.add(rowing.scene);
+  }
+  // STEP 25: 스키에르그는 선수 앞, 월볼 표적은 선수 앞 벽 자리에 둔다. 그 운동을 할 때만 보인다(drawGym).
+  if (skierg) {
+    skierg.scene.position.set(0, 0, SKI_Z);
+    skierg.scene.visible = false;
+    view.scene.add(skierg.scene);
+  }
+  if (wallball) {
+    wallball.scene.position.set(0, 0, WALLBALL_Z);
+    wallball.scene.visible = false;
+    view.scene.add(wallball.scene);
   }
   if (platform) {
     platform.scene.position.set(0, 0, 0); // 선수가 서는 자리(원점). 데드리프트에서만 보인다
@@ -1539,6 +1650,11 @@ if (DEV) {
         rowM: Math.floor(
           wod.rowMeters +
             (wod.phase === 'run' && wod.ex === 'rowing' && !wod.trans ? wod.row.distance : 0),
+        ),
+        // STEP 25: 스키에르그 거리(rowM 과 같은 식). 월볼과 스러스터 렙은 reps 에 있다
+        skiM: Math.floor(
+          wod.skiMeters +
+            (wod.phase === 'run' && wod.ex === 'skierg' && !wod.trans ? wod.ski.distance : 0),
         ),
         noRep: wod.noRepCount,
         W: wod.st.W,
@@ -1596,7 +1712,8 @@ if (DEV) {
     // 조작 S 봇으로 옮긴다(pace, rush 는 exact, early 는 human, spam 은 mash). 막대를 보고 스페이스를 톡 누른다.
     botAdvance: async (kind, sec) => {
       const beat = await import('./sim/beat-bots.js');
-      const beatKind = { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
+      const beatKind =
+        { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
       if (!game.bot || game.bot.kind !== beatKind)
         game.bot = beat.createBeatBot(beatKind, { seed: 1 });
       for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
@@ -1644,6 +1761,15 @@ if (DEV) {
         const g = bar?.getObjectByName(n);
         if (g) out[n] = w(g);
       }
+      // STEP 25 새 운동 장비(보일 때만): 스키에르그 손잡이, 월볼 공
+      const ski = game.model.skierg?.scene;
+      for (const n of ['Handle_L', 'Handle_R']) {
+        const g = ski?.visible ? ski.getObjectByName(n) : null;
+        if (g) out[n] = w(g);
+      }
+      const ball = game.model.wallball?.scene;
+      const g = ball?.visible ? ball.getObjectByName('Ball') : null;
+      if (g) out.Ball = w(g);
       return out;
     },
     // 재질 시험용: 캐릭터 노멀맵 세기를 바꾼다(0 이면 끈다)

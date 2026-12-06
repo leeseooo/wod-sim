@@ -170,7 +170,12 @@ describe('이어짐', () => {
     const rows = trace(FX.LOCKOUT);
     const hold = FEEL_PROFILE[FX.LOCKOUT].hold;
     for (const r of rows.filter((x) => x.t <= hold)) expect(r.bar).toBe(0);
-    expect(peak(rows.filter((x) => x.t > hold), (r) => r.bar)).toBeGreaterThan(0.005);
+    expect(
+      peak(
+        rows.filter((x) => x.t > hold),
+        (r) => r.bar,
+      ),
+    ).toBeGreaterThan(0.005);
   });
 
   it('느려짐은 0 에서 스르륵 올라 hold 초에 멈췄다가 hold 의 두 배에 0 으로 돌아온다', () => {
@@ -265,14 +270,26 @@ describe('시계와 초기화', () => {
   it('건 시각보다 앞선 시각에는 아무 효과도 없다', () => {
     const feel = createFeel();
     pushFeel(feel, FX.MISS, 1);
-    expect(sampleFeel(feel, 0.5)).toEqual({ cam: [0, 0, 0], slow: 0, delay: 0, bar: 0, tint: null });
+    expect(sampleFeel(feel, 0.5)).toEqual({
+      cam: [0, 0, 0],
+      slow: 0,
+      delay: 0,
+      bar: 0,
+      tint: null,
+    });
   });
 
   it('resetFeel 은 걸린 효과를 다 지운다', () => {
     const feel = createFeel();
     pushFeel(feel, FX.LOCKOUT, 0);
     resetFeel(feel);
-    expect(sampleFeel(feel, 0.05)).toEqual({ cam: [0, 0, 0], slow: 0, delay: 0, bar: 0, tint: null });
+    expect(sampleFeel(feel, 0.05)).toEqual({
+      cam: [0, 0, 0],
+      slow: 0,
+      delay: 0,
+      bar: 0,
+      tint: null,
+    });
     expect(feel.lastT).toBeNull();
   });
 });
@@ -314,13 +331,17 @@ describe('그림 늦어짐(delay)', () => {
       const feel = createFeel();
       pushFeel(feel, name, 0);
       const speed = [];
-      for (let t = 0; t < 1; t += step) speed.push((step - (delayAt(feel, t + step) - delayAt(feel, t))) / step);
+      for (let t = 0; t < 1; t += step)
+        speed.push((step - (delayAt(feel, t + step) - delayAt(feel, t))) / step);
       expect(Math.min(...speed)).toBeGreaterThanOrEqual(-1e-9);
       // 가장 느릴 때 거의 멈추고, 따라잡을 때는 1.5 배를 넘지 않는다
       expect(Math.min(...speed)).toBeLessThan(0.01);
       expect(Math.max(...speed)).toBeLessThan(1.5);
       for (let i = 1; i < speed.length; i += 1)
-        expect(Math.abs(speed[i] - speed[i - 1]), `${name} t=${(i * step).toFixed(4)}`).toBeLessThan(0.05);
+        expect(
+          Math.abs(speed[i] - speed[i - 1]),
+          `${name} t=${(i * step).toFixed(4)}`,
+        ).toBeLessThan(0.05);
     }
   });
 
@@ -407,11 +428,30 @@ describe('운동별 범위', () => {
     expect(dl).toBeGreaterThan(0.004);
   });
 
+  it('새 운동(STEP 25)도 제 효과만 받는다: 스러스터 락아웃은 다음 스키에르그와 같은 바벨을 쓰는 데드리프트에 새지 않는다', () => {
+    const feel = createFeel();
+    pushFeel(feel, FX.LOCKOUT, 0, { ex: 'thruster' });
+    pushFeel(feel, FX.PERFECT, 0.01, { ex: 'wallball' });
+    let th = 0;
+    for (let t = 0; t < 1; t += DT) {
+      for (const ex of ['skierg', 'deadlift']) {
+        expect(at(feel, t, ex).delay, ex).toBe(0);
+        expect(at(feel, t, ex).bar, ex).toBe(0);
+      }
+      // 월볼 완벽도 스러스터 그림을 늦추지 않는다: 스러스터 늦어짐은 락아웃 hold 를 넘지 않는다
+      expect(at(feel, t, 'thruster').delay).toBeLessThanOrEqual(hold(FX.LOCKOUT) + 1e-9);
+      th = Math.max(th, Math.abs(at(feel, t, 'thruster').bar));
+    }
+    expect(th).toBeGreaterThan(0.004);
+    expect(at(feel, hold(FX.LOCKOUT) * 2, 'thruster').delay).toBeCloseTo(hold(FX.LOCKOUT), 9);
+  });
+
   it('운동이 적히지 않은 효과는 어느 운동 그림에나 걸린다', () => {
     const feel = createFeel();
     pushFeel(feel, FX.LOCKOUT, 0);
     const h = hold(FX.LOCKOUT);
-    for (const ex of ['deadlift', 'burpee', 'rowing']) expect(at(feel, h * 2, ex).delay).toBeCloseTo(h, 9);
+    for (const ex of ['deadlift', 'burpee', 'rowing'])
+      expect(at(feel, h * 2, ex).delay).toBeCloseTo(h, 9);
   });
 
   it('전환 직전의 판정과 연달은 판정이 섞여도 데드리프트 그림은 데드리프트 효과만 따른다', () => {
@@ -427,7 +467,8 @@ describe('운동별 범위', () => {
     put(FX.PERFECT, 0.03, 'deadlift');
     put(FX.LOCKOUT, 0.05, 'deadlift');
     put(FX.PERFECT, 0.08, 'rowing');
-    for (let i = 0; i < 12; i += 1) put(i % 2 ? FX.PERFECT : FX.LOCKOUT, 0.3 + i * 0.09, i % 3 ? 'deadlift' : 'rowing');
+    for (let i = 0; i < 12; i += 1)
+      put(i % 2 ? FX.PERFECT : FX.LOCKOUT, 0.3 + i * 0.09, i % 3 ? 'deadlift' : 'rowing');
     const step = 1 / 960;
     let prev = -Infinity;
     let most = 0;

@@ -69,17 +69,22 @@ export function stimuliOf(entry, athlete = createAthlete()) {
   const dur = Math.max(0, num(entry.durationSec));
   const deadlift = Math.max(0, num(entry.deadlift));
   const burpee = Math.max(0, num(entry.burpee));
-  const reps = deadlift + burpee;
+  // STEP 25 새 운동: 스러스터는 같은 바벨을 들어서 근력에, 월볼과 스러스터는 렙으로 숙련에, 스키 거리는 로잉과 함께 지구력에 든다.
+  // 옛 항목과 새 운동이 없는 WOD 는 이 칸이 없어서(0) 전과 같다.
+  const thruster = Math.max(0, num(entry.thruster));
+  const reps = deadlift + burpee + Math.max(0, num(entry.wallball)) + thruster;
   const noReps = Math.max(0, num(entry.noReps));
   // 근력: 든 횟수 x 지금 능력에 비해 얼마나 무거웠나
   const capacity = TUNE.challengeFloor + (1 - TUNE.challengeFloor) * (a.strength / MAX_STAT);
   const challenge = clamp01(loadRel / capacity) ** TUNE.challengePow;
-  const strength = clamp01(deadlift / TUNE.refDeadlifts) * challenge;
+  const strength = clamp01((deadlift + thruster) / TUNE.refDeadlifts) * challenge;
   // 지구력: 판을 제대로 했을 때(분당 점수)만, 오래 일할수록 로잉을 많이 할수록
   const expected = (TUNE.pointsPerMin * dur) / 60;
   const work = expected > 0 ? clamp01(num(entry.points) / expected) : 0;
   const endurance =
-    work * (0.6 * clamp01(dur / TUNE.refSec) + 0.4 * clamp01(num(entry.rowM) / TUNE.refRowM));
+    work *
+    (0.6 * clamp01(dur / TUNE.refSec) +
+      0.4 * clamp01((num(entry.rowM) + num(entry.skiM)) / TUNE.refRowM));
   // 숙련: 노렙 없이 깔끔하게 한 횟수(조작 S 의 기술 점수가 있으면 조금 더)
   const clean = reps > 0 ? reps / (reps + 3 * noReps) : 0;
   const formBonus = 1 + clamp(num(entry.form), 0, 100) / 200;
