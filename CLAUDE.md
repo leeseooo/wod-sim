@@ -22,7 +22,7 @@
 - 코드는 테스트와 봇으로 검증할 수 있지만 재미는 사람이 판단한다. 봇 결과나 테스트 통과만으로 STEP 완료 처리하지 않는다.
 - 테스트를 통과시키려고 기준을 약하게 만들지 않는다. 저장 호환성(localStorage 키 `wod-sim.profile`, `wod-sim.wallet`, `wod-sim.liftHistory`)을 지킨다.
 - `window.__wodSim`(개발 훅), 봇, E2E 스크립트의 기존 용도를 지킨다.
-- 새 에셋은 기존 Blender 파이프라인과 `docs/art-direction.md` 기준을 따르고, 라이선스는 `docs/assets/LICENSES.md` 에 적는다.
+- 새 에셋은 기존 Blender 파이프라인과 `docs/ART_DIRECTION.md` 기준을 따르고(옛 `docs/art-direction.md` 를 대체), 라이선스는 `docs/assets/LICENSES.md` 에 적는다. UI 기준은 `docs/UI_DESIGN_SYSTEM.md` 다. 둘 다 승인됐지만 적용은 STEP 22 이후라서 지금 화면과 3D 는 아직 옛 룩이다. 박스 NPC 와 강아지를 만든 법은 `docs/assets/npc.md`, `docs/assets/dog.md` 에 있다.
 - 먼저 기존 구현을 찾아 재사용한다.
 
 ## 구조
@@ -52,11 +52,23 @@ npx eslint .                                # 린트
 node scripts/beat-compare.mjs               # 조작 S 봇 비교(정확, 사람, 늦음, 무작위, 연타)
 node scripts/timescale-compare.mjs          # WOD 시간 압축(배속) 기준 비교
 node scripts/world-walk.mjs                 # 집에서 박스까지 걷기 봇
+node scripts/pose-continuity.mjs <주소> [초]  # 운동 포즈가 끊기는 프레임과 발 가라앉음 점검(개발 서버 필요, 한도 0.03 m)
 node scripts/review-pack.mjs <주소> [male|female]  # ChatGPT 검수용 영상과 스크린샷(개발 서버 필요, review-pack/ 에 생성)
+node scripts/hitfx-e2e.mjs <주소> [--shots]   # 판정 손맛(카메라, 히트스톱, 색, 패드 진동)이 걸리고 구별되고 꺼지는지(개발 서버 필요)
+node scripts/exercise-compare.mjs           # 새 운동(스키에르그, 월볼, 스러스터) 봇 비교와 검증 WOD mix2
+node scripts/exercise-shots.mjs <주소> [폴더]  # 새 운동 접촉 스크린샷과 손, 장비 거리(개발 서버 필요, 기본 docs/assets/step25)
+node scripts/gamepad-practice-e2e.mjs <주소> [--shots 폴더]  # 패드만으로 연습 6개 고르기와 박 맞춰 플레이, 입력 장치 전환(개발 서버 필요)
+node scripts/beginner-shots.mjs <주소> [폴더] [--sex male|female]  # 운동별 안내, 도움말 두 절, 지친 월볼의 쉬라는 안내와 쉬고 다시 하기 화면(개발 서버 필요, 기본 docs/assets/step25-1)
+node scripts/wod-variety-compare.mjs        # 새 WOD 8종 봇 비교(배속 4가지 x 봇 다섯, 목표 실제 시간, 되풀이 보상)
+node scripts/wod-variety-e2e.mjs <주소> [--shots 폴더]  # 새 WOD 8종 고르기(키보드, 패드), 시작부터 보상까지, EMOM, 한 번만 정산(개발 서버 필요)
+node scripts/wod-list-e2e.mjs <주소> [--shots 폴더]  # 시작 화면 WOD 목록(↑ ↓, 패드 십자키), 16줄 내용, 화면 크기별로 잘림 없는지(개발 서버 필요)
+node scripts/practice-seam.mjs <주소>        # 연습 시간 제한과 로잉, 스키에르그 거리 목표에서 다시 시작할 때 프레임 튐(개발 서버 필요, 한도 0.03 m)
 ```
 
 - 화면 점검 스크립트(`scripts/shot.mjs` 등)는 개발 서버를 먼저 띄우고 시스템 Chrome 으로 Playwright 를 돌린다.
-- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 21-4, 2026-12-04): Vitest 105파일 1770개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 136.8 / late 123.0 / random 131.2 / mash 0. 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
+- E2E 가 도는 중에 소스를 고치면 개발 서버가 페이지를 새로고침해 시험이 엉뚱하게 실패할 수 있다. 회귀를 돌리는 동안에는 소스를 건드리지 않는다(`save-file-e2e` 는 `scripts/hold-dev-reloads.mjs` 로 막는다).
+- 사용자 플레이 검수 동선과 비경험자 시험 양식은 `docs/playtest.md` 다.
+- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 27, 2026-12-07): Vitest 127파일 2346개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 139.4 / late 123.0 / random 131.2 / mash 0(STEP 25-1 에서 데드리프트 들기를 8초 제한으로 놓지 않게 고쳐 human 만 136.8 에서 올랐다, 장부 v1.11. 새 운동 수치는 `exercise-compare` 와 장부 v1.10, 새 WOD 8종 수치는 `wod-variety-compare` 와 장부 v2, EMOM 끝나는 규칙과 첫 도전 보상은 장부 v2.1, STEP 27 은 수치를 바꾸지 않고 장부 「v2.1 추가」에 측정 값만 더했다). 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
 
 ## 개인 정보와 배포
 

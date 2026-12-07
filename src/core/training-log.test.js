@@ -13,6 +13,7 @@ import {
   LOG_KEY,
   loadLog,
   parseLog,
+  PLAYED_CAP,
   recentEntries,
   recordKey,
   recordLine,
@@ -61,6 +62,96 @@ describe('첫 도전 판별(STEP 21-3)', () => {
   it('이상한 입력에도 깨지지 않는다', () => {
     expect(isFirstRun(createLog(), undefined)).toBe(true);
     expect(isFirstRun({ entries: [] }, 'x')).toBe(true);
+  });
+
+  // main.js 의 정산 흐름 그대로: 일지로 첫 판을 가른 뒤 settleOnce 로 한 번만 정산한다
+  const settleFirst = (wallet, log, runId, w) => {
+    const base = summarizeWod(w);
+    const summary = base && isFirstRun(log, w.def.id) ? { ...base, firstRun: true } : base;
+    return settleOnce(wallet, log, runId, summary, ({ wallet: next, reward }) =>
+      entryFromWod(w, { runId, at: 1000, totalLb: 135, reward, level: next.level }),
+    );
+  };
+
+  it('첫 판 보너스는 WOD 마다 한 번이다: 포기, 시간 제한, 다시 정산, 저장 뒤 다시 열기(STEP 26-1)', () => {
+    // 포기한 판은 끝나지 않아 요약이 없다. 정산하지 않고 보너스도 쓰지 않는다
+    const aborted = createWod({ wodId: 'tap12' });
+    startWod(aborted);
+    stepWod(aborted, false, 1);
+    expect(summarizeWod(aborted)).toBeNull();
+    expect(settleFirst(createWallet(), createLog(), 'r0', aborted).ok).toBe(false);
+    // 연타 봇은 렙을 못 해 시간 제한(CAP)에 걸린다. 끝난 판이라 첫 판 보너스를 받고 일지에 남는다
+    const cap = playOut({ wodId: 'tap12', bot: 'mash' });
+    expect(cap.result.completed).toBe(false);
+    const a = settleFirst(createWallet(), createLog(), 'r1', cap);
+    expect(a.ok).toBe(true);
+    expect(a.reward.parts.yen.firstRun).toBe(3000);
+    expect(a.reward.parts.xp.firstRun).toBe(200);
+    // 같은 판을 다시 정산해도(다시 정산, 다시 하기) 두 번 받지 않는다
+    expect(settleFirst(a.wallet, a.log, 'r1', cap)).toMatchObject({ ok: false, reason: 'duplicate' });
+    // 저장했다가 다시 열어도 일지가 남아 있으니 다음 판은 첫 판이 아니다
+    const st = memStorage();
+    saveLog(st, a.log);
+    saveWallet(st, a.wallet);
+    const log2 = loadLog(st);
+    const wallet2 = loadWallet(st);
+    expect(isFirstRun(log2, 'tap12')).toBe(false);
+    const b = settleFirst(wallet2, log2, 'r2', playOut({ wodId: 'tap12', bot: 'human' }));
+    expect(b.ok).toBe(true);
+    expect(b.reward.parts.yen.firstRun).toBeUndefined();
+    expect(b.reward.parts.xp.firstRun).toBeUndefined();
+    expect(b.reward.yen).toBeLessThan(3000);
+    expect(b.wallet.yen - wallet2.yen).toBe(b.reward.yen);
+  });
+
+  it('일지가 잘려 그 WOD 항목이 모두 밀려나도 played 가 남아 첫 판 보너스가 다시 나오지 않는다(STEP 27)', () => {
+    const x = playOut({ wodId: 'tap12', bot: 'human' });
+    const first = settleFirst(createWallet(), createLog(), 'x1', x);
+    expect(first.reward.parts.yen.firstRun).toBe(3000);
+    expect(first.log.played).toEqual(['tap12']);
+    // 다른 WOD 를 무게마다 다른 조건으로 상한보다 많이 정산해 tap12 항목을 밀어낸다(조건별 최고도 오래된 것부터 버려진다)
+    const w = playOut();
+    expect(w.def.id).not.toBe('tap12');
+    const e = settle(createWallet(), createLog(), 'seed', w).entry;
+    let { wallet, log } = first;
+    for (let i = 0; i < LOG_CAP + 5; i += 1) {
+      const r = settleOnce(wallet, log, `f${i}`, summarizeWod(w), () => ({
+        ...e,
+        runId: `f${i}`,
+        totalLb: 100 + i,
+      }));
+      wallet = r.wallet;
+      log = r.log;
+    }
+    expect(log.entries).toHaveLength(LOG_CAP);
+    expect(log.entries.some((en) => en.wodId === 'tap12')).toBe(false);
+    expect(log.played).toEqual(['tap12', e.wodId]);
+    expect(isFirstRun(log, 'tap12')).toBe(false);
+    // v1 꼴(played 없음)이었다면 다시 첫 판이 된다(STEP 26-1 에 남긴 문제)
+    expect(isFirstRun({ entries: log.entries }, 'tap12')).toBe(true);
+    // 저장했다 다시 읽어도 played 가 남는다
+    const back = parseLog(serializeLog(log)).log;
+    expect(back.played).toEqual(['tap12', e.wodId]);
+    const again = settleFirst(wallet, back, 'x2', x);
+    expect(again.ok).toBe(true);
+    expect(again.reward.parts.yen.firstRun).toBeUndefined();
+    expect(again.reward.parts.xp.firstRun).toBeUndefined();
+  });
+
+  it('played 는 정산한 판만 더한다: 포기는 그대로, 같은 판 다시 정산도 그대로(STEP 27)', () => {
+    const aborted = createWod({ wodId: 'tap12' });
+    startWod(aborted);
+    stepWod(aborted, false, 1);
+    const none = settleFirst(createWallet(), createLog(), 'r0', aborted);
+    expect(none.ok).toBe(false);
+    expect(none.log.played).toEqual([]);
+    const cap = playOut({ wodId: 'tap12', bot: 'mash' });
+    const a = settleFirst(createWallet(), createLog(), 'r1', cap);
+    expect(a.log.played).toEqual(['tap12']);
+    const dup = settleFirst(a.wallet, a.log, 'r1', cap);
+    expect(dup.reason).toBe('duplicate');
+    expect(dup.log).toBe(a.log);
+    expect(dup.wallet).toBe(a.wallet);
   });
 });
 
@@ -272,6 +363,37 @@ describe('저장', () => {
     }
   });
 
+  it('v1 일지를 읽으면 v2 로 올리고 played 를 항목에서 채운다(STEP 27)', () => {
+    const w = playOut({ wodId: 'intro5' });
+    const e = settle(createWallet(), createLog(), 'a', w).entry;
+    const v1 = JSON.stringify({ v: 1, entries: [e, { ...e, runId: 'b', wodId: 'tap12' }, { x: 1 }] });
+    const r = parseLog(v1);
+    expect(r.invalid).toBe(false);
+    expect(r.log.v).toBe(2);
+    expect(r.log.entries.map((en) => en.runId)).toEqual(['a', 'b']);
+    expect(r.log.played).toEqual(['intro5', 'tap12']);
+    expect(JSON.parse(serializeLog(r.log)).v).toBe(2);
+  });
+
+  it('played 는 문자열 id 만 겹침 없이 남기고, 배열이 아니면 항목에서 다시 채운다(STEP 27)', () => {
+    const r = parseLog('{"v":2,"entries":[],"played":["a","a",3,"",null,"b"]}');
+    expect(r.invalid).toBe(false);
+    expect(r.log.played).toEqual(['a', 'b']);
+    // played 하나가 깨졌다고 일지 전체(항목, 기록)를 버리지 않는다. 항목이 깨졌을 때처럼 너그럽게 읽는다
+    const e = settle(createWallet(), createLog(), 'a', playOut({ wodId: 'intro5' })).entry;
+    for (const bad of [null, { a: 1 }, 'intro5', 3]) {
+      const b = parseLog(JSON.stringify({ v: 2, entries: [e], played: bad }));
+      expect(b.invalid).toBe(false);
+      expect(b.log.entries.map((en) => en.runId)).toEqual(['a']);
+      expect(b.log.played).toEqual(['intro5']);
+      expect(isFirstRun(b.log, 'intro5')).toBe(false);
+    }
+    const many = Array.from({ length: PLAYED_CAP + 5 }, (_, i) => `w${i}`);
+    const big = parseLog(JSON.stringify({ v: 2, entries: [], played: many })).log.played;
+    expect(big).toHaveLength(PLAYED_CAP);
+    expect(big.at(-1)).toBe(`w${PLAYED_CAP + 4}`);
+  });
+
   it('깨진 항목만 버리고 runId 가 겹치면 먼저 나온 것만 남긴다', () => {
     const w = playOut();
     const e = settle(createWallet(), createLog(), 'ok', w).entry;
@@ -282,7 +404,7 @@ describe('저장', () => {
         { ...e, points: 1 }, // 같은 runId
         { ...e, runId: '' },
         { ...e, runId: 'no-lb', totalLb: 0 },
-        { ...e, runId: 'bad-type', type: 'emom' },
+        { ...e, runId: 'bad-type', type: 'tabata' }, // 모르는 판 종류(emom 은 STEP 26 부터 읽는다)
         { ...e, runId: 'ft-no-time', type: 'fortime', completed: true, timeSec: null },
         null,
         'x',

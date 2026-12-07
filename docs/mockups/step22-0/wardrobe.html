@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>옷장 시안</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="mock.css" />
+    <style>
+      /* 왼쪽은 선수 미리보기(3D 를 그대로 보여 준다), 오른쪽에 판 하나. The Sims 4 의 옷장처럼 미리보기가 주인공이다 */
+      .shade { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 38%, rgba(8,12,24,.72) 74%); }
+      .head { left: 28px; top: 20px; display: flex; align-items: center; gap: 12px; font-size: var(--fs-title); font-weight: 800; }
+      .head .ic { color: var(--sky); width: 32px; height: 32px; }
+      .wallet { right: 24px; top: 20px; display: flex; align-items: center; gap: 14px; }
+      .wallet .yen { display: flex; align-items: center; gap: 8px; font-size: 30px; color: var(--go); text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+      .lv { width: 150px; }
+      .lv .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+      .lv .lvnum { font-size: 22px; color: var(--violet); }
+      .lv .xp { font-size: var(--fs-caption); font-weight: 700; color: var(--paper-dim); }
+      .main { right: 24px; top: 78px; width: 520px; }
+      .main .pi { padding: 14px 16px 12px; }
+      .tabs { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+      .tabs .btn { height: 38px; font-size: var(--fs-label); }
+      .tabs .spacer { flex: 1; }
+      .slots { display: flex; gap: 8px; margin-bottom: 12px; }
+      .slot { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; background: var(--ink-800);
+        font-weight: 800; font-size: var(--fs-label); color: var(--paper-dim); clip-path: var(--poly-s); }
+      .slot b { font-family: var(--font-num); font-size: 18px; }
+      .slot.on { background: var(--go); color: var(--ink-950); }
+      .rows { display: flex; flex-direction: column; gap: 6px; }
+      .row { position: relative; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 12px 0 14px; background: var(--ink-800); }
+      .row .sw { width: 34px; height: 34px; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255,255,255,.18); clip-path: var(--poly-s); flex: none; }
+      .row .t { flex: 1; min-width: 0; }
+      .row .nm { font-size: var(--fs-body); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .row .br { font-size: var(--fs-caption); font-weight: 600; color: var(--paper-dim); margin-top: 2px; }
+      .row .st { display: flex; align-items: center; gap: 8px; }
+      .row .price { font: 800 18px / 1 var(--font-num); color: var(--paper); }
+      .row.worn .nm { color: var(--mint); }
+      .row.lock { color: var(--ink-500); }
+      .row.lock .nm { color: var(--ink-500); }
+      .row.lock .sw { opacity: .45; }
+      .row.on { background: var(--ink-700); transform: translateX(6px); width: calc(100% - 6px); }
+      .row.on::before { content: ''; position: absolute; left: -6px; top: 0; bottom: 0; width: 4px; background: var(--go); }
+      .row .btn { height: 34px; font-size: var(--fs-label); padding: 0 16px; }
+      .foot { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding-top: 10px; border-top: 2px solid var(--ink-700);
+        font-size: var(--fs-caption); font-weight: 700; color: var(--paper-dim); }
+      .foot span { display: inline-flex; align-items: center; gap: 6px; }
+      .foot .keycap { min-width: 26px; height: 26px; font-size: 13px; padding: 0 6px; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
+      .trying { left: 28px; bottom: 26px; display: flex; flex-direction: column; gap: 8px; }
+      .trying .worn { display: flex; gap: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" style="--bg: url('../../assets/step22-0/lookdev/09-wardrobe-preview-b.png')">
+      <div class="shade"></div>
+      <div class="vig"></div>
+
+      <div class="abs head shadowtext"><i data-i="shirt"></i>옷장</div>
+
+      <div class="abs wallet">
+        <span class="num yen">31,000<small style="font:800 16px/1 var(--font-ui);margin-left:4px">원</small></span>
+        <div class="panel glass lv" style="--accent: var(--violet)">
+          <div class="pi" style="padding:8px 12px 10px">
+            <div class="top"><span class="num lvnum">LV 4</span><span class="xp">XP 62%</span></div>
+            <div class="gauge" style="--v:62%;--fill:var(--violet)"><i></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs panel main" style="--accent: var(--sky)">
+        <div class="pi">
+          <div class="tabs">
+            <span class="btn primary" style="height:38px">입기</span>
+            <span class="btn">상점</span>
+            <span class="spacer"></span>
+            <span class="keycap" style="--cap: var(--paper-dim)">TAB</span>
+          </div>
+          <div class="slots">
+            <div class="slot on"><i data-i="shirt"></i>상의 <b>11</b></div>
+            <div class="slot">하의 <b>9</b></div>
+            <div class="slot">신발 <b>6</b></div>
+          </div>
+          <div class="rows">
+            <div class="row worn" style="--c:#1b1b1b">
+              <span class="sw"></span>
+              <div class="t"><div class="nm">못생긴 검은색 반팔 티셔츠</div><div class="br">무지</div></div>
+              <div class="st"><span class="tag" style="--c: var(--mint)"><i data-i="check"></i>입는 중</span></div>
+            </div>
+            <div class="row" style="--c:#9aa0a6">
+              <span class="sw"></span>
+              <div class="t"><div class="nm">코튼 베이직 반팔</div><div class="br">라이트런</div></div>
+              <div class="st"><span class="tag" style="--c: var(--mint)"><i data-i="check"></i>가짐</span></div>
+            </div>
+            <div class="row on" style="--c:#1f3a5f">
+              <span class="sw"></span>
+              <div class="t"><div class="nm">드라이핏 기능성 반팔</div><div class="br">아크로</div></div>
+              <div class="st"><span class="price num">29,000원</span><span class="btn primary">사기</span></div>
+            </div>
+            <div class="row lock" style="--c:#f1f3f5">
+              <span class="sw"></span>
+              <div class="t"><div class="nm">에어메시 훈련 반팔</div><div class="br">모노라인</div></div>
+              <div class="st"><span class="tag" style="--c: var(--ink-500)"><i data-i="lock"></i>LV 7</span></div>
+            </div>
+            <div class="row lock" style="--c:#c62828">
+              <span class="sw"></span>
+              <div class="t"><div class="nm">박스 로고 반팔</div><div class="br">버스트</div></div>
+              <div class="st"><span class="tag" style="--c: var(--ink-500)"><i data-i="lock"></i>LV 10</span></div>
+            </div>
+          </div>
+          <div class="foot">
+            <span><span class="keycap">↑↓</span>고르기</span>
+            <span><span class="keycap">←→</span>상의 하의 신발</span>
+            <span><span class="keycap">ENTER</span>사기</span>
+            <span><span class="keycap" style="--cap: var(--paper-dim)">ESC</span>닫기</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="abs trying shadowtext">
+        <span class="tag solid" style="--c: var(--sky); width: fit-content"><i data-i="shirt"></i>입어 보는 중: 드라이핏 기능성 반팔</span>
+      </div>
+    </div>
+    <script src="icons.js"></script>
+  </body>
+</html>

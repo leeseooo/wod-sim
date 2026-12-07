@@ -4,11 +4,15 @@
 //   sex: 'male' | 'female',        같은 몸에 머리카락(과 얼굴 그림자 보정)만 다르다.
 //   skin: 0xRRGGBB,
 //   hair: { style, color },         style: buzz short bob long buns none(눈썹만)
-//   top: { color, accent },         반팔 티. accent 는 밑단과 소매 끝, 목둘레
-//   bottom: { color, accent },      반바지. accent 는 밑단
+//   top: { color, accent },         티. accent 는 밑단과 소매 끝, 목둘레
+//   bottom: { color, accent },      바지. accent 는 밑단
 //   shoes: { color, sole? },
+//   sleeve: 'short' | 'long',       소매(생략은 반팔). 박스 NPC 가 쓴다
+//   legs: 'short' | 'long',         바지 길이(생략은 반바지). 박스 NPC 가 쓴다
 // }
 // 값이 빠지면 DEFAULT_LOOK 으로 채운다(normalizeLook).
+
+import { normalizeCut } from './garments.js';
 
 export const SEXES = ['male', 'female'];
 export const HAIR_STYLES = ['buzz', 'short', 'bob', 'long', 'buns', 'none'];
@@ -21,6 +25,8 @@ export const DEFAULT_LOOK = Object.freeze({
   top: { color: 0x17171a, accent: 0x232327 },
   bottom: { color: 0x131316, accent: 0x1d1d21 },
   shoes: { color: 0x2c2d33, sole: 0xe7e4dc },
+  sleeve: 'short',
+  legs: 'short',
 });
 
 const num = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -29,6 +35,7 @@ const num = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : 
 export function normalizeLook(look = {}) {
   const D = DEFAULT_LOOK;
   const hairStyle = HAIR_STYLES.includes(look.hair?.style) ? look.hair.style : D.hair.style;
+  const cut = normalizeCut(look);
   return {
     sex: SEXES.includes(look.sex) ? look.sex : D.sex,
     skin: num(look.skin, D.skin),
@@ -45,5 +52,7 @@ export function normalizeLook(look = {}) {
       color: num(look.shoes?.color, D.shoes.color),
       sole: num(look.shoes?.sole, D.shoes.sole),
     },
+    sleeve: cut.sleeve,
+    legs: cut.legs,
   };
 }

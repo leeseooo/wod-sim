@@ -7,7 +7,7 @@
 //
 // 표기 방식(mode): 'keyboard'(기본, 지금까지의 글자) | 'pad'(버튼 이름)
 // 설정(pref): 'auto'(마지막에 쓴 입력 장치를 따른다) | 'keyboard' | 'pad'
-import { PAD_MAPS } from './gamepad.js';
+import { PAD_CTX, PAD_MAPS, practicePairFirstOf } from './gamepad.js';
 
 export const HINT_MODES = Object.freeze(['keyboard', 'pad']);
 
@@ -40,6 +40,10 @@ export const KEY_LABEL = Object.freeze({
   Digit3: '3',
   Digit4: '4',
   Digit5: '5',
+  Digit6: '6',
+  Digit8: '8',
+  Digit9: '9',
+  Digit0: '0',
 });
 
 // 패드 버튼이 화면에 보일 이름
@@ -62,7 +66,7 @@ export const PAD_LABEL = Object.freeze({
 export const DIR_LABEL = Object.freeze({ keyboard: '방향키', pad: '왼쪽 스틱' });
 
 // 받침이 있어서 조사가 으로, 을 로 붙는 글자(나머지는 로, 를). 키보드 글자와 패드 이름을 함께 센다.
-const FINAL_CONSONANT = new Set(['N', 'M', 'Tab', '3', 'Back', DIR_LABEL.pad]);
+const FINAL_CONSONANT = new Set(['N', 'M', 'Tab', '3', '6', '0', 'Back', DIR_LABEL.pad]);
 
 // 장면 ctx 에서 코드 code 를 보내는 패드 버튼 이름(a, b, ...). 같은 코드를 여러 버튼이 보내면 표에서 먼저 나온 것. 없으면 null.
 export function padButtonOf(code, ctx) {
@@ -72,14 +76,24 @@ export function padButtonOf(code, ctx) {
   return null;
 }
 
-// 패드로 누를 수 있는가(그 장면의 표에 있는가)
-export const padCanPress = (code, ctx) => padButtonOf(code, ctx) !== null;
+// 박스 연습의 짝 운동(STEP 25-1): 그 짝의 첫 운동 버튼을 두 번 누른다. 그 버튼(없으면 null)
+function pairButtonOf(code, ctx) {
+  if (ctx !== PAD_CTX.gym) return null;
+  const first = practicePairFirstOf(code);
+  return first ? padButtonOf(first, ctx) : null;
+}
+
+// 패드로 누를 수 있는가(그 장면의 표에 있거나, 박스 연습의 짝 운동이라 같은 버튼을 두 번 누르면 되는가)
+export const padCanPress = (code, ctx) =>
+  padButtonOf(code, ctx) !== null || pairButtonOf(code, ctx) !== null;
 
 // 안내에 보일 글자 하나. 패드 표기인데 그 장면에 패드 버튼이 없으면 키보드 글자를 그대로 둔다(패드로는 못 누르는 키).
 export function keyLabel(code, ctx, mode = 'keyboard') {
   if (mode === 'pad') {
     const btn = padButtonOf(code, ctx);
     if (btn) return PAD_LABEL[btn];
+    const pair = pairButtonOf(code, ctx);
+    if (pair) return `${PAD_LABEL[pair]} 두 번`;
   }
   return KEY_LABEL[code] ?? code;
 }

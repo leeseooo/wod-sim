@@ -20,6 +20,10 @@ export const TUNE = {
     deadlift: { lower: 0.05, back: 0.07, grip: 0.06, shoulder: 0.01 }, // TUNE
     burpee: { lower: 0.05, back: 0.02, grip: 0.01, shoulder: 0.05 }, // TUNE
     row: { lower: 0.03, back: 0.03, grip: 0.05, shoulder: 0.01 }, // TUNE
+    // STEP 25. 스키는 어깨와 등, 월볼은 다리와 어깨, 스러스터는 다리와 어깨가 크다
+    ski: { lower: 0.012, back: 0.025, grip: 0.03, shoulder: 0.035 }, // TUNE
+    wallball: { lower: 0.05, back: 0.01, grip: 0.01, shoulder: 0.04 }, // TUNE
+    thruster: { lower: 0.06, back: 0.02, grip: 0.02, shoulder: 0.06 }, // TUNE
   },
   recoverPerSec: 0.004, // TUNE: 쉴 때 부위 피로가 초당 줄어드는 양(0.004 면 완전 회복에 약 4분)
   forceLoss: 0.5, // TUNE: 피로 1 이면 부위 최대 힘이 이만큼 줄어든다

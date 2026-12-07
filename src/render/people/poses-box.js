@@ -76,9 +76,12 @@ export function sitTypePose(buf, c) {
   idleLayer(buf, { ...c, skipLegs: true });
   const seatY = 0.52; // 골반 관절이 있는 높이(앉는 면 0.44 위)
   buf.p('pelvis', 0, -(d.hipY - seatY), 0);
+  // 정강이는 곧게 아래로 두고 발은 바닥에 평평하게 둔다. 무릎이 엉덩이보다 높으면 허벅지가 그만큼 위로 선다.
+  const rise = Math.asin(Math.min(0.5, Math.max(-0.5, (d.ankleY + d.shin - seatY) / d.thigh)));
+  const bend = Math.PI / 2 + rise;
   for (const side of ['L', 'R']) {
-    buf.r(`hip${side}`, -1.52, 0, 0);
-    buf.r(`knee${side}`, 1.5, 0, 0);
+    buf.r(`hip${side}`, -bend, 0, 0);
+    buf.r(`knee${side}`, bend, 0, 0);
     buf.r(`ankle${side}`, 0.0, 0, 0);
   }
   const type = Math.sin(t * 9.5);

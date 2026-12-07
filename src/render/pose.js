@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { BAR_R, DEADLIFT_KEYS, barZShiftFor, legRFor, sampleKeys } from '../data/poses/deadlift.js';
+import { softMax } from '../data/poses/curve.js';
 import { solveTwoBone } from './ik.js';
 
 const RAD = Math.PI / 180;
@@ -21,6 +22,8 @@ const GRIP_NARROW_EXTRA = 0.06;
 const ARM_SLACK = 0;
 // barZShift 가 줄어드는 진행 구간
 const SHIFT_FADE = [0.75, 0.97];
+const BAR_Z_ROUND = 0.016; // m, 바 앞뒤 위치가 다리 앞면에서 표 값으로 넘어가는 모서리를 둥글게 하는 폭
+const LEG_ROUND = 0.006; // m, 허벅지에서 정강이로 바가 닿는 면이 바뀌는 모서리를 둥글게 하는 폭
 // 무게감: strain(0~1)에 곱해서 자세를 바꾼다. 등은 말지 않고 엉덩이와 떨림으로 보여 준다.
 const HIP_SHOOT = 0.1; // m, 엉덩이가 먼저 솟는 높이
 const NECK_DROP = 6; // 도, 고개가 살짝 숙는 각도(중립에서 약간)
@@ -132,6 +135,22 @@ export function strainOf(progress, loadRel) {
   return Math.pow(loadRel, 1.4) * Math.sin(Math.PI * x);
 }
 
+// 피로(0..1)에 따른 처짐(도). 지치면 고개가 떨어지고 등이 조금 둥글어진다(양수가 앞으로 숙이는 쪽).
+// upright(0..1)는 몸이 곧게 서 있는 정도다. 손발이 바닥에 묶이는 자세에서는 0 이라 접촉이 어긋나지 않는다.
+export const SLUMP_NECK = 9;
+export const SLUMP_SPINE = 5;
+export function fatigueSlump(level, upright = 1) {
+  const f = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 0));
+  const u = Math.min(1, Math.max(0, Number.isFinite(upright) ? upright : 0));
+  return { neck: SLUMP_NECK * f * u, spine: SLUMP_SPINE * f * u };
+}
+
+// 골반이 앞으로 숙은 각도(도)에서 곧게 선 정도(0..1). 0 도면 1, 40 도 이상이면 0 이다.
+export function uprightOf(pitchDeg) {
+  const x = Math.min(1, Math.max(0, 1 - pitchDeg / 40));
+  return x * x * (3 - 2 * x);
+}
+
 // 상체를 lean(도) 만큼 숙인다. 골반이 거의 다 맡고 척추는 조금만 거든다.
 function setTorso(rig, lean) {
   const b = rig.bones;
@@ -225,7 +244,7 @@ function legFrontZ(rig, y, gap) {
           if (room(mid, a, b, ra, rb) < 0) lo = mid;
           else hi = mid;
         }
-        front = Math.max(front, hi);
+        front = Number.isFinite(front) ? softMax(front, hi, LEG_ROUND) : hi;
         break;
       }
     }
@@ -248,6 +267,9 @@ export function restDrop(restY, progress) {
 // opts.time(초)은 떨림에만 쓴다. 같은 상태와 시간이면 같은 자세가 나온다.
 // opts.restY(m)는 바 중심이 바닥에 놓일 때의 높이(가장 큰 원판 반지름)다. 표는 450 mm 원판(0.225)에 맞춰져 있어서,
 // 원판이 작으면 바가 그만큼 낮게 놓인다. 낮아진 만큼을 바닥에서 떼는 구간(progress 0.4 까지)에 부드럽게 줄여 넣는다.
+// opts.barLift(m)는 손맛 연출(STEP 24)의 바 출렁임이다. 상체 숙임은 출렁이기 전 바로 풀고, 바와 손목과 어깨(쇄골)만 같이
+// 올리고 내린다. 팔 모양이 그대로라 손이 바에서 떨어지지 않고, 머리와 골반은 흔들리지 않는다(락아웃 근처에서는 바 1 cm 에
+// 상체 숙임이 크게 바뀌어서, 바 높이에 그냥 더하면 머리가 같이 출렁인다).
 // 순서: 발과 골반과 다리를 정하고, 바를 표의 높이에서 다리 앞면에 스치게 놓고, 팔이 곧게 펴지도록 상체 숙임을 풀어서 구한다.
 // 그래서 팔꿈치는 어느 시점에도 접히지 않고, 바는 정강이와 허벅지를 따라 오른다. 돌려주는 값은 구한 상체 숙임(도).
 export function applyDeadlift(rig, bar, state, opts = {}) {
@@ -302,7 +324,8 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
     setTorso(rig, leanDeg);
     b.pelvis.updateMatrixWorld(true);
     placeLegs();
-    barPos.z = Math.max(legFrontZ(rig, barY, k.barGap), k.barZ + rig.barZShift * shiftLeft);
+    // 다리 앞면과 표 값 중 큰 쪽을 따르되 둘이 바뀌는 곳은 둥글게 이어서, 바 앞뒤 속도가 꺾이지 않게 한다
+    barPos.z = softMax(legFrontZ(rig, barY, k.barGap), k.barZ + rig.barZShift * shiftLeft, BAR_Z_ROUND);
     wrist.l.set(barPos.x + rig.gripX, barPos.y + WRIST_LIFT, barPos.z);
     wrist.r.set(barPos.x - rig.gripX, barPos.y + WRIST_LIFT, barPos.z);
     leanDeg = solveLean(rig, wrist.l, leanDeg);
@@ -316,6 +339,13 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   );
   b.pelvis.updateMatrixWorld(true);
   placeLegs();
+  const lift = opts.barLift ?? 0;
+  if (lift !== 0) {
+    barPos.y += lift;
+    wrist.l.y += lift;
+    wrist.r.y += lift;
+    for (const side of ['l', 'r']) liftY(b[`clavicle_${side}`] ?? b[`upperarm_${side}`], lift);
+  }
   if (bar) bar.position.copy(barPos);
 
   // 팔: 손목을 바의 손잡이 자리로 뻗는다. 팔꿈치는 뒤로 향한다.
@@ -334,6 +364,14 @@ export function applyDeadlift(rig, bar, state, opts = {}) {
   // 손가락은 바를 감아 쥔다
   for (const f of rig.fingers) rotX(f, rig, 70 * RAD);
   return leanDeg;
+}
+
+// 뼈를 월드에서 위로 dy(m) 옮긴다(부모의 회전과 크기를 거쳐 로컬 위치로 바꾼다)
+function liftY(bone, dy) {
+  const p = bone.getWorldPosition(new Vector3());
+  p.y += dy;
+  bone.position.copy(bone.parent.worldToLocal(p));
+  bone.updateMatrixWorld(true);
 }
 
 // 발을 월드 Y 축으로 돌려 발끝이 바깥을 보게 한다(levelFoot 다음에 부른다)

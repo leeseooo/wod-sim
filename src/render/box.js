@@ -45,7 +45,8 @@ function drawBoard(canvas, lines) {
     if (!lines[i]) return;
     g.fillStyle = l.color;
     g.font = `700 ${l.size}px "Helvetica Neue", Arial, sans-serif`;
-    g.fillText(lines[i], canvas.width / 2, l.y);
+    // 긴 줄(STEP 26 의 두 운동 한 줄)은 판 밖으로 나가지 않게 가로로 줄인다
+    g.fillText(lines[i], canvas.width / 2, l.y, canvas.width - 80);
   });
   g.strokeStyle = '#1f3b8a';
   g.lineWidth = 6;

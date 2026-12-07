@@ -3,13 +3,17 @@ import { BEAT_TUNE } from '../data/beats.js';
 import { createBurpee, stepBurpee } from './burpee.js';
 import { createDeadlift, stepDeadlift } from './deadlift.js';
 import { createRowing, stepRowing } from './rowing.js';
+import { createThruster, stepThruster } from './thruster.js';
+import { createWallball } from './wallball.js';
 import {
+  beatSide,
   beatWindow,
   createBeat,
   formScore,
   judgeBeat,
   stepBeat,
   takeFatigueMul,
+  windowFactors,
 } from './beat.js';
 import { createStamina, limitsAt, limits } from './stamina.js';
 
@@ -18,11 +22,13 @@ const FRESH = limits(createStamina());
 
 function makeCore(ex, loadRel = 0.5) {
   if (ex === 'deadlift') return createDeadlift({ loadRel });
+  if (ex === 'thruster') return createThruster({ loadRel });
   if (ex === 'burpee') return createBurpee();
   return createRowing({ targetM: 5000 });
 }
 function stepCoreOf(ex, c, out) {
   if (ex === 'deadlift') return stepDeadlift(c, { pull: out.signal, limits: out.limits }, DT);
+  if (ex === 'thruster') return stepThruster(c, { press: out.signal, limits: out.limits }, DT);
   if (ex === 'burpee') return stepBurpee(c, { press: out.signal, limits: out.limits }, DT);
   return stepRowing(c, { pull: out.signal, limits: out.limits }, DT);
 }
@@ -291,6 +297,51 @@ describe('beat: 시간 제한이 노렙을 만들지 않는다', () => {
     expect(noReps).toBe(0);
   });
 
+  // STEP 25 리뷰: 많이 지쳐 바닥나면 스러스터 밀기만 8 초를 넘긴다(lv 0.6, sn 0.3, 바닥남에서 약 8.3 초).
+  // 여기서 놓으면 렙이 말없이 사라지므로, 밀기 중에는 시간 제한으로 놓지 않는다.
+  it('스러스터가 머리 위로 미는 중 8 초가 되어도 놓지 않는다', () => {
+    const c = createThruster({ loadRel: 0.5 });
+    c.phase = 'drive';
+    c.progress = 0.5;
+    const { b } = actingAtLimit('thruster', c, 'thrust');
+    const seen = [];
+    for (let i = 0; i < 120; i += 1) {
+      const out = stepBeat(b, 'thruster', c, false, FRESH, DT, { loadRel: 0.5 });
+      seen.push(...stepThruster(c, { press: out.signal, limits: out.limits }, DT));
+    }
+    expect(seen).not.toContain('noRep');
+    expect(c.reps).toBe(1);
+  });
+
+  // STEP 25-1: 데드리프트도 바닥나면 들어 올리기만 8 초를 넘긴다(lv 0.6, sn 0.3, 바닥남에서 약 8.7 초).
+  // 락아웃 전에 놓으면 렙이 말없이 사라지므로, 들어 올리는 중에도 시간 제한으로 놓지 않는다.
+  it('데드리프트가 들어 올리는 중 8 초가 되어도 놓지 않는다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    c.phase = 'lift';
+    c.progress = 0.5;
+    const { b } = actingAtLimit('deadlift', c, 'lift');
+    const out = stepBeat(b, 'deadlift', c, false, FRESH, DT, { loadRel: 0.5 });
+    expect(out.signal).toBe(true);
+  });
+
+  // 가장 나쁜 경우(모두 지침, 숨 바닥, 가장 무거움)에도 박을 맞게 치면 렙이 끝까지 된다. 1 렙이 8 초를 크게 넘긴다.
+  for (const ex of ['deadlift', 'thruster']) {
+    it(`${ex}: 극한 피로와 최대 중량에서도 박만 맞으면 렙이 사라지지 않는다`, () => {
+      const { c, noReps } = drive(ex, { pressAt: 0.72, sec: 40, loadRel: 1, lim: limitsAt(1, 1, true) });
+      expect(noReps).toBe(0);
+      expect(c.reps).toBeGreaterThanOrEqual(1);
+    });
+  }
+
+  it('월볼이 앉는 중 8 초가 되어도 놓지 않는다(던지기 전에 놓으면 렙이 사라진다)', () => {
+    const c = createWallball();
+    c.phase = 'squat';
+    c.progress = 0.5;
+    const { b } = actingAtLimit('wallball', c, 'throw');
+    const out = stepBeat(b, 'wallball', c, false, FRESH, DT);
+    expect(out.signal).toBe(true);
+  });
+
   it('그래도 끝없이 막히면 아주 긴 시간 뒤에는 놓는다(멈춤 방지)', () => {
     const c = createDeadlift({ loadRel: 0.5 });
     c.phase = 'lockout';
@@ -299,5 +350,83 @@ describe('beat: 시간 제한이 노렙을 만들지 않는다', () => {
     b.actT = 100;
     const out = stepBeat(b, 'deadlift', c, false, FRESH, DT, { loadRel: 0.5 });
     expect(out.signal).toBe(false);
+  });
+});
+
+// STEP 23: 화면이 「왜 그 판정인가」를 말하려고 읽는 값. 점수와 판정에는 영향이 없다.
+describe('판정의 쪽과 자리(HUD 가 이유를 말하는 데 쓴다)', () => {
+  const WIN = beatWindow('lift', FRESH, 0, 0);
+
+  it('beatSide: 완벽 구간보다 일렀으면 -1, 안이면 0, 늦었으면 1', () => {
+    expect(beatSide(WIN.perfectStart - 0.01, WIN)).toBe(-1);
+    expect(beatSide((WIN.perfectStart + WIN.perfectEnd) / 2, WIN)).toBe(0);
+    expect(beatSide(WIN.perfectEnd + 0.01, WIN)).toBe(1);
+  });
+
+  it('windowFactors: 온전하고 가벼우면 둘 다 1, 지치면 fatigue 가, 무거우면 weight 가 줄어든다', () => {
+    expect(windowFactors('lift', FRESH, 0)).toEqual({ fatigue: 1, weight: 1 });
+    expect(windowFactors('lift', limitsAt(0.8, 0.5), 0).fatigue).toBeLessThan(1);
+    expect(windowFactors('lift', FRESH, 1).weight).toBeCloseTo(1 - BEAT_TUNE.weightNarrow, 9);
+    // 무게에 안 흔들리는 단위(버피 내리기)는 무거워도 weight 가 1 이다
+    expect(windowFactors('down', FRESH, 1).weight).toBe(1);
+  });
+
+  it('beatWindow 는 windowFactors 로 만든 폭과 같다(두 곳이 어긋나지 않는다)', () => {
+    const lim = limitsAt(0.6, 0.4);
+    const f = windowFactors('lift', lim, 0.7);
+    const w = beatWindow('lift', lim, 0.7, 0);
+    const base = beatWindow('lift', FRESH, 0, 0);
+    const k = f.fatigue * f.weight;
+    expect(w.perfectEnd - w.perfectStart).toBeCloseTo(
+      Math.max(2 * BEAT_TUNE.minHalf, (base.perfectEnd - base.perfectStart) * k),
+      9,
+    );
+  });
+
+  it('너무 일찍 누르면 last 는 early, 일찍(-1), 첫 박(bar)이다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    const b = createBeat();
+    stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    for (let i = 0; i < 6; i += 1) stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    stepBeat(b, 'deadlift', c, true, FRESH, DT);
+    expect(b.last).toMatchObject({ kind: 'early', side: -1, where: 'bar' });
+  });
+
+  it('안 눌러서 막대가 다 차면 last 는 miss, 늦음(1), 첫 박(bar)이다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    const b = createBeat();
+    for (let i = 0; i < Math.round(3 / DT) && b.stats.miss === 0; i += 1) {
+      stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    }
+    expect(b.last).toMatchObject({ kind: 'miss', side: 1, where: 'bar' });
+  });
+
+  it('첫 박을 친 판정은 위치에 맞는 side 와 bar 를 남긴다', () => {
+    for (const [at, side] of [
+      [0.5, -1], // 좋음 구간의 일찍 쪽
+      [0.72, 0], // 완벽 구간 가운데
+      [0.9, 1], // 완벽 구간 뒤쪽
+    ]) {
+      const c = createDeadlift({ loadRel: 0.5 });
+      const b = createBeat();
+      stepBeat(b, 'deadlift', c, false, FRESH, DT);
+      while (b.fill < at) stepBeat(b, 'deadlift', c, false, FRESH, DT);
+      stepBeat(b, 'deadlift', c, true, FRESH, DT);
+      expect(b.last.where, `at ${at}`).toBe('bar');
+      expect(b.last.side, `at ${at}`).toBe(side);
+    }
+  });
+
+  it('후속 박을 못 치면 last 는 miss, follow 다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    const b = createBeat();
+    stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    while (b.fill < 0.72) stepBeat(b, 'deadlift', c, false, FRESH, DT);
+    stepBeat(b, 'deadlift', c, true, FRESH, DT); // 첫 박
+    for (let i = 0; i < 2000 && b.stats.miss === 0; i += 1) {
+      const out = stepBeat(b, 'deadlift', c, false, FRESH, DT);
+      stepDeadlift(c, { pull: out.signal, limits: out.limits }, DT);
+    }
+    expect(b.last).toMatchObject({ kind: 'miss', where: 'follow' });
   });
 });

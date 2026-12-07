@@ -22,7 +22,10 @@ import {
   createPadState,
   mergeSnapshots,
   padReleaseAll,
+  padPracticeCode,
   padStep,
+  practicePairFirstOf,
+  PRACTICE_PAIRS,
   snapshotOf,
 } from './gamepad.js';
 
@@ -333,7 +336,8 @@ describe('컨트롤러: 매핑 코드는 기존 키 처리가 아는 코드다',
 
   it('박스: 방향키와 박스 키와 원판 패널 키', () => {
     const arrows = new Set(Object.keys(WALK_CODES));
-    const gymKeys = new Set([...WORLD_BLOCKED_KEYS, 'Escape', 'KeyW', 'KeyH']);
+    // KeyT: 시간 압축 배속(박스의 T. 패드 Y 는 STEP 23 에 더했다)
+    const gymKeys = new Set([...WORLD_BLOCKED_KEYS, 'Escape', 'KeyW', 'KeyH', 'KeyT']);
     for (const c of codes('gym')) {
       expect(arrows.has(c) || gymKeys.has(c) || platesKey(c) !== null, c).toBe(true);
     }
@@ -362,6 +366,7 @@ describe('컨트롤러: 매핑 코드는 기존 키 처리가 아는 코드다',
       Digit3: { creator: 'none', help: 'hint', wardrobe: 'none' },
       Digit4: { creator: 'none', help: 'pad', wardrobe: 'none' },
       Digit5: { creator: 'none', help: 'deadzone', wardrobe: 'none' },
+      Digit6: { creator: 'none', help: 'rumble', wardrobe: 'none' },
       KeyH: { creator: 'none', help: 'close', wardrobe: 'none' },
     };
     // 메뉴 맵이 쓰는 코드는 이 표와 정확히 같다(빠지거나 늘면 여기서 걸린다)
@@ -375,6 +380,59 @@ describe('컨트롤러: 매핑 코드는 기존 키 처리가 아는 코드다',
 });
 
 // docs/gamepad-mapping.md 의 버튼 표가 PAD_MAPS 와 같은지 지킨다
+// STEP 25-1: 패드 버튼이 다 쓰여 새 운동 셋은 짝 운동 버튼을 또 눌러 고른다
+describe('컨트롤러: 박스 연습의 짝 운동', () => {
+  const press = (name, practice, state = createPadState()) => {
+    const r1 = padStep(state, snap([name]), 'gym', STICK_TUNE.normal, { practice });
+    const r2 = padStep(r1.state, snap(), 'gym', STICK_TUNE.normal, { practice });
+    return [...r1.events, ...r2.events];
+  };
+
+  it('연습이 아니거나 다른 운동 연습 중이면 첫 누름은 전과 같다', () => {
+    expect(press('lb', null)).toEqual([d('Digit1'), u('Digit1')]);
+    expect(press('rb', 'Digit1')).toEqual([d('Digit2'), u('Digit2')]);
+    expect(press('lt', 'Digit9')).toEqual([d('Digit3'), u('Digit3')]);
+    // practice 를 안 주면 STEP 25 와 똑같다
+    expect(run('gym', [snap(['lb']), snap()]).events).toEqual([d('Digit1'), u('Digit1')]);
+  });
+
+  it('그 운동 연습 중에 같은 버튼을 또 누르면 짝 운동이다', () => {
+    expect(press('lb', 'Digit1')).toEqual([d('Digit0'), u('Digit0')]);
+    expect(press('rb', 'Digit2')).toEqual([d('Digit9'), u('Digit9')]);
+    expect(press('lt', 'Digit3')).toEqual([d('Digit8'), u('Digit8')]);
+  });
+
+  it('짝 운동 연습 중에 또 누르면 첫 운동으로 돌아온다(두 운동을 번갈아 고른다)', () => {
+    expect(press('lb', 'Digit0')).toEqual([d('Digit1'), u('Digit1')]);
+    expect(press('rb', 'Digit9')).toEqual([d('Digit2'), u('Digit2')]);
+    expect(press('lt', 'Digit8')).toEqual([d('Digit3'), u('Digit3')]);
+  });
+
+  it('누르는 사이 운동이 바뀌어도 뗄 때는 누른 코드 그대로다', () => {
+    const r1 = padStep(createPadState(), snap(['lb']), 'gym', STICK_TUNE.normal, { practice: 'Digit1' });
+    const r2 = padStep(r1.state, snap(['lb']), 'gym', STICK_TUNE.normal, { practice: 'Digit0' });
+    const r3 = padStep(r2.state, snap(), 'gym', STICK_TUNE.normal, { practice: 'Digit0' });
+    expect([...r1.events, ...r2.events, ...r3.events]).toEqual([d('Digit0'), u('Digit0')]);
+  });
+
+  it('박스가 아닌 장면과 연습 버튼이 아닌 버튼은 바뀌지 않는다', () => {
+    const menu = padStep(createPadState(), snap(['x']), 'menu', STICK_TUNE.normal, { practice: 'Digit1' });
+    expect(menu.events).toEqual([d('Digit1')]);
+    expect(press('a', 'Digit1')).toEqual([d('Space'), u('Space')]);
+    expect(padPracticeCode('Space', 'Space')).toBe('Space');
+  });
+
+  it('짝 표: 첫 운동은 박스 패드 버튼이 있고, 짝 운동 코드는 어느 버튼도 직접 보내지 않는다', () => {
+    const gymCodes = new Set(Object.values(PAD_MAPS.gym));
+    for (const [first, second] of Object.entries(PRACTICE_PAIRS)) {
+      expect(gymCodes.has(first), first).toBe(true);
+      expect(gymCodes.has(second), second).toBe(false);
+      expect(practicePairFirstOf(second)).toBe(first);
+    }
+    expect(practicePairFirstOf('Digit1')).toBe(null);
+  });
+});
+
 describe('컨트롤러: 문서의 버튼 표와 PAD_MAPS 가 같다', () => {
   const shown = (code) => {
     if (code === undefined) return '없음';

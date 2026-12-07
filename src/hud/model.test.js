@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createWod, startPractice, stepWod } from '../core/wod.js';
+import { createWod, startPractice, startWod, stepWod } from '../core/wod.js';
 import { FIRST_WOD_ID } from '../data/wods.js';
-import { firstWodTip } from './box-hint-model.js';
+import { exerciseTip } from './box-hint-model.js';
 import {
   MODE_LABEL,
   callText,
   formText,
   hudModel,
   comboText,
+  noteReason,
   noteText,
   staminaTone,
 } from './model.js';
@@ -229,8 +230,8 @@ describe('hud model: 시간 압축 배속', () => {
     expect(m.scaleChip).toBeNull();
   });
 
-  it('패드 표기는 도움말로 안내한다', () => {
-    expect(hudModel(createWod(), null, 'pad').scaleLine).toContain('Start');
+  it('패드 표기는 Y 버튼으로 안내한다(STEP 23)', () => {
+    expect(hudModel(createWod(), null, 'pad').scaleLine).toContain('Y 로');
   });
 
   it('시간은 게임 시간(압축 판도 12:00 에서 시작해 게임 시간으로 줄어든다)', () => {
@@ -242,7 +243,7 @@ describe('hud model: 시간 압축 배속', () => {
   });
 });
 
-describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
+describe('hud model: 운동 한 줄 안내(STEP 21-3, 25-1)', () => {
   const runFirst = (wodId = FIRST_WOD_ID) => {
     const w = createWod({ wodId });
     w.phase = 'run';
@@ -251,11 +252,11 @@ describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
 
   it('첫 WOD 가 도는 동안은 지금 운동의 안내가 도움말 자리에 나온다', () => {
     const m = hudModel(runFirst());
-    expect(m.help).toBe(firstWodTip('deadlift', 'S'));
+    expect(m.help).toBe(exerciseTip('deadlift', 'S'));
     expect(m.helpTip).toBe(true);
     const w = runFirst();
     w.ex = 'burpee';
-    expect(hudModel(w).help).toBe(firstWodTip('burpee', 'S'));
+    expect(hudModel(w).help).toBe(exerciseTip('burpee', 'S'));
   });
 
   it('시작 화면(ready)에서는 평소 도움말이다(안내 표시도 없다)', () => {
@@ -264,20 +265,98 @@ describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
     expect(m.helpTip).toBe(false);
   });
 
-  it('다른 WOD 는 달라진 게 없다', () => {
-    const m = hudModel(runFirst('amrap12'));
-    expect(m.helpTip).toBe(false);
-    expect(m.help).toBe(hudModel(createWod()).help);
+  // STEP 25-1: 첫 WOD 가 아니어도, 연습 중에도 여섯 운동 모두 안내가 나온다(의도된 변경. 전에는 첫 WOD 와 새 운동만)
+  it('다른 WOD 가 도는 동안에도 지금 운동의 안내가 나온다', () => {
+    const w = runFirst('amrap12');
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      w.ex = ex;
+      const m = hudModel(w);
+      expect(m.helpTip).toBe(true);
+      expect(m.help).toBe(exerciseTip(ex, 'S'));
+    }
   });
 
-  it('연습 중에는 안내를 바꾸지 않는다', () => {
-    const w = createWod({ wodId: FIRST_WOD_ID });
-    startPractice(w, 'deadlift');
-    expect(hudModel(w).helpTip).toBe(false);
+  it('연습 중에도 그 운동의 안내가 나온다', () => {
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      const w = createWod({ wodId: FIRST_WOD_ID });
+      startPractice(w, ex);
+      const m = hudModel(w);
+      expect(m.helpTip).toBe(true);
+      expect(m.help).toBe(exerciseTip(ex, 'S'));
+    }
   });
 
   it('패드 표기를 따른다', () => {
     const m = hudModel(runFirst(), null, 'pad');
-    expect(m.help).toBe(firstWodTip('deadlift', 'S', 'pad'));
+    expect(m.help).toBe(exerciseTip('deadlift', 'S', 'pad'));
+  });
+});
+
+describe('hud model: 운동 UX 안내(STEP 23)', () => {
+  const dt = 1 / 60;
+  const practice = (opts = {}, ex = 'deadlift') => {
+    const w = createWod(opts);
+    startPractice(w, ex);
+    return w;
+  };
+
+  it('시작 대기(연습 아님)에서는 안내를 하지 않는다', () => {
+    const m = hudModel(createWod());
+    expect(m.rhythm.cue).toEqual({ text: '', tone: 'none' });
+    expect(m.rhythm.narrow).toBeNull();
+  });
+
+  it('연습 중에도 막대에 맞춰 기다리기, 지금 누르기, 늦어 가기 순으로 안내한다', () => {
+    const w = practice();
+    const tones = [];
+    for (let i = 0; i < 400; i += 1) {
+      stepWod(w, false, dt);
+      const m = hudModel(w);
+      if (m.rhythm.state !== 'bar') break;
+      const t = m.rhythm.cue.tone;
+      if (tones[tones.length - 1] !== t) tones.push(t);
+      if (t === 'late') break; // 안 누르면 막대가 다 차서 놓침이 나고 처음부터 다시 돈다. 첫 한 바퀴만 본다
+    }
+    expect(tones).toEqual(['wait', 'go', 'late']);
+  });
+
+  it('패드 표기에서는 지금 누를 버튼 이름으로 안내한다', () => {
+    const w = practice();
+    let m = null;
+    for (let i = 0; i < 400; i += 1) {
+      stepWod(w, false, dt);
+      m = hudModel(w, null, 'pad');
+      if (m.rhythm.cue.tone === 'go') break;
+    }
+    expect(m.rhythm.cue.text).toBe('지금 A!');
+  });
+
+  it('판이 도는 중에도 안내가 나온다', () => {
+    const w = createWod();
+    startWod(w);
+    stepWod(w, false, dt);
+    expect(hudModel(w).rhythm.cue.tone).not.toBe('none');
+  });
+
+  it('가벼우면 구간이 좁아진 까닭을 말하지 않고, 무거우면 무게 탓이라고 말한다', () => {
+    expect(hudModel(practice({ loadRel: 0 })).rhythm.narrow).toBeNull();
+    const heavy = hudModel(practice({ loadRel: 1 })).rhythm.narrow;
+    expect(heavy.cause).toBe('weight');
+    expect(heavy.text).toContain('무게');
+  });
+
+  it('스태미나 글은 비율과 말을 같이 낸다', () => {
+    expect(hudModel(createWod()).staminaText).toBe('100% 여유');
+    const w = createWod();
+    w.st.W = 0;
+    w.st.depleted = true;
+    expect(hudModel(w).staminaText).toBe('바닥');
+  });
+
+  it('판정 이유는 방금 판정과 종류가 같을 때만 붙인다', () => {
+    const last = { kind: 'early', side: -1, where: 'bar' };
+    expect(noteReason('early', last)).toContain('밝은 구간');
+    expect(noteReason('miss', last)).toBe('');
+    expect(noteReason('early', null)).toBe('');
   });
 });

@@ -243,7 +243,8 @@ const sleep = (ms) => page.waitForTimeout(ms);
   await inject(pad(['back']));
   await inject(pad());
   assert.notEqual((await wod()).wodId, w0, 'Back 으로 WOD 가 안 바뀐다');
-  for (let i = 0; i < 12 && (await wod()).wodId !== w0; i += 1) {
+  // STEP 26 에 WOD 가 16개가 되어 한 바퀴에 16번 누른다(넉넉히 24번까지)
+  for (let i = 0; i < 24 && (await wod()).wodId !== w0; i += 1) {
     await inject(pad(['back']));
     await inject(pad());
   }

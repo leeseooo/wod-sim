@@ -40,6 +40,7 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
         Space: 'a',
         Escape: 'b',
         KeyR: 'x',
+        KeyT: 'y',
         Digit1: 'lb',
         Digit2: 'rb',
         Digit3: 'lt',
@@ -58,6 +59,7 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
         Digit3: 'lt',
         Digit4: 'back',
         Digit5: 'rt',
+        Digit6: 'r3',
         KeyH: 'start',
       },
     };
@@ -96,6 +98,23 @@ describe('키 코드에서 패드 버튼 찾기(PAD_MAPS 를 거꾸로 읽는다
     expect(padButtonOf('KeyZ', 'world')).toBeNull();
     expect(padCanPress('KeyE', 'world')).toBe(true);
     expect(padCanPress('KeyE', 'gym')).toBe(false);
+  });
+});
+
+describe('박스 연습의 짝 운동 표기(STEP 25-1)', () => {
+  it('새 운동 키는 박스 패드 표기에서 짝 버튼 두 번이다', () => {
+    expect(keyLabel('Digit0', 'gym', 'pad')).toBe('LB 두 번');
+    expect(keyLabel('Digit9', 'gym', 'pad')).toBe('RB 두 번');
+    expect(keyLabel('Digit8', 'gym', 'pad')).toBe('LT 두 번');
+    expect(padCanPress('Digit0', 'gym')).toBe(true);
+    expect(keyLabelStrict('Digit0', 'gym', 'pad')).toBe('LB 두 번');
+  });
+
+  it('키보드 표기와 다른 장면은 그대로다', () => {
+    expect(keyLabel('Digit0', 'gym', 'keyboard')).toBe('0');
+    expect(keyLabel('Digit0', 'menu', 'pad')).toBe('0');
+    expect(padCanPress('Digit0', 'menu')).toBe(false);
+    expect(padButtonOf('Digit0', 'gym')).toBe(null);
   });
 });
 
@@ -210,6 +229,10 @@ describe('안내 글자', () => {
       3: true,
       4: false,
       5: false,
+      6: true,
+      8: false,
+      9: false,
+      0: true,
       A: false,
       X: false,
       Y: false,

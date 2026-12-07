@@ -26,6 +26,10 @@ import {
   validateStack,
 } from '../core/plates.js';
 import { BARS, DEFAULT_BAR_ID, PLATES, barById, plateById } from '../data/plates.js';
+import { KINDS, KIND_HINTS, KIND_LABELS } from '../core/wod-weights.js';
+
+// 무게 목표 칩 아래에 늘 보이는 풀이(STEP 26). 칩의 마우스 풀이(title)는 패드로 볼 수 없어서 글로 꺼내 둔다
+export const GOAL_LEGEND = KINDS.map((k) => `${KIND_LABELS[k]}: ${KIND_HINTS[k]}`).join('\n');
 
 export const STORAGE_KEY = 'wod-sim.barbell';
 
@@ -248,6 +252,7 @@ function goalView(goals, current, locked) {
       lb: o.lb,
       text: `${o.label} ${o.lb}`,
       aria: `${g.label} ${o.label} ${o.lb} lb 로 자동 구성`,
+      hint: o.hint ?? '',
       active: o.lb === current,
       disabled: locked || o.lb === null,
     })),

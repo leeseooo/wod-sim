@@ -22,6 +22,35 @@ body {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
+/* 판정과 렙의 화면 가장자리 색(STEP 24). 세기(opacity)는 JS 가 프레임마다 정한다.
+   CSS 애니메이션이 아니라서 움직임 줄이기의 전환 0초 규칙과 상관없이 같은 모양으로 보인다.
+   가운데는 비워 두고 가장자리만 물들여 선수와 막대를 가리지 않는다. 색은 판정 글(.note)과 같다. */
+#feel-tint {
+  --feel: 74, 222, 128;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(var(--feel), 0) 55%,
+    rgba(var(--feel), 0.55) 85%,
+    rgba(var(--feel), 0.9) 100%
+  );
+}
+#feel-tint[data-kind='miss'] {
+  --feel: 248, 113, 113;
+}
+#feel-tint[data-kind='lockout'] {
+  /* 흰색은 밝은 바닥에서 묻히므로 띠를 더 넓고 진하게 깐다(세기 순서는 opacity 가 정한다) */
+  --feel: 255, 255, 255;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(var(--feel), 0) 38%,
+    rgba(var(--feel), 0.75) 78%,
+    rgba(var(--feel), 1) 100%
+  );
+}
 .chip {
   position: absolute;
   top: 14px;
@@ -241,6 +270,18 @@ body {
 .note[data-kind='wrong'] {
   color: #f87171;
 }
+/* STEP 26: PERFECT, GOOD, 늦음, 너무 빠름은 누른 때(박자) 평가라는 작은 머리글. 노렙(횟수 결과)과 헷갈리지 않게 한다 */
+.note[data-kind='perfect']::before,
+.note[data-kind='good']::before,
+.note[data-kind='early']::before,
+.note[data-kind='late']::before {
+  content: '박자';
+  margin-right: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: middle;
+  opacity: 0.75;
+}
 .note.pop {
   animation: pop 0.8s ease-out forwards;
 }
@@ -256,6 +297,87 @@ body {
   100% {
     opacity: 0;
   }
+}
+/* STEP 23: 막대 위의 한 줄 안내(cue), 구간이 좁아진 까닭, 판정 이유, 포기 확인.
+   cue 와 narrow 는 막대 위, reason 은 콤보 줄 아래에 띄워서(absolute) 막대 자리를 밀지 않는다. */
+.rhythm-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  text-align: center;
+  pointer-events: none;
+}
+#rhythm-cue {
+  min-height: 22px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+#rhythm-cue[data-tone='go'] {
+  color: #4ade80;
+}
+#rhythm-cue[data-tone='late'] {
+  color: #fb923c;
+}
+#rhythm-cue[data-tone='rest'] {
+  color: #fbbf24;
+}
+#rhythm-cue[data-tone='wait'] {
+  opacity: 0.85;
+}
+#rhythm-narrow {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fbbf24;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+#rhythm-reason {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fde68a;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  word-break: keep-all;
+  opacity: 0;
+  pointer-events: none;
+}
+#rhythm-reason.show {
+  animation: reason-fade 2.4s ease-out forwards;
+}
+@keyframes reason-fade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+#abort-hint {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  max-width: min(640px, 90vw);
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: rgba(120, 53, 15, 0.92);
+  border: 2px solid #fbbf24;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.4;
+  word-break: keep-all;
+  z-index: 6;
+  pointer-events: none;
 }
 .help {
   position: absolute;
@@ -300,6 +422,85 @@ body {
 }
 #start-log {
   white-space: pre-line; /* 훈련일지: 줄마다 한 기록 */
+}
+#start-info {
+  white-space: pre-line; /* STEP 26: 난이도와 예상 시간, 쉬운 목표, 필요한 능력을 줄마다 */
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* STEP 27: 시작 화면 WOD 목록. 펴면 카드를 조금 넓히고 고른 WOD 의 긴 안내 줄을 접어 둔다(목록 아래 한 줄로 대신한다) */
+/* 높이: 원판 패널이 떠 있으면 카드가 위 84px 아래에서 시작한다. 아래 도움말 두 줄(44px)을 가리지 않게 남은 높이에서 뺀다.
+   1280x720 에서는 스크롤 없이 다 들어가게 제목을 접고 줄 간격을 줄인다. 더 낮은 화면은 카드 안에서 스크롤한다 */
+#start.listing .card {
+  max-width: 600px;
+  max-height: calc(100% - 44px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 14px 28px;
+}
+#start.listing h1 {
+  display: none;
+}
+#start.listing .cta {
+  margin: 8px 0 4px;
+  font-size: 20px;
+}
+#start.listing .keys {
+  font-size: 12px;
+  line-height: 1.4;
+}
+#start.listing #start-desc,
+#start.listing #start-wod,
+#start.listing #start-info,
+#start.listing #start-log,
+#start.listing #start-mode,
+#start.listing #start-scale {
+  display: none;
+}
+.wod-list {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-align: left;
+}
+.wod-list .wl-head {
+  margin-bottom: 6px;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.85;
+}
+.wod-list .wl-row {
+  display: grid;
+  grid-template-columns: 8.2em 7.6em 1fr 9.4em;
+  gap: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  line-height: 1.35;
+}
+.wod-list .wl-cols {
+  opacity: 0.55;
+}
+.wod-list .wl-group {
+  margin: 4px 0 1px;
+  padding: 0 8px;
+  font-weight: 700;
+  color: #ffd166;
+}
+.wod-list .wl-row[data-on='1'] {
+  background: rgba(255, 209, 102, 0.18);
+  outline: 1px solid rgba(255, 209, 102, 0.6);
+  font-weight: 700;
+}
+.wod-list .wl-row span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wod-list .wl-detail {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  opacity: 0.85;
 }
 .card .sub.form {
   margin-bottom: 6px;
@@ -356,6 +557,9 @@ body {
   .stamina {
     width: 150px;
   }
+  #rhythm-cue {
+    font-size: 15px;
+  }
 }
 #hud[data-phase='ready'][data-practice='false'] .rhythm,
 #hud[data-phase='done'] .rhythm {
@@ -377,6 +581,21 @@ body {
     height: 22px;
     margin-top: 2px;
     font-size: 18px;
+  }
+  #rhythm-cue {
+    min-height: 18px;
+    font-size: 14px;
+  }
+  #rhythm-narrow {
+    font-size: 11px;
+  }
+  #rhythm-reason {
+    font-size: 13px;
+  }
+  #abort-hint {
+    top: 14%;
+    font-size: 14px;
+    padding: 8px 14px;
   }
 }
 
@@ -508,6 +727,14 @@ body {
   color: #f87171;
   font-size: clamp(44px, 9vw, 92px);
 }
+/* STEP 26: 큰 외침 아래 작은 풀이(노렙은 「횟수 안 셈」) */
+.callout[data-sub]:not([data-sub=''])::after {
+  content: attr(data-sub);
+  display: block;
+  font-size: 0.3em;
+  font-style: normal;
+  font-weight: 800;
+}
 .callout.pop {
   animation: call-pop 1.1s ease-out forwards;
 }
@@ -532,5 +759,9 @@ body {
   .callout {
     left: 6%;
     top: 22%;
+  }
+  /* 판정 이유 줄이 왼쪽 아래 스태미나 글과 겹치지 않게 리듬 막대를 한 줄 올린다 */
+  .rhythm {
+    bottom: 122px;
   }
 }

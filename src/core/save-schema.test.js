@@ -29,10 +29,15 @@ describe('키별 형식 정의', () => {
       expect(labelOfKey(k)).toBe(SCHEMAS[k].label);
     }
   });
-  it('지금은 모든 키가 v1 이고 이전 함수가 비어 있다', () => {
+  it('훈련일지만 v2(v1 이전 함수 하나, STEP 27)이고 나머지 키는 v1 이라 이전 함수가 비어 있다', () => {
     for (const k of SAVE_KEYS) {
-      expect(SCHEMAS[k].current).toBe(1);
-      expect(Object.keys(SCHEMAS[k].migrations)).toEqual([]);
+      if (k === 'wod-sim.trainingLog') {
+        expect(SCHEMAS[k].current).toBe(2);
+        expect(Object.keys(SCHEMAS[k].migrations)).toEqual(['1']);
+      } else {
+        expect(SCHEMAS[k].current).toBe(1);
+        expect(Object.keys(SCHEMAS[k].migrations)).toEqual([]);
+      }
     }
   });
   it('모듈이 쓰는 정상 값은 모두 그대로 읽힌다(ok)', () => {
@@ -185,5 +190,55 @@ describe('버전 이전 틀(가짜 형식은 이 시험 안에서만 등록한�
   it('기본 정의는 건드리지 않는다(시험용 정의는 인자로만 넘어간다)', () => {
     expect(isSchemaKey(FAKE)).toBe(false);
     expect(Object.isFrozen(SCHEMAS)).toBe(true);
+  });
+});
+
+describe('훈련일지 v1 -> v2 이전(STEP 27, 실제 정의)', () => {
+  const LOG = 'wod-sim.trainingLog';
+  const entry = (runId, wodId) => ({
+    runId,
+    at: 1,
+    wodId,
+    type: 'amrap',
+    mode: 'S',
+    totalLb: 135,
+    points: 3,
+  });
+
+  it('v1 일지는 migrated 로 올라가고 played 는 남은 항목의 WOD 로 채운다(깨진 항목은 빼고, 겹침은 하나)', () => {
+    const v1 = JSON.stringify({
+      v: 1,
+      entries: [entry('a', 'intro5'), entry('b', 'tap12'), entry('c', 'intro5'), { broken: true }],
+    });
+    const r = checkRaw(LOG, v1);
+    expect(r.status).toBe('migrated');
+    expect(r.from).toBe(1);
+    const data = JSON.parse(r.raw);
+    expect(data.v).toBe(2);
+    expect(data.played).toEqual(['intro5', 'tap12']);
+    expect(data.entries).toHaveLength(4); // 이전 함수는 항목을 고치지 않는다(깨진 항목은 읽을 때 버린다)
+    // 올린 원문은 다시 검사하면 그대로 ok 다(두 번 올리지 않는다)
+    expect(checkRaw(LOG, r.raw)).toEqual({ status: 'ok' });
+  });
+
+  it('빈 v1 일지와 항목 칸이 없는 v1 일지도 올라간다', () => {
+    for (const raw of ['{"v":1,"entries":[]}', '{"v":1}']) {
+      const r = checkRaw(LOG, raw);
+      expect(r.status).toBe('migrated');
+      expect(JSON.parse(r.raw).played).toEqual([]);
+    }
+  });
+
+  it('v3 일지는 future 라 건드리지 않고, played 가 배열이 아닌 v2 는 항목에서 다시 채워 읽는다', () => {
+    expect(checkRaw(LOG, '{"v":3,"entries":[],"played":[]}')).toEqual({
+      status: 'future',
+      version: 3,
+    });
+    // played 하나 때문에 일지 전체를 깨진 값으로 치워 두지 않는다(항목이 깨졌을 때처럼 너그럽게)
+    expect(checkRaw(LOG, '{"v":2,"entries":[],"played":"intro5"}')).toEqual({ status: 'ok' });
+    expect(checkRaw(LOG, '{"v":2,"entries":[],"played":null}')).toEqual({ status: 'ok' });
+    expect(checkRaw(LOG, '{"v":"2","entries":[],"played":[]}').status).toBe('invalid');
+    expect(checkRaw(LOG, '{"v":2,"entries":[],"played":[]}')).toEqual({ status: 'ok' });
+    expect(checkRaw(LOG, '{"v":2,"entries":[]}')).toEqual({ status: 'ok' }); // played 가 없으면 항목에서 읽는다
   });
 });

@@ -333,3 +333,50 @@ describe('wod: 렙 외침', () => {
     expect(seen[0]).toMatchObject({ kind: 'rep', ex: 'deadlift', target: 10 });
   });
 });
+
+describe('연습 시계가 시간 제한에서 처음으로 도는 걸음(STEP 27)', () => {
+  // 시계가 도는 걸음에 운동이 한 걸음 멈추면 그 프레임에 자세가 튄다(스러스터 팔 0.6 m 3차 차분).
+  // 시계가 돌아도 운동 코어와 박 막대는 그 걸음만큼 그대로 간다
+  const EXES = ['deadlift', 'burpee', 'rowing', 'skierg', 'wallball', 'thruster'];
+  const run = (ex, nearCap) => {
+    const w = createWod();
+    startPractice(w, ex);
+    const bot = createBeatBot('exact', { seed: 1 });
+    for (let i = 0; i < 90; i += 1) stepWod(w, bot.think(w), DT);
+    const clock0 = w.clock;
+    if (nearCap) clock0.t = clock0.timeCapSec - DT / 2; // 다음 걸음에서 시간 제한에 닿는다
+    for (let i = 0; i < 30; i += 1) stepWod(w, bot.think(w), DT);
+    return { w, wrapped: w.clock !== clock0 };
+  };
+  it.each(EXES)('%s: 시계가 돌아도 운동은 안 돈 것과 똑같이 간다', (ex) => {
+    const plain = run(ex, false);
+    const wrap = run(ex, true);
+    expect(plain.wrapped).toBe(false);
+    expect(wrap.wrapped).toBe(true);
+    expect(wrap.w.clock.t).toBeLessThan(1); // 새 시계는 처음부터 다시 센다
+    expect(currentCore(wrap.w)).toEqual(currentCore(plain.w));
+    expect(wrap.w.cmd).toEqual(plain.w.cmd);
+  });
+});
+
+describe('연습 거리 목표를 채우고 다시 시작하는 걸음(STEP 27)', () => {
+  // 목표를 채운 걸음에 코어를 새로 만들고 캐치 자세부터 다시 센다. 판정과 코어는 그대로 두고,
+  // 젓던 몸이 튀지 않게 이어 주는 일은 그리는 쪽(render/pose-carry.js)이 한다
+  it.each(['rowing', 'skierg'])('%s: 새 코어는 처음(캐치)부터, 옛 코어는 끝난 채로 남는다', (ex) => {
+    const w = createWod();
+    startPractice(w, ex);
+    const bot = createBeatBot('exact', { seed: 1 });
+    let old = null;
+    for (let i = 0; i < 60 * 120 && !old; i += 1) {
+      const core0 = currentCore(w);
+      stepWod(w, bot.think(w), DT);
+      if (currentCore(w) !== core0) old = core0;
+    }
+    expect(old?.done).toBe(true);
+    expect(old.phase).not.toBe('catch'); // 이 봇은 젓는 도중에 목표를 채운다(그림이 이어 줘야 하는 경우)
+    const c = currentCore(w);
+    expect(c).toMatchObject({ distance: 0, done: false, strokes: 0, t: 0, phase: 'catch', pos: 0 });
+    for (let i = 0; i < 60 * 5; i += 1) stepWod(w, bot.think(w), DT);
+    expect(currentCore(w).distance).toBeGreaterThan(0);
+  });
+});

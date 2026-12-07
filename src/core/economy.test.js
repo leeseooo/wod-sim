@@ -137,6 +137,22 @@ describe('보상 계산: 첫 도전 보너스(STEP 21-3)', () => {
     expect(first.parts.xp.firstRun).toBe(ECON.xpFirstRun);
   });
 
+  it('짧은 판 배율은 첫 판에도 쓰고, onboarding(첫날 첫 WOD) 의 첫 판만 배율을 안 쓴다(STEP 26-1)', () => {
+    const short = { points: 30, rounds: 3, noReps: 0, form: 80, lenMul: 0.25, pointMul: 0.5 };
+    const plain = { points: 30, rounds: 3, noReps: 0, form: 80 };
+    const bonus = { yen: ECON.yenFirstRun, xp: ECON.xpFirstRun };
+    const rep = computeReward(short);
+    const first = computeReward({ ...short, firstRun: true });
+    expect(first.yen).toBe(rep.yen + bonus.yen);
+    expect(first.xp).toBe(rep.xp + bonus.xp);
+    expect(first.parts.yen.base).toBe(Math.round(ECON.yenBase * 0.25));
+    expect(first.parts.yen.points).toBe(Math.round(30 * ECON.yenPerPoint * 0.5));
+    // 온보딩 판의 첫 판은 배율 없는 예전 공식 + 보너스
+    expect(computeReward({ ...short, firstRun: true, onboarding: true })).toEqual(computeReward({ ...plain, firstRun: true }));
+    // 온보딩 판도 되풀이면 배율을 쓴다
+    expect(computeReward({ ...short, onboarding: true })).toEqual(rep);
+  });
+
   it('firstRun 이 아니면 예전과 똑같다(parts 에 칸도 안 생긴다)', () => {
     for (const r of [base, { ...base, firstRun: false }, { ...base, firstRun: 'yes' }]) {
       const out = computeReward(r);

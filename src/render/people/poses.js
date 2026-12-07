@@ -162,6 +162,17 @@ export const stepHalf = (d, gait = {}) => 0.215 * d.legLen * (gait.step ?? 1);
 // 속도(m/s)에서 걸음 위상 진행 속도(주기/초). 지지 발이 땅에서 미끄러지지 않게 맞춘 값이다.
 export const walkRate = (speed, d, gait = {}) => (STANCE * speed) / (2 * stepHalf(d, gait));
 
+// 발이 앞꿈치(ball)를 축으로 발끝 쪽으로 th(rad) 숙으면 발목이 얼마나 오르고(dy) 앞으로 가는지(dz).
+// d.ballLen 은 발목에서 앞꿈치까지 앞쪽 거리, d.ballDrop 은 발목이 앞꿈치보다 높은 만큼(m).
+export function toeOff(d, th) {
+  const lb = d.ballLen ?? 0.085 * d.H;
+  const drop = d.ballDrop ?? 0.034 * d.H;
+  return {
+    dy: lb * Math.sin(th) + drop * (Math.cos(th) - 1),
+    dz: lb * (1 - Math.cos(th)) + drop * Math.sin(th),
+  };
+}
+
 export function walkLayer(buf, c) {
   const { d, speed } = c;
   const gait = c.gait ?? {};
@@ -195,12 +206,22 @@ export function walkLayer(buf, c) {
       h = lift * Math.sin(Math.PI * s);
       p = lerp(-0.5, 0.22, smooth01(s * 1.6));
     }
+    // 발끝으로 밀어 낼 때는 앞꿈치가 땅에 붙은 채 발목이 오른다
+    const th = Math.max(0, -p) * wf;
+    if (th > 0) {
+      const t = toeOff(d, th);
+      z += t.dz;
+      h += t.dy;
+    }
     feet[side] = { z, h };
     pitch[side] = p * wf;
   }
   solveLegs(buf, d, feet);
   buf.r('ankleL', -pitch.L, 0, 0);
   buf.r('ankleR', -pitch.R, 0, 0);
+  // 발가락은 땅에 평평하게 둔다(앞꿈치 관절이 꺾인다)
+  buf.r('ballL', Math.min(0, pitch.L), 0, 0);
+  buf.r('ballR', Math.min(0, pitch.R), 0, 0);
 
   const th = c.phase * TAU;
   const cs = Math.cos(th);

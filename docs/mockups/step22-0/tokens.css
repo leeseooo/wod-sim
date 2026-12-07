@@ -1,0 +1,74 @@
+/* STEP 22-0 시안용 토큰. docs/UI_DESIGN_SYSTEM.md 4장과 같은 값이다.
+   게임 코드(src/)에는 연결하지 않았다. 승인되면 구현 때 src/hud/tokens.css 로 옮긴다.
+   크기 값은 기준 해상도 1280x720 의 px 이다. */
+
+/* 글꼴은 둘 다 SIL OFL 1.1 이다(fonts/OFL-*.txt). 시안이 제안한 모양 그대로 보이게 같이 둔다.
+   Pretendard 는 Bold 하나를 600 과 700 에 같이 쓴다. */
+@font-face {
+  font-family: 'Pretendard';
+  src: url('fonts/Pretendard-Bold.woff2') format('woff2');
+  font-weight: 500 700;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Pretendard';
+  src: url('fonts/Pretendard-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('fonts/barlow-cond-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('fonts/barlow-cond-800.woff2') format('woff2');
+  font-weight: 700 900;
+  font-display: block;
+}
+
+:root {
+  /* 색 */
+  --ink-950: #080c18;
+  --ink-900: #0e1426;
+  --ink-800: #161f38;
+  --ink-700: #232f52;
+  --ink-500: #4a5a86;
+  --paper: #f6f3ec;
+  --paper-dim: #aeb7cc;
+  --go: #ffd23f;
+  --sky: #6fb6f2;
+  --hot: #ff4b3e;
+  --mint: #3ddc97;
+  --amber: #ffa63d;
+  --violet: #9b7bff;
+
+  /* 글꼴 */
+  --font-ui: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  --font-num: 'Barlow Condensed', 'Pretendard', 'Apple SD Gothic Neo', system-ui, sans-serif;
+  --slant: -8deg;
+
+  /* 글자 크기 */
+  --fs-hero: 64px;
+  --fs-display: 44px;
+  --fs-title: 30px;
+  --fs-h2: 22px;
+  --fs-body: 18px;
+  --fs-label: 15px;
+  --fs-caption: 13px;
+
+  /* 모서리(대각선 자름), 그림자 */
+  --cut-s: 6px;
+  --cut-m: 10px;
+  --shadow-panel: 0 4px 0 rgba(0, 0, 0, 0.35);
+
+  /* 모션 */
+  --t-fast: 90ms;
+  --t-base: 160ms;
+  --t-slow: 280ms;
+  --t-pop: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --ease-pop: cubic-bezier(0.3, 1.6, 0.5, 1);
+}

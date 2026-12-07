@@ -66,7 +66,13 @@ async function playOut() {
   assert.equal(await text('#round'), 'ROUND 1 / 3');
   // STEP 10 에서 WOD 가 늘었다: 스프린트 8분, 5라운드 포 타임, 칩퍼를 지나 12분으로 돌아온다
   // STEP 21-3: 맨 끝에 첫 WOD(first1)가 하나 더 생겨 칩퍼 다음에 들렀다가 12분으로 돌아온다
-  for (const id of ['sprint8', 'fortime5', 'chipper', 'first1', 'amrap12']) {
+  // STEP 25: 새 운동 맛보기(mix2)가 맨 끝에 더해졌다
+  // STEP 26: 새 WOD 8종(입문 3, 일반 3, 도전 2)이 맨 끝에 더해졌다
+  for (const id of [
+    'sprint8', 'fortime5', 'chipper', 'first1', 'mix2',
+    'tap12', 'combo45', 'switch2', 'emom3', 'heavy3', 'ladder3', 'fast975', 'all6',
+    'amrap12',
+  ]) {
     await page.keyboard.press('KeyW');
     s = await state();
     assert.equal(s.wodId, id);
@@ -74,7 +80,7 @@ async function playOut() {
   assert.equal(await text('#timer'), '12:00');
   ok(
     'W 키',
-    '12분 → 입문 5분 → 포 타임 → 스프린트 → 5라운드 → 칩퍼 → 첫 WOD → 12분으로 돈다, 설명과 시계가 따라 바뀜',
+    '12분 → 입문 5분 → 포 타임 → 스프린트 → 5라운드 → 칩퍼 → 첫 WOD → 새 운동 맛보기 → 새 WOD 8종 → 12분으로 돈다, 설명과 시계가 따라 바뀜',
   );
 }
 

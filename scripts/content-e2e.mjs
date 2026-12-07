@@ -84,7 +84,8 @@ async function playOut() {
 async function runWod(wodId) {
   await hook(() => window.__wodSim.leaveGym());
   await toGym(true);
-  for (let i = 0; i < 8; i += 1) {
+  // STEP 26 에 WOD 가 16개가 되어 한 바퀴에 16번 누른다(넉넉히 24번까지)
+  for (let i = 0; i < 24; i += 1) {
     if ((await hook(() => window.__wodSim.wodState())).wodId === wodId) break;
     await page.keyboard.press('w'); // W 키: 다음 WOD
     await page.waitForTimeout(60);

@@ -104,14 +104,16 @@ export function shoulderOffset(lean) {
 // 회복 때 손잡이가 드라이브 길보다 위로 뜨는 최대 높이(m). 스트로크 가운데에서 가장 높다
 export const RECOVERY_LIFT = 0.04;
 
-// 팔이 곧게 펴지는 정도: arms 가 0 이면 1(곧게), ARM_STRAIGHT_END 를 넘으면 0
-export const ARM_STRAIGHT_END = 0.35;
+// 팔이 곧게 펴지는 정도: arms 가 0 이면 1(곧게), ARM_STRAIGHT_END 를 넘으면 0.
+// 좁게(0.35) 잡으면 팔꿈치가 0.1초 안에 5도에서 90도로 접혔다가 갑자기 느려져 한 프레임에 튄다(STEP 22).
+// 팔을 당기는 구간 거의 전체(0.8)에 걸쳐 풀어야 굽힘 속도가 매끈하다.
+export const ARM_STRAIGHT_END = 0.8;
 export const armStraightness = (arms) => 1 - smooth(arms / ARM_STRAIGHT_END);
 
 // 손목까지 거리(chord)를 팔이 곧게 펴져야 할 때는 팔 길이 끝까지 늘린다.
 // 목표가 조금 모자라도 팔꿈치가 굽은 채 드라이브하는 일이 없게 한다(손잡이는 손이 쥔 곳을 따라온다).
-export function stretchChord(chord, arms) {
-  const reach = (ARM.upper + ARM.lower) * 0.999;
+// reach 는 실제 팔 길이에 맞춘 값이다(모델마다 팔 길이가 달라서, 표의 ARM 보다 짧은 모델은 표 값까지 늘리면 닿지 못해 곧은 채로 멈췄다가 갑자기 접힌다).
+export function stretchChord(chord, arms, reach = (ARM.upper + ARM.lower) * 0.999) {
   const w = armStraightness(arms);
   return chord < reach ? chord + (reach - chord) * w : chord;
 }
@@ -141,19 +143,22 @@ export function solveElbow(S, W, pole) {
   return { E, flexion };
 }
 
+// 회복 때 손잡이를 드는 높이(m). phase 가 'recovery' 이고 pos 가 있을 때만 든다
+export const recoveryLift = (phase, pos) =>
+  phase === 'recovery' && pos !== null && pos !== undefined
+    ? RECOVERY_LIFT * Math.sin(Math.PI * Math.min(1, Math.max(0, pos)))
+    : 0;
+
 // 한 시점의 목표 값. 몸이 이것을 따라간다.
 // phase 가 'recovery' 이고 pos 가 있으면 손잡이를 무릎 위로 살짝 들어 올린다(드라이브보다 높은 길).
-export function rowingTargets({ legs = 0, body = 0, arms = 0, phase = 'drive', pos = null }) {
+// lift 를 주면 그 높이를 쓴다(연습 목표를 채우고 다시 시작할 때 그림이 드는 높이도 이어 준다, STEP 27)
+export function rowingTargets({ legs = 0, body = 0, arms = 0, phase = 'drive', pos = null, lift = recoveryLift(phase, pos) }) {
   const seatS = ROWING.seatCatch - ROWING.seatTravel * legs;
   const lean = sampleCurve(LEAN_KEYS, body);
   const hipY = ROWING.seatTop + HIP.above - HIP.leanDrop * Math.max(0, lean);
   const hipZ = seatS + HIP.forward;
   const T = ROWING.handleTravel;
   const handleZ = ROWING.handleCatch.z - (T.legs * legs + T.body * body + T.arms * arms);
-  const lift =
-    phase === 'recovery' && pos !== null
-      ? RECOVERY_LIFT * Math.sin(Math.PI * Math.min(1, Math.max(0, pos)))
-      : 0;
   const handleY = ROWING.handleCatch.y + BODY_RISE * body + ARMS_RISE * arms + lift;
   return {
     arms,

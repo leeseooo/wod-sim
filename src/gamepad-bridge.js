@@ -16,6 +16,7 @@ import {
 //   isEnabled(): false 면 패드는 연결되지 않은 것으로 친다(설정의 패드 끄기)
 //   getTune(): 스틱 문턱 { on, off }(설정의 데드존). 매번 읽으니 설정을 바꾸면 바로 먹는다.
 //   onActivity(): 새 버튼이나 스틱 눌림이 올 때(안내 표기를 패드로 바꾸는 신호). 매핑이 없는 버튼도 센다.
+//   getPractice(): 박스에서 지금 연습 중인 운동의 키 코드(없으면 null). 같은 연습 버튼을 또 누르면 짝 운동으로 바뀐다(STEP 25-1).
 export function createGamepadBridge({
   getPads,
   context,
@@ -24,6 +25,7 @@ export function createGamepadBridge({
   isEnabled,
   getTune,
   onActivity,
+  getPractice,
 }) {
   let state = createPadState();
   let injected; // undefined: 진짜 패드를 읽는다, null: 패드가 없는 것으로, 객체: 이 스냅샷을 패드로
@@ -76,6 +78,14 @@ export function createGamepadBridge({
     }
   }
 
+  function practiceNow() {
+    try {
+      return getPractice?.() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   function tuneNow() {
     try {
       return getTune?.() ?? STICK_TUNE.normal;
@@ -99,7 +109,7 @@ export function createGamepadBridge({
     // 떼었다 다시 눌러야 먹는다(Chrome 은 첫 버튼을 눌러야 패드를 보여 주므로 그 눌림은 깨우는 용도다).
     // 개발 훅 주입은 첫 입력부터 먹는다.
     const firstRead = !!snap && !last && injected === undefined;
-    const r = firstRead ? padReleaseAll(state, snap, tune) : padStep(state, snap, ctx, tune);
+    const r = firstRead ? padReleaseAll(state, snap, tune) : padStep(state, snap, ctx, tune, { practice: practiceNow() });
     // 안내 표기를 패드로 바꾸는 신호: 새로 눌린 버튼이나 문턱을 넘은 스틱. 깨우는 첫 버튼(입력으로는 안 치는 눌림)도 센다.
     // 문턱 밑의 스틱 떨림은 눌림이 아니라서 세지 않는다.
     const fresh = firstRead
@@ -137,6 +147,43 @@ export function createGamepadBridge({
     send(r.events);
   }
 
+  // 연결된 표준 매핑 패드를 모두 떨게 한다(STEP 24). 세기는 0~1, 길이는 ms(1초까지).
+  // 진동을 못 하는 패드(vibrationActuator 가 없음), API 가 없는 브라우저, 던지거나 거절해도 아무 일도 없다.
+  // 패드를 끈 설정(isEnabled false)이면 떨지 않는다. 돌려주는 값은 진동을 건 패드 수(시험과 개발 훅용).
+  function rumble({ duration = 0, strong = 0, weak = 0 } = {}) {
+    if (disposed || (isEnabled && !isEnabled())) return 0;
+    const unit = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+    const ms = Math.min(1000, Math.max(0, Number(duration) || 0));
+    const strongMagnitude = unit(strong);
+    const weakMagnitude = unit(weak);
+    if (ms <= 0 || (strongMagnitude <= 0 && weakMagnitude <= 0)) return 0;
+    let pads;
+    try {
+      pads = getPads?.();
+    } catch {
+      return 0;
+    }
+    let n = 0;
+    for (const p of Array.from(pads ?? [])) {
+      if (!p || p.connected === false || p.mapping !== 'standard') continue;
+      const act = p.vibrationActuator;
+      if (typeof act?.playEffect !== 'function') continue;
+      try {
+        const done = act.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: ms,
+          strongMagnitude,
+          weakMagnitude,
+        });
+        done?.catch?.(() => {});
+        n += 1;
+      } catch {
+        // 이 패드는 진동을 거절했다. 다른 패드는 계속 떨게 한다.
+      }
+    }
+    return n;
+  }
+
   // 정리: 눌린 것을 떼고 더는 읽지도 보내지도 않는다
   function dispose() {
     if (disposed) return;
@@ -149,6 +196,7 @@ export function createGamepadBridge({
     poll,
     releaseAll,
     dispose,
+    rumble,
     // 개발 훅: 스냅샷을 패드 입력으로 주입하고 바로 한 번 읽는다. null 은 패드가 뽑힌 것.
     inject(snapshot) {
       injected = snapshot == null ? null : snapshotOf(snapshot);

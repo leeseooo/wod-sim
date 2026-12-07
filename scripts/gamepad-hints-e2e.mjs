@@ -142,11 +142,15 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   await sleep(500);
   assert.equal(await text('#start-cta'), '스페이스를 눌러 시작');
   assert.deepEqual(await lines('#start-keys'), [
+    '↑ ↓: WOD 목록에서 고르기',
     'W: WOD 바꾸기',
     'R: 처음부터 다시',
     'Esc: 박스에서 나가기',
   ]);
-  assert.equal(await text('#start-mode'), '조작  스페이스를 박자에 맞춰 누르기'.replace(/\s+/g, ' '));
+  assert.equal(
+    await text('#start-mode'),
+    '조작  스페이스를 박자에 맞춰 누르기'.replace(/\s+/g, ' '),
+  );
   assert.equal(
     await text('#side-note'),
     'WOD 도중에는 못 바꿔요. R 로 처음부터. M 으로 외침 소리 끄기.',
@@ -154,7 +158,7 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   const kbd = await page.evaluate(() =>
     [...document.querySelectorAll('#side button[data-ex] kbd')].map((n) => n.textContent),
   );
-  assert.deepEqual(kbd, ['1', '2', '3']);
+  assert.deepEqual(kbd, ['1', '2', '3', '8', '9', '0']); // STEP 25 새 운동 셋(스키에르그, 월볼, 스러스터)
   await page.screenshot({ path: `${SHOTS}/gym-keyboard.png` });
   await goHome();
   ok(
@@ -207,6 +211,7 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   await sleep(500);
   assert.equal(await text('#start-cta'), 'A 를 눌러 시작');
   assert.deepEqual(await lines('#start-keys'), [
+    '십자키 ↑ ↓: WOD 목록에서 고르기',
     'Back: WOD 바꾸기',
     'X: 처음부터 다시',
     'B: 박스에서 나가기',
@@ -219,7 +224,9 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   const kbd = await page.evaluate(() =>
     [...document.querySelectorAll('#side button[data-ex] kbd')].map((n) => n.textContent),
   );
-  assert.deepEqual(kbd, ['LB', 'RB', 'LT']);
+  // STEP 25-1: 새 운동 셋은 같은 버튼을 한 번 더 눌러 고른다(LT 두 번 스키에르그, RB 두 번 월볼, LB 두 번 스러스터)
+  assert.deepEqual(kbd, ['LB', 'RB', 'LT', 'LT 두 번', 'RB 두 번', 'LB 두 번']);
+  assert.ok(kbd.every((k) => !/^[0-9]$/.test(k)), '패드 표기에 키보드 숫자가 남지 않는다');
   await page.screenshot({ path: `${SHOTS}/gym-pad.png` });
   await goHome();
   await sleep(200);

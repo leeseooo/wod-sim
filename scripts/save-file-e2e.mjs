@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
+import { holdDevReloads } from './hold-dev-reloads.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/index.html';
 const shotDir = process.argv[3] ?? null;
@@ -33,6 +34,8 @@ const ctx = await browser.newContext({
   viewport: { width: 1280, height: 720 },
   acceptDownloads: true,
 });
+// 도는 중에 소스가 바뀌어도 개발 서버가 페이지를 몰래 새로고침하지 않게 한다(STEP 27, 간헐 실패의 원인)
+const reloads = await holdDevReloads(ctx);
 const page = await ctx.newPage();
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => {
@@ -390,6 +393,7 @@ ok(
 
 await browser.close();
 for (const r of results) console.log(r);
+if (reloads.note()) console.log(reloads.note());
 if (errors.length) {
   console.log(`FAIL 오류 ${errors.length}건`);
   for (const e of errors.slice(0, 5)) console.log(` ${e}`);

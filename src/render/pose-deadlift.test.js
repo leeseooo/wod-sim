@@ -268,3 +268,39 @@ describe('데드리프트: 되돌려 내리기와 키', () => {
     }
   });
 });
+
+// 손맛 연출(STEP 24)의 바 출렁임. 락아웃 근처에서는 바 1 cm 에 상체 숙임이 크게 바뀌므로, 숙임은 출렁이기 전 바로 푼다.
+// 바와 손, 어깨만 같이 오르내린다. 머리와 골반이 흔들리면 끊김 점검(pose-continuity)에서 튄다.
+describe('데드리프트: 바 출렁임(STEP 24)', () => {
+  for (const p of [0.85, 0.95, 1]) {
+    it(`바만 오르내리고 손은 바를 쥔 채, 머리와 골반과 숙임은 그대로다 (진행 ${p})`, () => {
+      const lean0 = pose(p, 0.5);
+      const bar0 = bar.position.clone();
+      const head0 = m.at('Head');
+      const pelvis0 = m.at('pelvis');
+      for (const lift of [0.012, -0.012]) {
+        const lean = applyDeadlift(m.rig, bar, { progress: p, loadRel: 0.5 }, { time: 0, barLift: lift });
+        m.scene.updateMatrixWorld(true);
+        expect(lean).toBeCloseTo(lean0, 9);
+        expect(bar.position.y - bar0.y).toBeCloseTo(lift, 9);
+        expect(bar.position.z).toBeCloseTo(bar0.z, 9);
+        expect(m.at('Head').distanceTo(head0), `머리 lift=${lift}`).toBeLessThan(1e-6);
+        expect(m.at('pelvis').distanceTo(pelvis0), `골반 lift=${lift}`).toBeLessThan(1e-6);
+        const grip = (sx) => bar.position.clone().add(new Vector3(sx * GRIP_X, BAR_R + WRIST_LIFT, 0));
+        expect(m.at('hand_l').distanceTo(grip(1)), `l lift=${lift}`).toBeLessThan(0.015);
+        expect(m.at('hand_r').distanceTo(grip(-1)), `r lift=${lift}`).toBeLessThan(0.015);
+        expect(elbowBend(m, 'l')).toBeLessThanOrEqual(5);
+      }
+    });
+  }
+
+  it('출렁임이 0 이면 예전과 똑같다', () => {
+    pose(0.95, 0.5);
+    const head0 = m.at('Head');
+    const bar0 = bar.position.clone();
+    applyDeadlift(m.rig, bar, { progress: 0.95, loadRel: 0.5 }, { time: 0, barLift: 0 });
+    m.scene.updateMatrixWorld(true);
+    expect(m.at('Head').distanceTo(head0)).toBe(0);
+    expect(bar.position.distanceTo(bar0)).toBe(0);
+  });
+});

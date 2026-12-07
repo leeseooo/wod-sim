@@ -10,6 +10,8 @@
 //   deadzone: 'small' | 'normal'(기본, 기존 값) | 'large'   왼쪽 스틱 데드존 크기
 // 시간 압축 배속(STEP 21-2)도 기본(1, 실시간)이면 저장에 쓰지 않는다.
 //   timeScale: 1(기본) | 5 | 10 | 30   WOD 가 흘러가는 배속
+// 패드 진동(STEP 24)도 기본(켬)이면 저장에 쓰지 않는다.
+//   rumble: 판정과 렙에 맞춰 패드를 떨게 하는가(기본 true, false 면 떨지 않는다)
 // 저장 키는 새로 만든다(wod-sim.settings). 기존 키는 건드리지 않는다.
 
 export const SETTINGS_VERSION = 1;
@@ -39,6 +41,7 @@ export function sanitizeSettings(s) {
     if (DEADZONES.includes(s.deadzone) && s.deadzone !== DEADZONE_DEFAULT)
       out.deadzone = s.deadzone;
     if (sanitizeTimeScale(s.timeScale) !== 1) out.timeScale = sanitizeTimeScale(s.timeScale);
+    if (s.rumble === false) out.rumble = false;
   }
   return out;
 }
@@ -75,6 +78,7 @@ export function serializeSettings(settings) {
   if ('padEnabled' in s) out.padEnabled = s.padEnabled;
   if ('deadzone' in s) out.deadzone = s.deadzone;
   if ('timeScale' in s) out.timeScale = s.timeScale;
+  if ('rumble' in s) out.rumble = s.rumble;
   return JSON.stringify(out);
 }
 
@@ -138,6 +142,8 @@ const HINT_LABEL = { auto: '자동', keyboard: '항상 키보드', pad: '항상 
 const DEADZONE_LABEL = { small: '작게', normal: '보통', large: '크게' };
 export const hintPrefLabel = (settings) => HINT_LABEL[hintPrefOf(settings)];
 export const padEnabledLabel = (settings) => (padEnabledOf(settings) ? '켬' : '끔');
+export const rumbleEnabledOf = (settings) => sanitizeSettings(settings).rumble !== false;
+export const rumbleLabel = (settings) => (rumbleEnabledOf(settings) ? '켬' : '끔');
 export const deadzoneLabel = (settings) => DEADZONE_LABEL[deadzoneOf(settings)];
 
 // ---- 시간 압축 (STEP 21-2) ----

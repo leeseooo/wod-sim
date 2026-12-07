@@ -23,22 +23,41 @@ export function modeHelpOf(modeKey, mode = 'keyboard') {
   return undefined;
 }
 
-// 첫 WOD(STEP 21-3)가 도는 동안 지금 운동의 조작을 알려 주는 한 줄. 모르는 운동이면 undefined(평소 도움말이 나온다).
-// 운동마다 한 번 보면 되도록 짧게 쓴다. 키 이름은 표기(keyboard, pad)를 따른다.
-export function firstWodTip(ex, modeKey, mode = 'keyboard') {
+// 운동마다 한 줄 안내(STEP 21-3, 25, 25-1). 판이 돌거나 연습하는 동안 도움말 자리에 늘 나온다.
+// 크로스핏을 몰라도 알게 네 가지를 이 순서로 쓴다: 이름, 몸으로 하는 동작(전문 용어 없이), 언제 누르는지, 무엇이 1회(또는 끝)인지.
+// 누르는 수는 data/beats.js 의 박 자리와 맞다(시작 박 하나 + 동작 중 표시). 틀린 까닭과 고치는 법은 판정 이유 줄이 말한다.
+// 키 이름은 표기(keyboard, pad)를 따른다. 조작 S 가 아니거나 모르는 운동이면 undefined(평소 도움말이 나온다).
+export function exerciseTip(ex, modeKey, mode = 'keyboard') {
+  if (modeKey !== 'S') return undefined;
   const key = startKeyReul(mode);
-  if (modeKey === 'S') {
-    if (ex === 'deadlift')
-      return `데드리프트: 밝은 구간에서 ${key} 톡. 올라가는 동안 뜨는 표시에 맞춰 톡톡.`;
-    if (ex === 'burpee')
-      return `버피: 세 번 톡. 내려가기, 일어나기, 점프 때 표시에 맞춰 ${key} 눌러요.`;
-    if (ex === 'rowing') return `로잉: 당길 때 ${key} 톡, 이어서 한두 번 더 톡. 박자를 타요.`;
+  switch (ex) {
+    case 'deadlift':
+      return `데드리프트: 바닥의 바벨을 들고 일어서요. 밝은 구간에서 ${key} 톡, 올라가는 동안 표시마다 톡. 끝까지 서면 1회.`;
+    case 'burpee':
+      return `버피: 엎드렸다 일어나 점프해요. ${key} 세 번 톡(엎드릴 때, 가슴 닿을 때, 점프할 때). 점프하면 1회.`;
+    case 'rowing':
+      return `로잉: 앉아서 손잡이를 몸쪽으로 당겨요. 당길 때 ${key} 톡, 표시가 오면 한두 번 더. 거리(m)를 채우면 끝.`;
+    case 'skierg':
+      return `스키에르그: 서서 위의 손잡이를 양손으로 끌어내려요. 당길 때 ${key} 톡, 표시가 오면 한두 번 더. 거리(m)를 채우면 끝.`;
+    case 'wallball':
+      return `월볼: 공을 안고 앉았다 일어서며 벽 위 표적에 던져요. ${key} 톡, 앉은 바닥에서 톡, 던질 때 톡. 표적에 닿아야 1회.`;
+    case 'thruster':
+      return `스러스터: 어깨의 바벨을 앉았다 일어서며 머리 위로 밀어요. ${key} 톡, 앉은 바닥과 다 밀 때 표시에 맞춰 톡. 팔을 다 펴야 1회.`;
+    default:
+      return undefined;
   }
-  return undefined;
 }
+
+// 시작 화면 WOD 목록을 펴고 고르는 키(STEP 27). 박스 장면의 패드는 십자키 위아래(왼쪽 스틱 위아래도 같다)가 방향키를 보낸다
+export const listKeyText = (mode = 'keyboard') => (mode === 'pad' ? '십자키 ↑ ↓' : '↑ ↓');
+
+// 목록을 폈을 때 맨 위 한 줄
+export const listHeadText = (mode = 'keyboard') =>
+  `WOD 목록: ${listKeyText(mode)} 로 고르고 ${mode === 'pad' ? withRo(k('Space', mode)) : '스페이스로'} 시작`;
 
 // 시작 화면 아래 키 안내(여러 줄)
 export const startKeyLines = (mode = 'keyboard') => [
+  `${listKeyText(mode)}: WOD 목록에서 고르기`,
   `${k('KeyW', mode)}: WOD 바꾸기`,
   `${k('KeyR', mode)}: 처음부터 다시`,
   `${k('Escape', mode)}: 박스에서 나가기`,
@@ -53,19 +72,29 @@ export const resultKeyLines = (mode = 'keyboard') => [
   `${k('Escape', mode)}: 박스에서 나가기`,
 ];
 
-// 연습 패널: 운동 단추 옆 키 글자(데드리프트, 버피, 로잉)와 아래 안내
+// 연습 패널: 운동 단추 옆 키 글자(데드리프트, 버피, 로잉, 스키에르그, 월볼, 스러스터)와 아래 안내.
+// 새 운동(STEP 25)은 키보드 8 9 0 이다. 패드는 버튼이 남지 않아 짝 운동 버튼을 두 번 누른다(LB 두 번 등, STEP 25-1).
 export const practiceKeys = (mode = 'keyboard') => [
   k('Digit1', mode),
   k('Digit2', mode),
   k('Digit3', mode),
+  k('Digit8', mode),
+  k('Digit9', mode),
+  k('Digit0', mode),
 ];
 export const sideNoteText = (mode = 'keyboard') =>
   `WOD 도중에는 못 바꿔요. ${withRo(k('KeyR', mode))} 처음부터. ${withRo(k('KeyM', mode))} 외침 소리 끄기.`;
 
-// 시작 화면의 시간 압축 줄(STEP 21-2). 배속을 고르는 키는 키보드 T, 패드는 도움말(Start)에서 바꾼다.
-export function scaleLineOf(scale, mode = 'keyboard') {
+// 시작 화면의 시간 압축 줄(STEP 21-2). 배속을 고르는 키는 키보드 T, 패드 Y(STEP 23, 전에는 도움말에서만 바꿨다).
+// run: 이 WOD 가 실제로 도는 배속(STEP 26 배속 한도). 고른 배속과 다를 때만 그 배속과 보상 배율을 따로 적는다
+export function scaleLineOf(scale, mode = 'keyboard', run = scale) {
   const s = sanitizeTimeScale(scale);
-  const how = mode === 'pad' ? `${k('KeyH', mode)} 도움말에서` : `${keyLabel('KeyT', 'gym', mode)} 로`;
+  const r = sanitizeTimeScale(run);
+  const how = `${k('KeyT', mode)} 로`;
+  if (r < s) {
+    const runText = r === 1 ? '실시간으로 돌아요' : `${r}배속까지만 줄여요, 보상 ×${rewardMulOf(r)}`;
+    return `시간: ${s}배속을 골랐지만 이 WOD 는 ${runText} (${how} 바꾸기)`;
+  }
   if (s === 1) return `시간: 실시간 (${how} 압축 배속 바꾸기)`;
   return `시간: ${s}배속 압축, 보상 ×${rewardMulOf(s)} (${how} 바꾸기)`;
 }

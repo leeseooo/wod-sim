@@ -145,6 +145,16 @@ describe('선택지 묶음', () => {
     expect(goals[0].options.map(optionText)).toEqual(["Rx'd 155", 'Scaled 105', '추천 130']);
   });
 
+  it('선택지마다 크로스핏을 몰라도 아는 쉬운 말 풀이가 붙는다(STEP 25-1)', () => {
+    const [g] = goalOptions({ sex: 'male', st: createStamina() });
+    expect(g.options.map((o) => o.hint)).toEqual([
+      '정식 무게(대회에서 정한 그대로)',
+      '가볍게 줄인 무게',
+      '지금 내 힘에 맞춘 무게',
+    ]);
+    for (const o of g.options) expect(o.hint).not.toMatch(/[·—]/);
+  });
+
   it('Rx 와 Scaled 는 지난 기록과 체력에 상관없이 고정이다', () => {
     const a = goalOptions({ sex: 'male' })[0].options;
     const b = goalOptions({

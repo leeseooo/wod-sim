@@ -1,9 +1,11 @@
 import { Quaternion, Vector3 } from 'three';
 import { ARM, HANDLE_SCALE_X, ROWING, rowingTargets, stretchChord } from '../data/poses/rowing.js';
 import { solveTwoBone } from './ik.js';
-import { resetPose, rotX } from './pose.js';
+import { fatigueSlump, resetPose, rotX } from './pose.js';
 
 const RAD = Math.PI / 180;
+// 로잉은 몸통을 늘 숙였다 젖혀서 처짐 등 각도는 절반만 쓴다(팔이 손잡이에 닿는 거리를 지키려고)
+const ROW_SLUMP_SHARE = 0.5;
 const LEAN_SPLIT = { pelvis: 0.3, spine_01: 0.25, spine_02: 0.25, spine_03: 0.2 };
 // 머신을 놓는 앞뒤 위치(월드 z). 스트로크 가운데에서 엉덩이가 월드 원점 근처에 오게 한다
 export const MACHINE_Z = -1.1;
@@ -76,7 +78,6 @@ function toLocalDelta(parent, delta) {
 // 머신은 발판이 선수 발목 아래에 오도록 월드 (0, 0, MACHINE_Z) 에 둔다. 선수는 원점에 그대로 있다.
 // 같은 상태면 같은 자세가 나온다(opts.time 은 쓰지 않는다).
 export function applyRowing(rig, machine, state, opts = {}) {
-  void opts;
   const b = rig.bones;
   const t = rowingTargets(state);
   resetPose(rig);
@@ -84,9 +85,11 @@ export function applyRowing(rig, machine, state, opts = {}) {
   const mz = MACHINE_Z;
 
   // 상체: 숙임을 척추 네 마디에 나눠 주고 고개는 앞을 본다
-  const lean = t.lean * RAD;
+  // 지치면(opts.fatigue 0..1) 등이 조금 둥글어지고 고개가 떨어진다. 같은 상태와 피로면 같은 자세가 나온다
+  const slump = fatigueSlump(opts.fatigue ?? 0, 1);
+  const lean = (t.lean + slump.spine * ROW_SLUMP_SHARE) * RAD;
   for (const [name, share] of Object.entries(LEAN_SPLIT)) rotX(b[name], rig, lean * share);
-  rotX(b.neck_01, rig, -lean * 0.6);
+  rotX(b.neck_01, rig, -lean * 0.6 + slump.neck * RAD);
   b.pelvis.updateMatrixWorld(true);
 
   // 골반: 두 엉덩이 관절의 가운데가 좌석 위 목표에 오게 옮긴다
@@ -118,6 +121,11 @@ export function applyRowing(rig, machine, state, opts = {}) {
   // 팔: 손목을 손잡이 쥐는 자리로 뻗는다. 손바닥은 아래, 팔꿈치는 뒤와 아래로 접힌다(옆으로 벌어지지 않게).
   // 쥐는 자리는 손목에서 아래팔 방향으로 조금 나간 곳이라, 아래팔 방향을 알아낸 뒤 한 번 더 푼다.
   // 팔이 펴져야 할 때(arms 가 작을 때)는 목표를 팔 길이 끝까지 늘려 팔꿈치가 굽은 채 당기지 않게 한다.
+  // 이 모델의 실제 팔 길이(위팔 + 아래팔). 곧게 펴 줄 때 이 길이까지만 늘린다
+  const armReach =
+    (b.upperarm_l.getWorldPosition(new Vector3()).distanceTo(b.lowerarm_l.getWorldPosition(new Vector3())) +
+      b.lowerarm_l.getWorldPosition(new Vector3()).distanceTo(b.hand_l.getWorldPosition(new Vector3()))) *
+    0.999;
   const handle = new Vector3(0, t.handle.y, mz + t.handle.z);
   const dirs = { l: new Vector3(0, 0, 1), r: new Vector3(0, 0, 1) };
   const down = new Vector3(0, -1, 0);
@@ -132,7 +140,7 @@ export function applyRowing(rig, machine, state, opts = {}) {
       const shoulder = b[`upperarm_${side}`].getWorldPosition(new Vector3());
       const toTarget = target.clone().sub(shoulder);
       const chord = toTarget.length();
-      target.copy(shoulder).addScaledVector(toTarget, stretchChord(chord, t.arms) / chord);
+      target.copy(shoulder).addScaledVector(toTarget, stretchChord(chord, t.arms, armReach) / chord);
       solveTwoBone(
         b[`upperarm_${side}`],
         b[`lowerarm_${side}`],

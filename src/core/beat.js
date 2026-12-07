@@ -10,6 +10,8 @@
 // STEP 21-3: 한 동작이 한 박이 아니라 여러 박이다. 첫 박은 위처럼 막대(시간)를 맞춰 동작을 시작하고,
 // 동작이 도는 동안 진행률(0..1) 위에 후속 박이 줄을 선다(운동 단위마다 자리와 개수가 다르고 반복마다 패턴이 번갈아 간다).
 // 후속 박도 같은 판정(perfect, good, late)이고 실패(너무 이름, 놓침)는 늦음과 같은 배율(0.85)일 뿐이다. 노렙은 없다.
+// 예외(STEP 25): 월볼은 던지는 박의 배율이 공의 힘이 된다. 많이 지쳤는데 그 박을 늦게 치거나 놓치면 공이 표적에 못 닿아 노렙이다
+// (core/wallball.js). 박 판정 자체는 다른 운동과 같다.
 // perfect 나 good 이 이어지면 콤보가 쌓이고 콤보만큼 동작이 빨라진다(상한이 있다). 숙련이 높으면 창이 넓고 상한이 높다.
 // 코어에는 기존 입력(press/pull)을 대신 만들어 주고, 속도와 힘은 limits 로 넘긴다. 코어는 이 모듈을 모른다.
 // 판정 통계(stats)로 기술 점수(formScore)를 내고, 판 전체 합산은 wod.js 의 cmdBank 가 한다.
@@ -24,9 +26,14 @@ const ACTION_HARD_CAP_SEC = 60; // 놓으면 노렙이 나는 자리에서도 �
 // 지금 놓으면 코어가 노렙으로 세는 자리인가. S 는 노렙이 없어야 하므로 이런 자리에서는 시간 제한으로 놓지 않는다.
 // (많이 지쳐서 아주 느리게 올라가는 동작이 8 초를 넘기면, 락아웃 직전에 놓여 노렙이 되던 문제를 막는다)
 function releaseMakesNoRep(unit, c) {
-  if (unit === 'lift') return c.phase === 'lockout';
+  // 데드리프트는 들어 올리는 중에 놓아도 렙이 사라진다(바닥나면 들기만 8 초를 넘긴다, STEP 25-1). 60 초 상한은 그대로
+  if (unit === 'lift') return c.phase === 'lift' || c.phase === 'lockout';
   if (unit === 'down') return c.phase === 'chest' && c.progress < 1;
   if (unit === 'jump') return c.phase === 'jump' && !c.landing;
+  // 스러스터는 미는 중에 놓아도 렙이 사라진다. 바닥나면 밀기만 8 초를 넘길 수 있어 밀기도 붙든다(60 초 상한은 그대로)
+  if (unit === 'thrust') return c.phase === 'drive' || c.phase === 'lockout';
+  // 월볼은 던지기 전에 놓으면 그 렙이 사라진다(노렙은 아니지만 같은 까닭으로 붙든다)
+  if (unit === 'throw') return c.phase === 'squat' || c.phase === 'drive';
   return false;
 }
 
@@ -49,20 +56,27 @@ export function createBeat() {
     actT: 0,
     seen: false,
     prevRaw: false,
-    last: null, // { kind: 'perfect'|'good'|'late'|'early'|'miss', q } 마지막 판정(HUD 가 읽는다)
+    last: null, // { kind: 'perfect'|'good'|'late'|'early'|'miss', q, combo, side, where } 마지막 판정(HUD 가 읽는다)
     streak: 0, // 연속 perfect
     pend: { sum: 0, n: 0 }, // 아직 피로에 반영하지 않은 박의 q 합과 개수(takeFatigueMul 이 비운다)
     stats: { perfect: 0, good: 0, bad: 0, miss: 0, wrong: 0, early: 0, idle: 0 }, // C 와 같은 모양(late 는 bad 로 센다)
   };
 }
 
+// 창이 좁아지는 두 까닭의 배율(1 이 온전). fatigue 는 지침, weight 는 무게다. HUD 가 「왜 좁아졌나」를 말할 때도 쓴다.
+export function windowFactors(unit, lim, loadRel = 0) {
+  const u = BEAT_UNITS[unit];
+  return {
+    fatigue: lim?.windowMul ?? 1,
+    weight: 1 - BEAT_TUNE.weightNarrow * clamp01(loadRel) * (u?.loadSens ?? 0),
+  };
+}
+
 // 이 단위의 창. lim 은 stamina.limits, loadRel 은 선수가 느끼는 상대 중량(0..1, 데드리프트만 쓴다).
 // 지치면(windowMul) 좁아지고, 무거우면(loadSens) 좁아진다.
 export function beatWindow(unit, lim, loadRel = 0, skill = 0) {
-  const u = BEAT_UNITS[unit];
-  const fatigueMul = lim?.windowMul ?? 1;
-  const weightMul = 1 - BEAT_TUNE.weightNarrow * clamp01(loadRel) * u.loadSens;
-  const k = fatigueMul * weightMul * (1 + BEAT_TUNE.skillWiden * clamp01(skill));
+  const f = windowFactors(unit, lim, loadRel);
+  const k = f.fatigue * f.weight * (1 + BEAT_TUNE.skillWiden * clamp01(skill));
   const perfectHalf = Math.max(BEAT_TUNE.minHalf, BEAT_TUNE.perfectHalf * k);
   const goodHalf = Math.max(perfectHalf + BEAT_TUNE.minHalf, BEAT_TUNE.goodHalf * k);
   const c = BEAT_TUNE.center;
@@ -89,14 +103,22 @@ export function judgeBeat(p, win) {
   return { kind: 'good', q: Q.goodEdge + (1 - Q.goodEdge) * clamp01(x) };
 }
 
+// 누른 자리가 완벽 구간보다 일렀나(-1) 안이었나(0) 늦었나(1). 판정 종류는 같아도 어느 쪽으로 어긋났는지 HUD 가 알려 주려고 쓴다.
+export function beatSide(p, win) {
+  if (p < win.perfectStart) return -1;
+  if (p > win.perfectEnd) return 1;
+  return 0;
+}
+
 const STAT_OF = { perfect: 'perfect', good: 'good', late: 'bad', early: 'early', miss: 'miss' };
 
 // stat: 판정 통계에 세는 칸(기본은 종류대로). 후속 박의 early 는 기술 점수에 들어가도록 bad 로 센다.
-function note(b, kind, q, stat = STAT_OF[kind]) {
+// info.side: 완벽 구간보다 일렀나(-1) 늦었나(1), info.where: 첫 박(bar)인가 후속 박(follow)인가. 점수에는 쓰이지 않고 HUD 가 이유를 말하는 데만 쓴다.
+function note(b, kind, q, stat = STAT_OF[kind], info = {}) {
   b.streak = kind === 'perfect' ? b.streak + 1 : 0;
   b.combo = kind === 'perfect' || kind === 'good' ? b.combo + 1 : 0;
   b.comboBest = Math.max(b.comboBest, b.combo);
-  b.last = { kind, q, combo: b.combo };
+  b.last = { kind, q, combo: b.combo, side: info.side ?? 0, where: info.where ?? 'bar' };
   b.stats[stat] += 1;
 }
 
@@ -126,9 +148,8 @@ export function actionPos(unit, c) {
 export function followWindow(at, unit, lim, loadRel = 0, skill = 0) {
   const u = BEAT_UNITS[unit];
   const F = BEAT_TUNE.follow;
-  const fatigueMul = lim?.windowMul ?? 1;
-  const weightMul = 1 - BEAT_TUNE.weightNarrow * clamp01(loadRel) * u.loadSens;
-  const k = fatigueMul * weightMul * (1 + BEAT_TUNE.skillWiden * clamp01(skill));
+  const f = windowFactors(unit, lim, loadRel);
+  const k = f.fatigue * f.weight * (1 + BEAT_TUNE.skillWiden * clamp01(skill));
   const perPos = 1 / u.actSec; // 초를 진행률로
   const perfectHalf = Math.max(BEAT_TUNE.minHalf, F.perfectSec * perPos * k);
   const goodHalf = Math.max(perfectHalf + BEAT_TUNE.minHalf, F.goodSec * perPos * k);
@@ -150,7 +171,7 @@ function shape(b, lim, skill) {
 function missNote(b, events) {
   b.notes[b.ni].kind = 'miss';
   b.ni += 1;
-  note(b, 'miss', 0);
+  note(b, 'miss', 0, undefined, { side: 1, where: 'follow' });
   b.q = BEAT_TUNE.q.late;
   b.pend.sum += BEAT_TUNE.q.late;
   b.pend.n += 1;
@@ -200,7 +221,10 @@ export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0, skill = 0 } = {}
           const q = kind === 'early' ? BEAT_TUNE.q.late : j.q;
           n.kind = kind;
           b.ni += 1;
-          note(b, kind, q, kind === 'early' ? 'bad' : STAT_OF[kind]);
+          note(b, kind, q, kind === 'early' ? 'bad' : STAT_OF[kind], {
+            side: beatSide(b.pos, win),
+            where: 'follow',
+          });
           b.q = q;
           b.pend.sum += q;
           b.pend.n += 1;
@@ -244,14 +268,14 @@ export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0, skill = 0 } = {}
   if (edge) {
     const j = judgeBeat(b.fill, b.win);
     if (j.kind === 'early') {
-      note(b, 'early', 0);
+      note(b, 'early', 0, undefined, { side: -1, where: 'bar' });
       b.state = 'wait';
       b.wait = BEAT_TUNE.restartSec;
       b.fill = 0;
       events.push('tapEarly');
       return { signal: false, limits: lim, events };
     }
-    note(b, j.kind, j.q);
+    note(b, j.kind, j.q, undefined, { side: beatSide(b.fill, b.win), where: 'bar' });
     b.q = j.q;
     b.pend.sum += j.q;
     b.pend.n += 1;
@@ -271,7 +295,7 @@ export function stepBeat(b, ex, c, raw, lim, dt, { loadRel = 0, skill = 0 } = {}
   if (b.fill >= 1) {
     // 안 눌러서 막대가 다 찼다. 처음부터 다시(쉬는 것과 같다)
     b.fill = 0;
-    note(b, 'miss', 0);
+    note(b, 'miss', 0, undefined, { side: 1, where: 'bar' });
     events.push('tapMiss');
   }
   return { signal: false, limits: lim, events };

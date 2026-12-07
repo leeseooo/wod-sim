@@ -53,6 +53,7 @@
       </button>
       <div class="w-hint" id="w-hint">방향키로 걷기, Shift 로 뛰기</div>
     </div>
+    <div id="feel-tint" aria-hidden="true"></div>
     <div id="fade"></div>
     <div id="hud" data-phase="ready">
       <div class="chip" id="mode">조작  스페이스를 박자에 맞춰 누르기</div>
@@ -72,6 +73,10 @@
         <div class="track"><div id="stamina-fill"></div></div>
       </div>
       <div class="rhythm" id="rhythm" hidden>
+        <div class="rhythm-top">
+          <div id="rhythm-narrow" hidden></div>
+          <div id="rhythm-cue" data-tone="none"></div>
+        </div>
         <div class="track">
           <div id="rhythm-win"></div>
           <div id="rhythm-perfect" hidden></div>
@@ -81,23 +86,28 @@
         </div>
         <div class="note" id="rhythm-note"></div>
         <div id="rhythm-combo" aria-live="off"></div>
+        <div id="rhythm-reason" aria-live="polite"></div>
       </div>
+      <div id="abort-hint" role="status" aria-live="assertive" hidden></div>
       <div class="callout" id="callout" aria-live="polite"></div>
       <div class="help" id="help"></div>
 
       <div class="overlay" id="start">
         <div class="card">
           <h1>WOD Sim</h1>
+          <div class="wod-list" id="start-list" hidden></div>
           <p class="sub" id="start-desc">
             12분 AMRAP: 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다
           </p>
           <div class="sub" id="start-wod"></div>
+          <div class="sub" id="start-info"></div>
           <div class="sub" id="start-log" hidden></div>
           <div class="sub" id="start-mode"></div>
           <div class="sub" id="start-scale">시간: 실시간 (T 로 압축 배속 바꾸기)</div>
           <div class="cta" id="start-cta">불러오는 중...</div>
           <div class="keys" id="start-keys">
-            W: WOD 바꾸기<br />R: 처음부터 다시<br />Esc: 박스에서 나가기
+            ↑ ↓: WOD 목록에서 고르기<br />W: WOD 바꾸기<br />
+            R: 처음부터 다시<br />Esc: 박스에서 나가기
           </div>
         </div>
       </div>
@@ -128,6 +138,18 @@
               <td>로잉</td>
               <td id="res-row">0 m</td>
             </tr>
+            <tr hidden>
+              <td>스키에르그</td>
+              <td id="res-skierg">0 m</td>
+            </tr>
+            <tr hidden>
+              <td>월볼</td>
+              <td id="res-wallball">0 회</td>
+            </tr>
+            <tr hidden>
+              <td>스러스터</td>
+              <td id="res-thruster">0 회</td>
+            </tr>
             <tr>
               <td>바벨 무게</td>
               <td id="res-weight"></td>
@@ -150,6 +172,9 @@
         <button type="button" tabindex="-1" data-ex="deadlift"><kbd>1</kbd>데드리프트</button>
         <button type="button" tabindex="-1" data-ex="burpee"><kbd>2</kbd>버피</button>
         <button type="button" tabindex="-1" data-ex="rowing"><kbd>3</kbd>로잉</button>
+        <button type="button" tabindex="-1" data-ex="skierg"><kbd>8</kbd>스키에르그</button>
+        <button type="button" tabindex="-1" data-ex="wallball"><kbd>9</kbd>월볼</button>
+        <button type="button" tabindex="-1" data-ex="thruster"><kbd>0</kbd>스러스터</button>
         <button type="button" tabindex="-1" id="side-wod" class="wod">WOD 시작 화면</button>
         <button type="button" tabindex="-1" id="side-leave" class="leave">박스에서 나가기</button>
         <div class="side-note" id="side-note">

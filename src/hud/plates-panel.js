@@ -7,6 +7,7 @@
 
 import {
   keyHints,
+  GOAL_LEGEND,
   PLATES_UI_TEXT,
   applyAction,
   createPanelState,
@@ -41,6 +42,7 @@ export function createPlatesPanel({
   set,
   active,
   goals = () => [],
+  exWeight = () => null, // 바벨이 아닌 운동의 무게 자리 글(월볼 공, 맨몸, 기구). null 이면 바벨 무게를 보인다
   hud = $('hud'),
   root = $('plates'),
 }) {
@@ -128,7 +130,8 @@ export function createPlatesPanel({
   }
 
   const body = el('div', 'pl-body');
-  body.append(totalRow, stackWrap, noteLine, plateRow, goalBox, targetRow, barRow, keys);
+  const goalLegend = el('div', 'pl-legend', GOAL_LEGEND); // STEP 26: Rx'd, Scaled, 추천 풀이(패드로도 보인다)
+  body.append(totalRow, stackWrap, noteLine, plateRow, goalBox, goalLegend, targetRow, barRow, keys);
   root.replaceChildren(head, body);
 
   // ---- 그리기 ----
@@ -172,6 +175,7 @@ export function createPlatesPanel({
         b.dataset.on = String(o.active);
         b.disabled = o.disabled;
         b.setAttribute('aria-label', o.aria);
+        if (o.hint) b.title = o.hint;
         row.append(b);
       }
       return row;
@@ -213,7 +217,7 @@ export function createPlatesPanel({
 
   // 와드 중과 결과 화면의 무게 글
   function renderWeight(barbell) {
-    setText(hudWeight, `바벨 ${weightText(barbell)}`);
+    setText(hudWeight, exWeight() ?? `바벨 ${weightText(barbell)}`);
     setText(resWeight, weightTextFull(barbell));
   }
 
@@ -222,7 +226,7 @@ export function createPlatesPanel({
     const isActive = !!active();
     const barbell = get();
     const goalKey = JSON.stringify(goals());
-    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}|${getHintMode()}`;
+    const key = `${isActive}|${barbell.barId}:${barbell.plates.join(',')}|${sel}|${message}|${folded}|${goalKey}|${getHintMode()}|${exWeight()}`;
     if (key === lastKey) return;
     lastKey = key;
     root.hidden = !isActive;
