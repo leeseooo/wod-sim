@@ -46,6 +46,7 @@ export function createHud() {
     startScale: $('start-scale'),
     startDesc: $('start-desc'),
     startWod: $('start-wod'),
+    startInfo: $('start-info'), // STEP 26: 난이도, 예상 시간, 쉬운 목표, 필요한 능력
     result: $('result'),
     resScore: $('res-score'),
     resRounds: $('res-rounds'),
@@ -179,12 +180,13 @@ export function createHud() {
         const c = callText(call);
         el.callout.textContent = c.text;
         el.callout.dataset.tone = c.tone;
+        el.callout.dataset.sub = c.sub ?? '';
         el.callout.classList.remove('pop');
         void el.callout.offsetWidth;
         el.callout.classList.add('pop');
         speak(c.say, c.tone);
         // STEP 25: 노렙이면 까닭 한 줄을 판정 이유 자리에 띄운다(월볼, 스러스터). 25-1: 이어지면 쉬는 시간까지 말한다
-        const why = call.kind === 'noRep' ? noRepReasonOf(call.ex, w.noRepStreak) : '';
+        const why = call.kind === 'noRep' ? noRepReasonOf(call.ex, w.noRepStreak, m.scale) : '';
         if (why && el.rhythmReason) {
           el.rhythmReason.classList.remove('show');
           el.rhythmReason.textContent = why;
@@ -230,6 +232,10 @@ export function createHud() {
       setText(el.round, m.practice ? '점수 없음' : m.roundLabel);
       setText(el.startDesc, m.wodDesc);
       setText(el.startWod, `WOD: ${m.wodName}`);
+      if (el.startInfo) {
+        const info = m.wodInfo;
+        setText(el.startInfo, [info.head, info.goal, info.tail].filter(Boolean).join('\n'));
+      }
       setText(el.exName, m.transition ? 'NEXT...' : m.exLabel);
       setText(el.exCount, m.count);
       setText(el.score, m.practice ? '' : `${m.points} 점`);

@@ -1,6 +1,8 @@
 // WOD 엔진: 정의(data/wods.js)대로 운동들을 한 라운드로 돌린다. 기본은 12분 AMRAP(데드리프트 10, 버피 10, 로잉 200m).
 // 운동은 data/exercises.js 의 여섯 가지다(STEP 25 에 스키에르그, 월볼, 스러스터를 더했다). 운동마다 코어 하나가 CORES 에 있다.
 // AMRAP 은 시간 끝까지 라운드를 반복하고, 포 타임은 정해진 라운드를 끝내면 완주로 끝난다.
+// EMOM(STEP 26)은 구간(intervalSec)마다 운동을 다 하고 남은 시간은 쉰다. 시간 안에 못 끝낸 구간은 미달로 센다.
+// 라운드마다 목표가 다른 판(targets, grow)은 data/wods.js 의 targetAt 이 그 라운드의 목표를 준다.
 // DOM, 시계, Math.random 을 모른다. 바깥 틀이 dt 만 넣는다.
 //
 // 쓰는 순서: w = createWod() -> startWod(w) -> 매 걸음 stepWod(w, raw, dt)
@@ -12,7 +14,7 @@
 // 기록 표기는 "라운드 + 그 라운드에서 모은 점수"(예: "3 + 14").
 
 import { createClock, tickClock } from './clock.js';
-import { DEFAULT_WOD_ID, getWod, roundPointsOf, totalPointsOf } from '../data/wods.js';
+import { DEFAULT_WOD_ID, getWod, roundPointsOf, scaleForWod, targetAt, totalPointsOf } from '../data/wods.js';
 import { createDeadlift, stepDeadlift } from './deadlift.js';
 import { createBurpee, stepBurpee } from './burpee.js';
 import { createRowing, stepRowing } from './rowing.js';
@@ -33,6 +35,7 @@ import { applyCondition, sanitizeCondition } from './day.js';
 import { createBeat, stepBeat, takeFatigueMul } from './beat.js';
 import { BEAT_EXERCISES } from '../data/beats.js';
 import { repPlan, repWeightAt, rowPlan, sanitizeTimeScale } from './timescale.js';
+import { TIME_SCALES } from '../data/timescale.js';
 
 export const TUNE = {
   // 기본 WOD(amrap12)의 값. 실제 판은 w.def(data/wods.js)를 읽는다. 연습과 기존 테스트가 기본값을 본다.
@@ -73,9 +76,18 @@ export function fatigueRelOf(ex, loadRel = TUNE.loadRel) {
 export const ROUND_POINTS =
   TUNE.target.deadlift + TUNE.target.burpee + TUNE.target.rowing / TUNE.rowMetersPerPoint;
 
+// 목표를 정하는 라운드(0부터). 이동 중에는 막 끝낸 운동의 라운드이고, EMOM 은 구간마다 같아서 늘 0 이다.
+// 포 타임은 완주 뒤에도 마지막 라운드를 넘지 않는다. 라운드마다 목표가 같은 판(예전 판)은 이 값과 상관없다.
+function roundFor(w) {
+  if (w.emom) return 0;
+  const r = w.trans && Number.isFinite(w.trans.round) ? w.trans.round : w.round;
+  return w.def.type === 'fortime' ? Math.min(r, w.def.rounds - 1) : r;
+}
+
 // 이 판에서 운동의 목표(회, m). 정의에 없는 운동(연습)은 기본값이다.
 function targetOf(w, ex) {
-  return w.def.movements.find((m) => m.ex === ex)?.target ?? TUNE.target[ex];
+  const m = w.def.movements.find((mv) => mv.ex === ex);
+  return m ? targetAt(m, roundFor(w)) : TUNE.target[ex];
 }
 
 // 이 판의 운동 순서(정의에 있는 운동만)
@@ -83,8 +95,11 @@ function orderOf(w) {
   return w.def.movements.map((m) => m.ex);
 }
 
+// 기록 판이 실제로 도는 배속. 고른 배속(w.timeScale)이 이 판의 한도(def.maxScale)를 넘으면 한도 안에서 가장 큰 배속이다(STEP 26).
+// 예전 판은 한도가 없어 고른 배속 그대로다. 보상, 일지, 결과 글이 이 값을 읽는다.
+export const runTimeScale = (w) => scaleForWod(w.def, sanitizeTimeScale(w.timeScale), TIME_SCALES);
 // 지금 이 판의 시간 배속. 점수가 걸린 판(run)만 압축하고, 연습과 자유 모드는 실제 시간 그대로다.
-const scaleOf = (w) => (w.practice || w.free ? 1 : w.timeScale);
+const scaleOf = (w) => (w.practice || w.free ? 1 : runTimeScale(w));
 // 지금 이 판에 적용되는 시간 압축 배속(연습과 자유 모드는 늘 1). HUD 와 main.js 가 읽는다.
 export const wodTimeScale = scaleOf;
 const repPlanOf = (w, ex) => repPlan(targetOf(w, ex), scaleOf(w));
@@ -172,10 +187,12 @@ export function createWod({
     ski: null, // 스키에르그(STEP 25)
     wb: null, // 월볼(STEP 25)
     th: null, // 스러스터(STEP 25)
-    trans: null, // { left, next } 운동 사이 이동 중
+    trans: null, // { left, next, round } 운동 사이 이동 중(round 는 막 끝낸 운동의 라운드)
+    // EMOM 판의 구간 상태(STEP 26). 다른 판은 null 이다. interval 지금 구간(0부터), resting 이 구간을 끝내고 쉬는 중, misses 못 끝낸 구간 수
+    emom: def.type === 'emom' ? { interval: 0, resting: false, misses: 0 } : null,
     rowPts: 0, // 지금 로잉에서 이미 센 점수
     skiPts: 0, // 지금 스키에르그에서 이미 센 점수
-    round: 0, // 끝낸 라운드 수
+    round: 0, // 끝낸 라운드 수(EMOM 은 시간 안에 끝낸 구간 수)
     roundPoints: 0, // 지금 라운드에서 모은 점수
     points: 0, // 전체 점수
     reps: { deadlift: 0, burpee: 0, wallball: 0, thruster: 0 },
@@ -417,24 +434,79 @@ function finishExercise(w) {
   const order = orderOf(w);
   const idx = order.indexOf(w.ex);
   const next = order[(idx + 1) % order.length];
+  const round = roundFor(w); // 막 끝낸 운동의 라운드(이동 중 목표 표시가 읽는다)
+  const last = idx === order.length - 1;
   if (METER[w.ex]) w[METER[w.ex].meters] += meterGameM(w, w.ex);
-  if (idx === order.length - 1) {
+  if (last) {
     w.round += 1;
     w.roundPoints = 0;
   }
   // 포 타임: 마지막 라운드의 마지막 운동을 끝내면 완주다(이동 없이 바로 끝난다)
-  if (w.def.type === 'fortime' && idx === order.length - 1 && w.round >= w.def.rounds) {
+  if (w.def.type === 'fortime' && last && w.round >= w.def.rounds) {
     endWod(w, true);
     return;
   }
-  w.trans = { left: TUNE.transitionSec, next };
+  // EMOM: 이 구간의 운동을 다 했다. 마지막 구간이면 바로 끝나고, 아니면 다음 구간이 올 때까지 쉰다(입력은 막는다)
+  if (w.emom && last) {
+    if (w.emom.interval >= w.def.rounds - 1) {
+      endWod(w, w.emom.misses === 0, true);
+      return;
+    }
+    w.emom.resting = true;
+    logEvent(w, 'emomRest', { interval: w.emom.interval });
+    if (order.length === 1) return; // 운동이 하나뿐이면 제자리에서 쉰다
+  }
+  w.trans = { left: TUNE.transitionSec, next, round };
   logEvent(w, 'switch', { from: w.ex, to: next });
 }
 
-// completed: 포 타임을 시간 제한 안에 끝냈는가. 이때는 마지막 거리 운동의 거리를 finishExercise 가 이미 더했다.
-function endWod(w, completed = false) {
+// EMOM 구간 경계와 시간 제한(STEP 26). 쉬던 판은 다음 구간을 시작하고, 운동을 다 못 한 구간은 미달로 센 뒤 다음 구간을 시작한다.
+// 다음 구간은 늘 첫 운동부터 새로 한다(못 끝낸 운동의 남은 횟수는 넘어가지 않는다). 사건이 있으면 그 목록을 돌려준다.
+function emomTick(w) {
+  const sec = w.def.intervalSec;
+  const n = w.def.rounds;
+  if (w.clock.done) {
+    // 마지막 구간을 다 했으면 finishExercise 가 이미 끝냈다. 여기 왔으면 지금 구간은 쉬는 중이 아니면 미달이고,
+    // 한 걸음이 끝까지 건너뛰어 들어가 보지도 못한 구간도 미달이다
+    if (!w.emom.resting) w.emom.misses += 1;
+    w.emom.misses += n - 1 - w.emom.interval;
+    endWod(w, false);
+    return ['end'];
+  }
+  const idx = Math.min(n - 1, Math.floor(w.clock.t / sec + 1e-9));
+  if (idx <= w.emom.interval) return null;
+  const ok = w.emom.resting;
+  if (!ok) {
+    w.emom.misses += 1;
+    // 하다 만 거리 운동의 거리는 판 전체 거리에 남긴다(endWod 와 같은 규칙)
+    if (METER[w.ex] && !w.trans) w[METER[w.ex].meters] += meterGameM(w, w.ex);
+  }
+  // 아주 큰 한 걸음이 구간을 통째로 건너뛰면 그 구간도 미달이다
+  w.emom.misses += idx - w.emom.interval - 1;
+  w.emom.interval = idx;
+  w.emom.resting = false;
+  w.roundPoints = 0;
+  w.trans = null;
+  enterExercise(w, orderOf(w)[0]);
+  logEvent(w, 'emomNext', { interval: idx, ok });
+  callOut(w, ok ? 'emomOk' : 'emomMiss', w.ex, idx + 1, n);
+  return ['emomNext'];
+}
+
+// EMOM 의 지금 구간 정보(HUD 용). EMOM 이 아니면 null.
+// { interval 1부터, of 구간 수, resting, left 이 구간의 남은 게임 시간(초), misses }
+export function emomInfo(w) {
+  if (!w.emom) return null;
+  const sec = w.def.intervalSec;
+  const left = Math.max(0, sec - (w.clock.t - w.emom.interval * sec));
+  return { interval: w.emom.interval + 1, of: w.def.rounds, resting: w.emom.resting, left, misses: w.emom.misses };
+}
+
+// completed: 포 타임을 시간 제한 안에 끝냈는가(EMOM 은 모든 구간을 시간 안에 끝냈는가).
+// metersCounted: 마지막 거리 운동의 거리를 finishExercise 가 이미 더했는가(운동을 끝내고 끝난 판).
+function endWod(w, completed = false, metersCounted = completed) {
   w.phase = 'done';
-  if (METER[w.ex] && !w.trans && !completed) w[METER[w.ex].meters] += meterGameM(w, w.ex);
+  if (METER[w.ex] && !w.trans && !metersCounted) w[METER[w.ex].meters] += meterGameM(w, w.ex);
   w.result = { completed, timeSec: w.clock.t };
   logEvent(w, 'end', { points: w.points, completed });
 }
@@ -511,7 +583,10 @@ export function stepWod(w, raw, dt) {
   // 시간 압축: 시계, 회복, 이동은 게임 시간(dt x scale)으로 가고, 코어와 조작 판정은 실제 dt 로 간다
   const scale = scaleOf(w);
   tickClock(w.clock, dt, scale);
-  if (w.clock.done) {
+  if (w.emom) {
+    const ev = emomTick(w);
+    if (ev) return ev;
+  } else if (w.clock.done) {
     endWod(w);
     return ['end'];
   }
@@ -531,6 +606,13 @@ export function stepWod(w, raw, dt) {
       enterExercise(w, next);
       return ['switch'];
     }
+    return [];
+  }
+
+  // EMOM 에서 이 구간을 끝내고 쉬는 중: 입력과 박 판정은 막고(놓침도 세지 않는다), 체력은 쉬는 걸음으로 돈다
+  if (w.emom?.resting) {
+    stepCore(w, false, lim, dt);
+    spendStamina(w, 0, dt, scale);
     return [];
   }
 
@@ -558,6 +640,20 @@ export function stepWod(w, raw, dt) {
 
 // 점수 요약: { points, rounds, extra, text }
 export function wodScore(w) {
+  if (w.emom) {
+    // EMOM: 시간 안에 끝낸 구간 수가 기록이다. 모든 구간을 끝내야 완주다
+    const n = w.def.rounds;
+    return {
+      points: w.points,
+      rounds: w.round,
+      extra: w.roundPoints,
+      intervals: n,
+      misses: w.emom.misses,
+      completed: w.phase === 'done' && !!w.result?.completed,
+      timeSec: null,
+      text: `${w.round}/${n} 성공`,
+    };
+  }
   if (w.def.type === 'fortime') {
     const done = w.result?.completed;
     return {
@@ -588,7 +684,7 @@ function clockStr(sec) {
 
 // 이 판이 정한 점수 만점(포 타임만, 아니면 null)
 export const totalPointsOfWod = (w) => totalPointsOf(w.def);
-export const roundPointsOfWod = (w) => roundPointsOf(w.def);
+export const roundPointsOfWod = (w) => roundPointsOf(w.def, roundFor(w));
 
 // 판이 정해진 WOD 로 바꾼다. 도는 중에는 못 바꾼다(false). 조작과 중량은 그대로 둔다.
 export function setWodDef(w, wodId) {
@@ -613,8 +709,12 @@ export function timeLeftText(w) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// HUD 시계 글: AMRAP 은 남은 시간, 포 타임은 지난 시간(연습은 HUD 가 따로 글을 쓴다)
+// HUD 시계 글: AMRAP 은 남은 시간, 포 타임은 지난 시간, EMOM 은 이 구간의 남은 시간(연습은 HUD 가 따로 글을 쓴다)
 export function clockText(w) {
+  if (w.emom && !w.practice && !w.free) {
+    if (w.phase === 'done') return clockStr(w.result?.timeSec ?? w.clock.t);
+    return clockStr(emomInfo(w).left);
+  }
   if (w.def.type !== 'fortime') return timeLeftText(w);
   return clockStr(w.phase === 'done' && w.result?.completed ? w.result.timeSec : w.clock.t);
 }

@@ -75,18 +75,39 @@ const NO_REP_WHY = {
   wallball: '노렙(1회로 안 셈): 지쳐서 공이 표적에 못 닿았어요. 박을 가운데에 맞추거나 잠깐 쉬어요',
   thruster: '노렙(1회로 안 셈): 머리 위에서 팔을 다 펴고 버텨야 해요',
 };
-export function noRepReasonOf(ex, streak = 1) {
+// scale: 판의 시간 압축 배속. 1 보다 크면 쉬는 시간(게임 시간) 뒤에 실제로 기다리는 시간을 붙인다(STEP 26)
+export function noRepReasonOf(ex, streak = 1, scale = 1) {
   if (ex === NO_REP_REST.ex && streak >= NO_REP_REST.streak)
-    return `노렙 ${streak}번 연속. 손을 떼고 ${NO_REP_REST.sec}초 쉬면 힘이 돌아와요`;
+    return `노렙 ${streak}번 연속. 손을 떼고 ${NO_REP_REST.sec}초${realSecText(NO_REP_REST.sec, scale)} 쉬면 힘이 돌아와요`;
   return NO_REP_WHY[ex] ?? '';
 }
 
+// 게임 시간 sec 초를 실제로 기다리는 시간 글로(STEP 26). 1 배속이면 빈 글이라 예전 문구 그대로다.
+// 압축 판은 시계가 배속만큼 빨리 가서, 게임 20초가 30배속에서는 실제 1초도 안 된다.
+export function realSecText(sec, scale = 1) {
+  if (!(scale > 1)) return '';
+  const real = sec / scale;
+  return real < 1 ? '(실제 1초 안)' : `(실제 약 ${Math.ceil(real - 1e-9)}초)`;
+}
+
 // 월볼 노렙이 이어진 뒤 쉬는 동안의 안내. w 는 wod 상태. 쉴 때가 아니면 null. left 는 남은 초(올림).
-export function restAdviceOf(w) {
+// scale: 판의 시간 압축 배속(1 보다 크면 실제로 기다리는 시간을 붙인다, STEP 26)
+export function restAdviceOf(w, scale = 1) {
   const rest = restLeftOf(w);
   if (rest <= 0) return null;
   const left = Math.ceil(rest - 1e-9);
-  return { left, text: `손을 떼고 쉬어요. 힘이 돌아오는 중 ${left}초`, tone: 'rest' };
+  return { left, text: `손을 떼고 쉬어요. 힘이 돌아오는 중 ${left}초${realSecText(rest, scale)}`, tone: 'rest' };
+}
+
+// EMOM 에서 이 구간을 끝내고 쉬는 동안의 안내(STEP 26). info 는 core/wod.emomInfo. 쉬는 중이 아니면 null.
+export function emomRestOf(info, scale = 1) {
+  if (!info?.resting) return null;
+  const left = Math.ceil(info.left - 1e-9);
+  return {
+    left,
+    text: `성공! 다음 1분이 올 때까지 쉬어요 ${left}초${realSecText(info.left, scale)}`,
+    tone: 'rest',
+  };
 }
 
 // 구간이 좁아진 까닭. 10% 보다 덜 좁으면 말하지 않는다. lim 은 stamina.limits, loadRel 은 선수가 느끼는 중량.

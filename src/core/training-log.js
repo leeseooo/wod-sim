@@ -14,6 +14,8 @@ import { newExerciseFields, settleRun } from './economy.js';
 import { createAthlete, sanitizeAthlete } from './athlete.js';
 import { sanitizeCondition } from './day.js';
 import { sanitizeTimeScale } from './timescale.js';
+import { TIME_SCALES } from '../data/timescale.js';
+import { getWod, isWodId, scaleForWod } from '../data/wods.js';
 
 export const LOG_VERSION = 1;
 export const LOG_KEY = 'wod-sim.trainingLog';
@@ -47,7 +49,9 @@ export const recordKey = (e) => {
 // a 가 b 보다 나은 기록인가. 같은 조건끼리만 부른다.
 //  amrap: 점수가 높을수록
 //  fortime: 완주가 미완주보다, 둘 다 완주면 짧은 시간, 둘 다 미완주면 높은 점수
+//  emom(STEP 26): 시간 안에 끝낸 구간이 많을수록, 같으면 높은 점수
 export function isBetter(a, b) {
+  if (a.type === 'emom' && a.rounds !== b.rounds) return a.rounds > b.rounds;
   if (a.type === 'fortime') {
     if (a.completed !== b.completed) return a.completed;
     if (a.completed) return a.timeSec < b.timeSec;
@@ -117,6 +121,8 @@ export function entryFromWod(w, meta) {
   if (!w || w.phase !== 'done' || w.practice || w.free) return null;
   const done = !!w.result?.completed;
   const timeSec = w.def.type === 'fortime' && done ? w.result.timeSec : null;
+  // 판이 실제로 돈 배속(이 판의 한도를 넘게 골랐으면 한도 안의 배속). 기록은 실제로 돈 배속끼리 견준다(STEP 26)
+  const scale = scaleForWod(w.def, sanitizeTimeScale(w.timeScale), TIME_SCALES);
   return {
     runId: meta.runId,
     at: meta.at,
@@ -142,7 +148,7 @@ export function entryFromWod(w, meta) {
     athlete: sanitizeAthlete(w.athlete),
     day: count(meta.day),
     condition: sanitizeCondition(w.condition),
-    ...(sanitizeTimeScale(w.timeScale) !== 1 ? { timeScale: sanitizeTimeScale(w.timeScale) } : {}),
+    ...(scale !== 1 ? { timeScale: scale } : {}),
   };
 }
 
@@ -177,7 +183,7 @@ function cleanEntry(e) {
   if (!e || typeof e !== 'object') return null;
   if (typeof e.runId !== 'string' || e.runId === '') return null;
   if (typeof e.wodId !== 'string' || typeof e.mode !== 'string') return null;
-  if (e.type !== 'amrap' && e.type !== 'fortime') return null;
+  if (e.type !== 'amrap' && e.type !== 'fortime' && e.type !== 'emom') return null;
   if (!Number.isFinite(e.totalLb) || e.totalLb <= 0) return null;
   const completed = e.completed === true;
   const timeSec = Number.isFinite(e.timeSec) && e.timeSec >= 0 ? e.timeSec : null;
@@ -267,9 +273,17 @@ const clockText = (sec) => {
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
-// 기록 한 줄 값: 포 타임 완주는 시간, 그 밖에는 점수
+// EMOM 기록 글: 끝낸 구간 수 / 전체 구간 수(모르는 WOD 면 구간 수만)
+const emomText = (e) =>
+  isWodId(e.wodId) && getWod(e.wodId).type === 'emom'
+    ? `${e.rounds}/${getWod(e.wodId).rounds} 성공`
+    : `${e.rounds}구간 성공`;
+
+// 기록 한 줄 값: 포 타임 완주는 시간, EMOM 은 끝낸 구간, 그 밖에는 점수
 export const scoreText = (e) =>
-  e.type === 'fortime' && e.completed
+  e.type === 'emom'
+    ? emomText(e)
+    : e.type === 'fortime' && e.completed
     ? clockText(e.timeSec)
     : e.type === 'fortime'
       ? `CAP ${Math.round(e.points)}점`

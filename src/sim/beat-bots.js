@@ -11,12 +11,14 @@ import {
   cmdTotals,
   createWod,
   currentCore,
+  runTimeScale,
   startPractice,
   startWod,
   stepWod,
   wodScore,
 } from '../core/wod.js';
 import { formScore } from '../core/beat.js';
+import { computeReward, summarizeWod } from '../core/economy.js';
 import { restLeftOf } from '../core/norep-rest.js';
 import { PARTS } from '../core/stamina.js';
 import { isMeterEx } from '../data/exercises.js';
@@ -141,6 +143,10 @@ function finish(w, kind, seed) {
     t: w.clock.t,
     real: w.clock.real,
     timeScale: w.timeScale,
+    runScale: runTimeScale(w), // 판이 실제로 돈 배속(고른 배속이 이 판의 한도를 넘으면 한도 안의 배속, STEP 26)
+    completed: !!sc.completed,
+    misses: w.emom ? w.emom.misses : null, // EMOM 에서 못 끝낸 구간 수(STEP 26)
+    reward: computeReward(summarizeWod(w)), // 첫 판 보너스를 뺀 보상(원, 경험치)
     points: sc.points,
     rounds: sc.rounds,
     text: sc.text,

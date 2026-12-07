@@ -270,6 +270,18 @@ body {
 .note[data-kind='wrong'] {
   color: #f87171;
 }
+/* STEP 26: PERFECT, GOOD, 늦음, 너무 빠름은 누른 때(박자) 평가라는 작은 머리글. 노렙(횟수 결과)과 헷갈리지 않게 한다 */
+.note[data-kind='perfect']::before,
+.note[data-kind='good']::before,
+.note[data-kind='early']::before,
+.note[data-kind='late']::before {
+  content: '박자';
+  margin-right: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: middle;
+  opacity: 0.75;
+}
 .note.pop {
   animation: pop 0.8s ease-out forwards;
 }
@@ -410,6 +422,11 @@ body {
 }
 #start-log {
   white-space: pre-line; /* 훈련일지: 줄마다 한 기록 */
+}
+#start-info {
+  white-space: pre-line; /* STEP 26: 난이도와 예상 시간, 쉬운 목표, 필요한 능력을 줄마다 */
+  font-size: 13px;
+  line-height: 1.5;
 }
 .card .sub.form {
   margin-bottom: 6px;
@@ -635,6 +652,14 @@ body {
 .callout[data-tone='bad'] {
   color: #f87171;
   font-size: clamp(44px, 9vw, 92px);
+}
+/* STEP 26: 큰 외침 아래 작은 풀이(노렙은 「횟수 안 셈」) */
+.callout[data-sub]:not([data-sub=''])::after {
+  content: attr(data-sub);
+  display: block;
+  font-size: 0.3em;
+  font-style: normal;
+  font-weight: 800;
 }
 .callout.pop {
   animation: call-pop 1.1s ease-out forwards;

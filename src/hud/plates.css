@@ -406,6 +406,19 @@
   #hud[data-plates='on'] .side .wod {
     display: none;
   }
+  /* STEP 26 의 칩 풀이 세 줄을 넣으면 원판 패널이 연습 패널에 닿는다. 폰 세로는 패드를 쓰는 화면이 아니라서 접는다 */
+  .pl-legend {
+    display: none;
+  }
+}
+
+/* STEP 26: 무게 목표 칩 아래 풀이 세 줄(마우스 없이 패드로도 읽힌다) */
+.pl-legend {
+  margin: 2px 0 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-line;
+  opacity: 0.75;
 }
 
 /* 무게 목표: Rx'd, Scaled, 추천 셋이 한 줄에 같은 폭으로 들어간다 */

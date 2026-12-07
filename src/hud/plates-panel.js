@@ -7,6 +7,7 @@
 
 import {
   keyHints,
+  GOAL_LEGEND,
   PLATES_UI_TEXT,
   applyAction,
   createPanelState,
@@ -129,7 +130,8 @@ export function createPlatesPanel({
   }
 
   const body = el('div', 'pl-body');
-  body.append(totalRow, stackWrap, noteLine, plateRow, goalBox, targetRow, barRow, keys);
+  const goalLegend = el('div', 'pl-legend', GOAL_LEGEND); // STEP 26: Rx'd, Scaled, 추천 풀이(패드로도 보인다)
+  body.append(totalRow, stackWrap, noteLine, plateRow, goalBox, goalLegend, targetRow, barRow, keys);
   root.replaceChildren(head, body);
 
   // ---- 그리기 ----

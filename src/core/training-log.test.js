@@ -282,7 +282,7 @@ describe('저장', () => {
         { ...e, points: 1 }, // 같은 runId
         { ...e, runId: '' },
         { ...e, runId: 'no-lb', totalLb: 0 },
-        { ...e, runId: 'bad-type', type: 'emom' },
+        { ...e, runId: 'bad-type', type: 'tabata' }, // 모르는 판 종류(emom 은 STEP 26 부터 읽는다)
         { ...e, runId: 'ft-no-time', type: 'fortime', completed: true, timeSec: null },
         null,
         'x',

@@ -6,6 +6,8 @@
 
 import { formScore, hasFormScore } from './beat.js';
 import { rewardMulOf, sanitizeTimeScale } from './timescale.js';
+import { TIME_SCALES } from '../data/timescale.js';
+import { rewardLenMulOf, rewardPointMulOf, scaleForWod } from '../data/wods.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById } from '../data/shop-items.js';
 
 // ---------- 튜닝 값 ----------
@@ -76,7 +78,11 @@ export function summarizeWod(w) {
   if (!w || w.phase !== 'done' || w.practice || w.free) return null;
   const stats = { ...w.cmdBank };
   for (const k of Object.keys(stats)) stats[k] += w.cmd?.stats?.[k] ?? 0;
-  const scale = sanitizeTimeScale(w.timeScale);
+  // 판이 실제로 돈 배속(이 판의 한도 maxScale 를 넘게 골랐으면 한도 안의 배속, STEP 26)
+  const scale = w.def ? scaleForWod(w.def, sanitizeTimeScale(w.timeScale), TIME_SCALES) : sanitizeTimeScale(w.timeScale);
+  // 짧은 판(STEP 26)의 고정 몫, 점수 몫 배율. 그 칸이 있는 판만 적어서 다른 판의 요약 모양은 그대로다
+  const lenMul = Number.isFinite(w.def?.rewardSec) ? rewardLenMulOf(w.def) : null;
+  const pointMul = Number.isFinite(w.def?.pointsPerMin) ? rewardPointMulOf(w.def) : null;
   return {
     points: w.points,
     rounds: w.round,
@@ -88,6 +94,8 @@ export function summarizeWod(w) {
     mode: w.mode,
     form: hasFormScore(w.mode) ? formScore(stats) : null, // 지금 판의 기술 점수(0..100, 판정이 없으면 null)
     ...(scale !== 1 ? { timeScale: scale } : {}), // 시간 압축 판만 적는다(1 배속 요약의 모양은 그대로)
+    ...(lenMul !== null ? { lenMul } : {}),
+    ...(pointMul !== null ? { pointMul } : {}),
   };
 }
 
@@ -107,23 +115,31 @@ export function newExerciseFields(skiM, reps) {
 }
 
 // 결과 요약 -> { yen, xp, parts }. 점수 0(아무것도 못 함)이어도 최소값은 받는다.
+// 짧은 판(STEP 26)을 되풀이해 버는 길을 막는 배율 둘. 그 WOD 를 처음 하는 판(firstRun)에는 쓰지 않는다(첫날 첫 WOD 와 온보딩 보상 그대로).
+//   lenMul   기본, 라운드, 기술 점수, 최소의 고정 몫에 곱한다
+//   pointMul 점수 몫에 곱한다(12분 AMRAP 보다 빨리 점수가 쌓이는 판만 1 보다 작다)
+// 노렙과 첫 판 보너스는 그대로다. 둘 다 없으면 1 이라 그 칸이 없는 판의 보상은 한 푼도 안 바뀐다.
 export function computeReward(result, tune = ECON) {
   const points = nonNeg(result?.points);
   const rounds = Math.floor(nonNeg(result?.rounds));
   const noReps = Math.floor(nonNeg(result?.noReps));
   const form = Number.isFinite(result?.form) ? Math.min(100, Math.max(0, result.form)) : 0;
+  const repeat = result?.firstRun !== true;
+  const mulOf = (x) => (repeat && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 1);
+  const len = mulOf(result?.lenMul);
+  const pmul = mulOf(result?.pointMul);
   const yenParts = {
-    base: tune.yenBase,
-    points: Math.round(points * tune.yenPerPoint),
-    rounds: rounds * tune.yenPerRound,
-    form: Math.round((tune.yenFormMax * form) / 100),
+    base: Math.round(tune.yenBase * len),
+    points: Math.round(points * tune.yenPerPoint * pmul),
+    rounds: Math.round(rounds * tune.yenPerRound * len),
+    form: Math.round(((tune.yenFormMax * form) / 100) * len),
     noReps: -noReps * tune.yenPerNoRep,
   };
   const xpParts = {
-    base: tune.xpBase,
-    points: Math.round(points * tune.xpPerPoint),
-    rounds: rounds * tune.xpPerRound,
-    form: Math.round((tune.xpFormMax * form) / 100),
+    base: Math.round(tune.xpBase * len),
+    points: Math.round(points * tune.xpPerPoint * pmul),
+    rounds: Math.round(rounds * tune.xpPerRound * len),
+    form: Math.round(((tune.xpFormMax * form) / 100) * len),
     noReps: -noReps * tune.xpPerNoRep,
   };
   // 처음 해 보는 WOD 의 보너스(해당할 때만 칸이 생긴다. 안 하면 예전 parts 모양 그대로다)
@@ -136,8 +152,8 @@ export function computeReward(result, tune = ECON) {
   const mul = rewardMulOf(result?.timeScale);
   return {
     // 최소 보상에도 배율을 곱한다. 안 그러면 24초짜리 판이 바닥(1000원)을 받아 짧은 판을 연달아 도는 쪽이 이득이다
-    yen: Math.max(Math.round(tune.yenMin * mul), Math.round(sum(yenParts) * mul)),
-    xp: Math.max(Math.round(tune.xpMin * mul), Math.round(sum(xpParts) * mul)),
+    yen: Math.max(Math.round(tune.yenMin * mul * len), Math.round(sum(yenParts) * mul)),
+    xp: Math.max(Math.round(tune.xpMin * mul * len), Math.round(sum(xpParts) * mul)),
     mul,
     parts: { yen: yenParts, xp: xpParts },
   };

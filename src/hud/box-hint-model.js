@@ -78,9 +78,15 @@ export const sideNoteText = (mode = 'keyboard') =>
   `WOD 도중에는 못 바꿔요. ${withRo(k('KeyR', mode))} 처음부터. ${withRo(k('KeyM', mode))} 외침 소리 끄기.`;
 
 // 시작 화면의 시간 압축 줄(STEP 21-2). 배속을 고르는 키는 키보드 T, 패드 Y(STEP 23, 전에는 도움말에서만 바꿨다).
-export function scaleLineOf(scale, mode = 'keyboard') {
+// run: 이 WOD 가 실제로 도는 배속(STEP 26 배속 한도). 고른 배속과 다를 때만 그 배속과 보상 배율을 따로 적는다
+export function scaleLineOf(scale, mode = 'keyboard', run = scale) {
   const s = sanitizeTimeScale(scale);
+  const r = sanitizeTimeScale(run);
   const how = `${k('KeyT', mode)} 로`;
+  if (r < s) {
+    const runText = r === 1 ? '실시간으로 돌아요' : `${r}배속까지만 줄여요, 보상 ×${rewardMulOf(r)}`;
+    return `시간: ${s}배속을 골랐지만 이 WOD 는 ${runText} (${how} 바꾸기)`;
+  }
   if (s === 1) return `시간: 실시간 (${how} 압축 배속 바꾸기)`;
   return `시간: ${s}배속 압축, 보상 ×${rewardMulOf(s)} (${how} 바꾸기)`;
 }

@@ -65,6 +65,8 @@ const SECTION_SRC = Object.freeze([
       { keys: "Rx'd", text: '정식 무게 그대로 하기' },
       { keys: 'Scaled', text: '무게를 가볍게 줄여서 하기' },
       { keys: 'NO REP', text: '동작이 모자라 1회로 안 셈. 지쳤으면 잠깐 쉬면 힘이 돌아온다' },
+      { keys: 'PERFECT, GOOD', text: '누른 때(박자)가 맞았다는 뜻. 횟수를 셌는지는 NO REP 로 따로 알려 준다' },
+      { keys: 'EMOM', text: '1분마다 정한 만큼 하고, 빨리 끝내면 남은 시간은 쉬기' },
     ],
   },
   {

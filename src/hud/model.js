@@ -3,7 +3,9 @@
 import {
   clockText,
   effLoadOf,
+  emomInfo,
   progressOf,
+  runTimeScale,
   wodScore,
   wodTimeScale,
   TUNE as WOD,
@@ -20,34 +22,101 @@ import {
   resultScaleText,
   scaleLineOf,
 } from './box-hint-model.js';
-import { cueOf, narrowOf, reasonOf, restAdviceOf, staminaText } from './workout-ux-model.js';
+import { cueOf, emomRestOf, narrowOf, reasonOf, restAdviceOf, staminaText } from './workout-ux-model.js';
 
 // 조작은 S 하나다(STEP 21-4). 예전 저장의 일지에 남은 A, B, C, C2 는 이름만 읽고 그리지 않는다.
 export const MODE_LABEL = {
   S: '조작  스페이스를 박자에 맞춰 누르기',
 };
 
+// 운동 하나의 목표 글. 라운드마다 다르면 9-7-5 처럼, 라운드마다 늘면 「4부터 라운드마다 2씩 더」 처럼 쓴다(STEP 26).
+function moveTargetText(m) {
+  const unit = isMeterEx(m.ex) ? 'm' : '';
+  if (Array.isArray(m.targets) && m.targets.length) return `${m.targets.join('-')}${unit}`;
+  if (m.grow) return `${m.target}${unit}부터 라운드마다 ${m.grow}${unit}씩 더`;
+  return `${m.target}${unit}`;
+}
+
+// 시간 제한 글: 1분 단위면 「N분」, 아니면 「N초」나 「N분 M초」(예전 판은 모두 1분 단위라 글이 그대로다)
+function capText(sec) {
+  if (sec % 60 === 0) return `${sec / 60}분`;
+  if (sec < 60) return `${sec}초`;
+  return `${Math.floor(sec / 60)}분 ${sec % 60}초`;
+}
+
 // 시작 화면의 한 줄 설명. 정의에서 만든다.
 export function wodDesc(def) {
-  const moves = def.movements
-    .map((m) => `${exNameOf(m.ex)} ${m.target}${isMeterEx(m.ex) ? 'm' : ''}`)
-    .join(', ');
-  if (def.type === 'fortime') {
-    return `${def.rounds}라운드 포 타임(빨리 끝내기, ${Math.round(def.timeCapSec / 60)}분 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
+  const moves = def.movements.map((m) => `${exNameOf(m.ex)} ${moveTargetText(m)}`).join(', ');
+  if (def.type === 'emom') {
+    return `${def.rounds}분 EMOM(1분마다 정한 만큼 하고 남은 시간은 쉬기): ${moves} 를 매분 시간 안에 끝낸다`;
   }
-  return `${Math.round(def.timeCapSec / 60)}분 AMRAP(시간 안에 최대한 많이): ${moves} 를 한 라운드로 돈다`;
+  if (def.type === 'fortime') {
+    return `${def.rounds}라운드 포 타임(빨리 끝내기, ${capText(def.timeCapSec)} 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
+  }
+  return `${capText(def.timeCapSec)} AMRAP(시간 안에 최대한 많이): ${moves} 를 한 라운드로 돈다`;
+}
+
+// 화이트보드의 운동 한 칸. 라운드마다 다른 목표는 9-7-5, 늘어나는 목표는 4+2 로 쓴다
+function boardMove(m) {
+  const unit = isMeterEx(m.ex) ? ' m' : '';
+  const t = Array.isArray(m.targets) && m.targets.length
+    ? m.targets.join('-')
+    : m.grow
+      ? `${m.target}+${m.grow}`
+      : String(m.target);
+  return `${t}${unit}  ${exBoardOf(m.ex)}`;
 }
 
 // 박스 벽 화이트보드 5줄(제목, WOD 이름, 운동 3줄). 정의에서 만든다.
+// 운동이 셋보다 많으면 두 개씩 한 줄에 묶는다(STEP 26 여섯 운동 판)
 export function boardLinesOf(def) {
   const title =
-    def.type === 'fortime'
-      ? `${def.rounds} ROUNDS FOR TIME`
-      : `AMRAP ${clockLabel(def.timeCapSec)}`;
-  const moves = def.movements.map((m) =>
-    isMeterEx(m.ex) ? `${m.target} m  ${exBoardOf(m.ex)}` : `${m.target}  ${exBoardOf(m.ex)}`,
-  );
+    def.type === 'emom'
+      ? `EMOM ${def.rounds} MIN`
+      : def.type === 'fortime'
+        ? `${def.rounds} ROUNDS FOR TIME`
+        : `AMRAP ${clockLabel(def.timeCapSec)}`;
+  const cells = def.movements.map(boardMove);
+  const moves = [];
+  if (cells.length <= 3) moves.push(...cells);
+  else for (let i = 0; i < cells.length; i += 2) moves.push(cells.slice(i, i + 2).join('   '));
   return ['TODAY WOD', title, ...moves];
+}
+
+// WOD 난이도 이름(STEP 26). full 은 줄이지 않은 예전 정식 길이 판이다
+export const TIER_LABEL = Object.freeze({ intro: '입문', normal: '일반', challenge: '도전', full: '정식' });
+
+// 초를 짧은 글로(40초, 2분 30초, 4분)
+function secText(sec) {
+  const t = Math.max(1, Math.round(sec));
+  if (t < 60) return `${t}초`;
+  const m = Math.floor(t / 60);
+  const s = t % 60;
+  return s === 0 ? `${m}분` : `${m}분 ${s}초`;
+}
+
+// 예상 실제 플레이 시간. scale 은 판이 실제로 도는 배속(AMRAP 은 정확히 시간 제한 / 배속, 그 밖에는 봇 실측 playSec 으로 어림)
+export function playTimeText(def, scale = 1) {
+  const sc = scale > 0 ? scale : 1;
+  if (def.type === 'amrap') return secText(def.timeCapSec / sc);
+  if (Array.isArray(def.playSec)) {
+    const [a, b] = def.playSec.map((x) => x / sc);
+    return Math.round(a) === Math.round(b) ? `약 ${secText(a)}` : `약 ${secText(a)}~${secText(b)}`;
+  }
+  return `최대 ${secText(def.timeCapSec / sc)}`;
+}
+
+// 시작 화면에 보이는 WOD 안내(STEP 26): 난이도, 예상 시간, 목적, 쉬운 목표 설명, 필요한 능력, 원래 길이.
+// scale 은 이 판이 실제로 도는 배속(배속 한도에 걸린 것은 시간 줄 scaleLine 이 따로 말한다)
+export function wodInfoOf(def, scale = 1) {
+  const tier = TIER_LABEL[def.tier] ?? '';
+  const time = playTimeText(def, scale);
+  const head = [tier, `예상 ${time}`, def.purpose ? `목적: ${def.purpose}` : ''].filter(Boolean).join(' | ');
+  const tail = [
+    def.needs ? `필요한 능력: ${def.needs}` : '',
+    def.realMin ? `원래는 약 ${def.realMin}분짜리 운동을 짧게 줄였어요` : '',
+  ].filter(Boolean);
+  return { tier, time, head, goal: def.goal ?? '', tail: tail.join('. ') };
 }
 
 const clockLabel = (sec) =>
@@ -125,8 +194,11 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
     const playing = w.phase === 'run' || !!w.practice;
     rhythm.cue = playing ? cueOf(rhythm, mode) : { text: '', tone: 'none' };
     // STEP 25-1: 월볼 노렙이 이어지면 쉬는 동안 막대 안내 대신 쉬라는 안내를 남긴다(동작 중에는 후속 박 안내가 먼저다)
-    rhythm.rest = playing ? restAdviceOf(w) : null;
-    if (rhythm.rest && rhythm.state !== 'act') rhythm.cue = { text: rhythm.rest.text, tone: rhythm.rest.tone };
+    rhythm.rest = playing ? restAdviceOf(w, scale) : null;
+    // STEP 26: EMOM 에서 이 구간을 끝냈으면 다음 1분까지 쉬라는 안내가 먼저다
+    const emomRest = w.phase === 'run' ? emomRestOf(emomInfo(w), scale) : null;
+    if (emomRest) rhythm.rest = emomRest;
+    if (rhythm.rest && (rhythm.state !== 'act' || emomRest)) rhythm.cue = { text: rhythm.rest.text, tone: rhythm.rest.tone };
     rhythm.narrow = playing ? narrowOf(w.ex, limits(w.st), effLoadOf(w)) : null;
   }
   return {
@@ -140,14 +212,17 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
     time: clockText(w),
     scale,
     scaleChip: scale === 1 ? null : timeScaleLabel(scale), // 판이 도는 동안 시계 옆에 붙는 글
-    scaleLine: scaleLineOf(w.timeScale, mode), // 시작 화면의 한 줄(고르는 배속은 연습 중이어도 보인다)
+    // 시작 화면의 한 줄(고르는 배속은 연습 중이어도 보인다). 이 WOD 의 배속 한도에 걸리면 실제로 도는 배속도 적는다(STEP 26)
+    scaleLine: scaleLineOf(w.timeScale, mode, w.practice || w.free ? w.timeScale : runTimeScale(w)),
     round: w.round + 1,
-    roundLabel:
-      w.def.type === 'fortime'
+    roundLabel: w.emom
+      ? `MIN ${w.emom.interval + 1} / ${w.def.rounds}`
+      : w.def.type === 'fortime'
         ? `ROUND ${Math.min(w.round + 1, w.def.rounds)} / ${w.def.rounds}`
         : `ROUND ${w.round + 1}`,
     wodName: w.def.name,
     wodDesc: wodDesc(w.def),
+    wodInfo: wodInfoOf(w.def, runTimeScale(w)), // STEP 26 시작 화면 안내
     exLabel: prog.label,
     count: prog.unit
       ? `${prog.done} / ${prog.target} ${prog.unit}`
@@ -180,7 +255,7 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
         thruster: { text: `${w.reps.thruster} 회`, show: w.reps.thruster > 0 || hasMove(w.def, 'thruster') },
       },
       form: hasFormScore(w.mode) ? formText(totals ?? w.cmd.stats) : null,
-      scaleText: resultScaleText(w.timeScale),
+      scaleText: resultScaleText(runTimeScale(w)),
     },
   };
 }
@@ -208,7 +283,11 @@ export function noteReason(kind, last, resting = false) {
 export function callText(call) {
   if (!call) return null;
   const meters = isMeterEx(call.ex);
-  if (call.kind === 'noRep') return { text: 'NO REP!', say: 'No rep!', tone: 'bad' };
+  // sub: 큰 글 아래 작은 풀이(STEP 26). 박자 판정(GOOD 등)과 달리 노렙은 「이번 렙을 안 셌다」는 결과다
+  if (call.kind === 'noRep') return { text: 'NO REP!', say: 'No rep!', tone: 'bad', sub: '횟수 안 셈' };
+  // EMOM 의 새 1분(STEP 26). n 은 이제 시작하는 구간 번호다
+  if (call.kind === 'emomOk') return { text: `MIN ${call.n}`, say: `Minute ${call.n}. Go!`, tone: 'last' };
+  if (call.kind === 'emomMiss') return { text: `MIN ${call.n}`, say: `Minute ${call.n}. Go!`, tone: 'bad' };
   const num = meters ? `${call.n}m` : String(call.n);
   if (call.kind === 'last') return { text: `${num}!`, say: `${call.n}! Time!`, tone: 'last' };
   return { text: num, say: String(call.n), tone: 'rep' };
