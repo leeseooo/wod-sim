@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createWod, startWod, stepWod } from '../core/wod.js';
 import { WOD_IDS, WODS } from '../data/wods.js';
 import { createBeatBot, DT } from '../sim/beat-bots.js';
-import { boardLinesOf, callText, hudModel, playTimeText, wodDesc, wodInfoOf } from './model.js';
+import { boardLinesOf, callText, hudModel, objParticle, playTimeText, wodDesc, wodInfoOf } from './model.js';
 import { emomRestOf, noRepReasonOf, realSecText } from './workout-ux-model.js';
 import { scaleLineOf } from './box-hint-model.js';
 import { helpSections } from './help-model.js';
@@ -52,14 +52,47 @@ describe('새 WOD 고르기 안내(STEP 26)', () => {
     expect(playTimeText(WODS.amrap12, 30)).toBe('24초');
   });
 
+  it('EMOM 은 마지막 1분도 다 쉬고 끝나므로 예상 시간이 시간 제한 그대로다(STEP 26-1)', () => {
+    expect(playTimeText(WODS.emom3, 1)).toBe('3분');
+    expect(wodInfoOf(WODS.emom3, 1).head).toBe('일반 | 예상 3분 | 목적: 꾸준한 페이스 유지');
+    expect(WODS.emom3.playSec).toEqual([180, 180]);
+    expect(WODS.emom3.goal).toContain('3분');
+  });
+
   it('설명은 라운드마다 다른 목표와 늘어나는 목표, EMOM 을 쉬운 말로 쓴다', () => {
     expect(wodDesc(WODS.heavy3)).toContain('데드리프트 5-4-3');
-    expect(wodDesc(WODS.ladder3)).toContain('월볼 4부터 라운드마다 2씩 더');
-    expect(wodDesc(WODS.ladder3)).toMatch(/^3분 AMRAP/);
+    expect(wodDesc(WODS.ladder3)).toBe(
+      '3분 AMRAP(시간 안에 최대한 많이): 월볼 4, 버피 2 를 한 라운드로 돈다(라운드마다 월볼 2, 버피 2씩 늘어난다)',
+    );
     expect(wodDesc(WODS.combo45)).toMatch(/^45초 AMRAP/);
     expect(wodDesc(WODS.tap12)).toContain('2분 제한');
     expect(wodDesc(WODS.switch2)).toContain('2분 30초 제한');
-    expect(wodDesc(WODS.emom3)).toMatch(/^3분 EMOM\(1분마다 정한 만큼 하고 남은 시간은 쉬기\)/);
+    expect(wodDesc(WODS.emom3)).toBe(
+      '3분 EMOM(1분마다 정한 만큼 하고 남은 시간은 쉬기): 데드리프트 6, 버피 4 를 매분 시간 안에 끝낸다. 마지막 1분도 다 쉬고 3분에 끝난다',
+    );
+  });
+
+  it('숫자 뒤 조사는 읽는 소리를 따른다(STEP 26-1, 「월볼 10 를」 고침)', () => {
+    expect(wodDesc(WODS.combo45)).toBe('45초 AMRAP(시간 안에 최대한 많이): 월볼 10 을 한 라운드로 돈다');
+    expect(wodDesc(WODS.tap12)).toContain('데드리프트 12 를');
+    expect(wodDesc(WODS.all6)).toContain('스키에르그 150m 를');
+    const cases = { '월볼 10': '을', '버피 4': '를', '데드리프트 12': '를', 데드리프트: '를', 로잉: '을', '200m': '를' };
+    for (const [t, want] of Object.entries(cases)) expect(objParticle(t)).toBe(want);
+    const digits = ['을', '을', '를', '을', '를', '를', '을', '을', '을', '를']; // 영 일 이 삼 사 오 육 칠 팔 구
+    for (let d = 0; d < 10; d += 1) expect(objParticle(`버피 ${d}`)).toBe(digits[d]);
+    for (const n of [20, 100, 1000]) expect(objParticle(String(n))).toBe('을'); // 이십, 백, 천
+    // 16종 설명의 운동 목록 끝과 조사를 사람이 읽은 값으로 못 박는다(코드끼리 견주지 않는다)
+    const want = {
+      amrap12: '200m 를', intro5: '100m 를', fortime3: '100m 를', sprint8: '150m 를', fortime5: '100m 를',
+      chipper: '400m 를', first1: '50m 를', mix2: '100m 를', tap12: '12 를', combo45: '10 을', switch2: '50m 를',
+      emom3: '4 를', heavy3: '4-3-2 를', ladder3: '2 를', fast975: '9-7-5 를', all6: '150m 를',
+    };
+    expect(Object.keys(want).sort()).toEqual(Object.keys(WODS).sort());
+    for (const id of Object.keys(WODS)) {
+      const m = wodDesc(WODS[id]).match(/(\S+ (을|를)) /);
+      expect(m, id).not.toBeNull();
+      expect(m[1], id).toBe(want[id]);
+    }
   });
 
   it('화이트보드는 EMOM 제목, 9-7-5 와 4+2 꼴, 여섯 운동은 두 개씩 한 줄', () => {
@@ -106,6 +139,19 @@ describe('EMOM 화면(STEP 26)', () => {
     const r = hudModel(w).rhythm;
     expect(r.rest.tone).toBe('rest');
     expect(r.cue.text).toMatch(/^성공! 다음 1분이 올 때까지 쉬어요 \d+초$/);
+  });
+
+  it('마지막 1분을 끝내면 3분이 끝날 때까지 쉬라는 안내가 뜬다(STEP 26-1)', () => {
+    const w = createWod({ wodId: 'emom3' });
+    startWod(w);
+    const b = createBeatBot('exact', { seed: 1 });
+    while (w.phase === 'run' && !(w.emom.interval === 2 && w.emom.resting)) stepWod(w, b.think(w), DT);
+    const m = hudModel(w);
+    expect(m.roundLabel).toBe('MIN 3 / 3');
+    expect(m.rhythm.rest.tone).toBe('rest');
+    expect(m.rhythm.cue.text).toMatch(/^성공! 마지막 1분이 끝날 때까지 쉬어요 \d+초$/);
+    expect(emomRestOf({ resting: true, left: 7.5, interval: 3, of: 3 }).text).toBe('성공! 마지막 1분이 끝날 때까지 쉬어요 8초');
+    expect(emomRestOf({ resting: true, left: 7.5, interval: 2, of: 3 }).text).toBe('성공! 다음 1분이 올 때까지 쉬어요 8초');
   });
 
   it('쉬는 안내는 압축 판이면 실제로 기다리는 시간을 붙인다', () => {

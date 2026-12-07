@@ -7,7 +7,7 @@
 import { formScore, hasFormScore } from './beat.js';
 import { rewardMulOf, sanitizeTimeScale } from './timescale.js';
 import { TIME_SCALES } from '../data/timescale.js';
-import { rewardLenMulOf, rewardPointMulOf, scaleForWod } from '../data/wods.js';
+import { FIRST_WOD_ID, rewardLenMulOf, rewardPointMulOf, scaleForWod } from '../data/wods.js';
 import { SHOP_ITEMS, SLOTS, STARTER_IDS, itemById } from '../data/shop-items.js';
 
 // ---------- 튜닝 값 ----------
@@ -96,6 +96,8 @@ export function summarizeWod(w) {
     ...(scale !== 1 ? { timeScale: scale } : {}), // 시간 압축 판만 적는다(1 배속 요약의 모양은 그대로)
     ...(lenMul !== null ? { lenMul } : {}),
     ...(pointMul !== null ? { pointMul } : {}),
+    // 첫날 첫 WOD(first1)는 첫 판만 짧은 판 배율 없이 예전 공식으로 받는다(STEP 26-1, 온보딩 보상 보존). 다른 판의 요약 모양은 그대로다
+    ...(w.def?.id === FIRST_WOD_ID ? { onboarding: true } : {}),
   };
 }
 
@@ -115,17 +117,18 @@ export function newExerciseFields(skiM, reps) {
 }
 
 // 결과 요약 -> { yen, xp, parts }. 점수 0(아무것도 못 함)이어도 최소값은 받는다.
-// 짧은 판(STEP 26)을 되풀이해 버는 길을 막는 배율 둘. 그 WOD 를 처음 하는 판(firstRun)에는 쓰지 않는다(첫날 첫 WOD 와 온보딩 보상 그대로).
+// 짧은 판(STEP 26)을 되풀이해 버는 길을 막는 배율 둘. 그 WOD 를 처음 하는 판(firstRun)에도 쓴다(STEP 26-1).
+// 다만 첫날 첫 WOD(onboarding, first1)의 첫 판만은 쓰지 않는다(첫날 온보딩 보상 그대로).
 //   lenMul   기본, 라운드, 기술 점수, 최소의 고정 몫에 곱한다
 //   pointMul 점수 몫에 곱한다(12분 AMRAP 보다 빨리 점수가 쌓이는 판만 1 보다 작다)
-// 노렙과 첫 판 보너스는 그대로다. 둘 다 없으면 1 이라 그 칸이 없는 판의 보상은 한 푼도 안 바뀐다.
+// 노렙과 첫 판 보너스(3000원, 200 XP)는 배율을 안 받는다. 둘 다 없으면 1 이라 그 칸이 없는 판의 보상은 한 푼도 안 바뀐다.
 export function computeReward(result, tune = ECON) {
   const points = nonNeg(result?.points);
   const rounds = Math.floor(nonNeg(result?.rounds));
   const noReps = Math.floor(nonNeg(result?.noReps));
   const form = Number.isFinite(result?.form) ? Math.min(100, Math.max(0, result.form)) : 0;
-  const repeat = result?.firstRun !== true;
-  const mulOf = (x) => (repeat && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 1);
+  const onboardingFirst = result?.firstRun === true && result?.onboarding === true;
+  const mulOf = (x) => (!onboardingFirst && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 1);
   const len = mulOf(result?.lenMul);
   const pmul = mulOf(result?.pointMul);
   const yenParts = {

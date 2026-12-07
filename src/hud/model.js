@@ -30,11 +30,22 @@ export const MODE_LABEL = {
 };
 
 // 운동 하나의 목표 글. 라운드마다 다르면 9-7-5 처럼, 라운드마다 늘면 「4부터 라운드마다 2씩 더」 처럼 쓴다(STEP 26).
+// 라운드마다 늘어나는 목표(grow)는 첫 라운드 목표만 쓰고, 늘어나는 몫은 wodDesc 가 문장 끝에 따로 붙인다(STEP 26-1)
 function moveTargetText(m) {
   const unit = isMeterEx(m.ex) ? 'm' : '';
   if (Array.isArray(m.targets) && m.targets.length) return `${m.targets.join('-')}${unit}`;
-  if (m.grow) return `${m.target}${unit}부터 라운드마다 ${m.grow}${unit}씩 더`;
   return `${m.target}${unit}`;
+}
+
+// 목적격 조사 을/를(STEP 26-1). 끝 글자를 읽는 소리로 고른다.
+// 숫자는 끝자리로 읽는다(10 십, 20 이십, 100 백처럼 끝자리가 0 이면 받침이 있다). 한글은 받침, m 같은 영문 단위(미터)는 를
+const DIGIT_FINAL = [true, true, false, true, false, false, true, true, true, false]; // 영 일 이 삼 사 오 육 칠 팔 구
+export function objParticle(text) {
+  const c = String(text).trimEnd().slice(-1);
+  if (c >= '0' && c <= '9') return DIGIT_FINAL[Number(c)] ? '을' : '를';
+  const code = c.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? '을' : '를';
+  return '를';
 }
 
 // 시간 제한 글: 1분 단위면 「N분」, 아니면 「N초」나 「N분 M초」(예전 판은 모두 1분 단위라 글이 그대로다)
@@ -45,15 +56,22 @@ function capText(sec) {
 }
 
 // 시작 화면의 한 줄 설명. 정의에서 만든다.
+// 운동 목록 뒤 조사는 끝 글자를 읽는 소리로 고른다(「로잉 200m 를」, 「월볼 10 을」). 예전 판은 모두 「m 를」로 끝나서 글이 그대로다
 export function wodDesc(def) {
   const moves = def.movements.map((m) => `${exNameOf(m.ex)} ${moveTargetText(m)}`).join(', ');
+  const obj = `${moves} ${objParticle(moves)}`;
   if (def.type === 'emom') {
-    return `${def.rounds}분 EMOM(1분마다 정한 만큼 하고 남은 시간은 쉬기): ${moves} 를 매분 시간 안에 끝낸다`;
+    // 마지막 구간도 남은 시간을 쉬고 시간 제한에 끝난다(STEP 26-1, core/wod.js emomTick)
+    return `${def.rounds}분 EMOM(1분마다 정한 만큼 하고 남은 시간은 쉬기): ${obj} 매분 시간 안에 끝낸다. 마지막 1분도 다 쉬고 ${capText(def.timeCapSec)}에 끝난다`;
   }
   if (def.type === 'fortime') {
-    return `${def.rounds}라운드 포 타임(빨리 끝내기, ${capText(def.timeCapSec)} 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
+    return `${def.rounds}라운드 포 타임(빨리 끝내기, ${capText(def.timeCapSec)} 제한): ${obj} 한 라운드로 가장 빨리 끝낸다`;
   }
-  return `${capText(def.timeCapSec)} AMRAP(시간 안에 최대한 많이): ${moves} 를 한 라운드로 돈다`;
+  const grows = def.movements.filter((m) => m.grow);
+  const growText = grows.length
+    ? `(라운드마다 ${grows.map((m) => `${exNameOf(m.ex)} ${m.grow}${isMeterEx(m.ex) ? 'm' : ''}`).join(', ')}씩 늘어난다)`
+    : '';
+  return `${capText(def.timeCapSec)} AMRAP(시간 안에 최대한 많이): ${obj} 한 라운드로 돈다${growText}`;
 }
 
 // 화이트보드의 운동 한 칸. 라운드마다 다른 목표는 9-7-5, 늘어나는 목표는 4+2 로 쓴다
@@ -98,7 +116,8 @@ function secText(sec) {
 // 예상 실제 플레이 시간. scale 은 판이 실제로 도는 배속(AMRAP 은 정확히 시간 제한 / 배속, 그 밖에는 봇 실측 playSec 으로 어림)
 export function playTimeText(def, scale = 1) {
   const sc = scale > 0 ? scale : 1;
-  if (def.type === 'amrap') return secText(def.timeCapSec / sc);
+  // AMRAP 과 EMOM 은 늘 시간 제한까지 한다(EMOM 은 마지막 1분도 다 쉰다, STEP 26-1)
+  if (def.type === 'amrap' || def.type === 'emom') return secText(def.timeCapSec / sc);
   if (Array.isArray(def.playSec)) {
     const [a, b] = def.playSec.map((x) => x / sc);
     return Math.round(a) === Math.round(b) ? `약 ${secText(a)}` : `약 ${secText(a)}~${secText(b)}`;

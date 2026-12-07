@@ -2,6 +2,7 @@
 // 배속 한도, 짧은 판 보상 보정과 첫 판 예외, 훈련일지의 EMOM 기록.
 import { describe, expect, it } from 'vitest';
 import {
+  cmdTotals,
   createWod,
   emomInfo,
   progressOf,
@@ -167,16 +168,114 @@ describe('라운드마다 다른 목표(STEP 26)', () => {
 });
 
 describe('EMOM(1분마다, STEP 26)', () => {
-  it('세 구간을 모두 1분 안에 끝내면 성공이고 마지막 구간을 끝내는 즉시 판이 끝난다', () => {
-    const w = runWod('emom3');
+  it('세 구간을 모두 끝내도 마지막 1분의 남은 시간을 쉬고 3분에 끝난다(STEP 26-1)', () => {
+    const w = runWod('emom3', { until: (x) => x.emom.interval === 2 && x.emom.resting });
+    // 마지막 구간을 끝낸 순간: 판은 아직 돌고, 세 구간 모두 성공이며 쉬는 중이다
+    expect(w.phase).toBe('run');
+    expect(w.round).toBe(3);
+    expect(emomInfo(w)).toMatchObject({ interval: 3, of: 3, resting: true, misses: 0 });
+    expect(w.clock.t).toBeGreaterThan(120);
+    expect(w.clock.t).toBeLessThan(180);
+    expect(emomInfo(w).left).toBeCloseTo(180 - w.clock.t, 6);
+    const events = idleUntil(w, 999);
+    expect(events.filter((e) => e === 'end')).toHaveLength(1);
     expect(w.phase).toBe('done');
-    expect(w.emom.misses).toBe(0);
-    expect(w.result.completed).toBe(true);
-    expect(w.result.timeSec).toBeGreaterThan(120);
-    expect(w.result.timeSec).toBeLessThan(180);
+    expect(w.clock.t).toBe(180);
+    expect(w.result).toEqual({ completed: true, timeSec: 180 });
     const sc = wodScore(w);
     expect(sc).toMatchObject({ rounds: 3, intervals: 3, misses: 0, completed: true, text: '3/3 성공' });
     expect(sc.points).toBe(30);
+    expect(w.round + w.emom.misses).toBe(3);
+    // 끝난 판은 더 걸어도 아무 일도 없다(끝 사건과 정산 재료가 두 번 생기지 않는다)
+    const after = JSON.stringify({ r: w.result, p: w.points, n: w.round, m: w.emom.misses });
+    expect(stepWod(w, true, DT)).toEqual([]);
+    expect(stepWod(w, false, 999)).toEqual([]);
+    expect(JSON.stringify({ r: w.result, p: w.points, n: w.round, m: w.emom.misses })).toBe(after);
+  });
+
+  it('봇이 끝까지 돌아도 정확, 사람 봇 모두 180초에 끝나고 성공 구간과 미달 구간의 합이 3이다(STEP 26-1)', () => {
+    for (const bot of ['exact', 'human', 'late', 'random', 'mash'])
+      for (const seed of [1, 2, 3]) {
+        const w = runWod('emom3', { bot, seed });
+        expect(w.phase).toBe('done');
+        expect(w.result.timeSec).toBe(180);
+        expect(w.round + w.emom.misses).toBe(3);
+        expect(w.result.completed).toBe(w.emom.misses === 0);
+      }
+  });
+
+  it('마지막 1분을 못 끝내면 그 구간이 미달이다(STEP 26-1)', () => {
+    const w = runWod('emom3', { until: (x) => x.emom.interval === 2 });
+    expect(w.emom).toMatchObject({ resting: false, misses: 0 });
+    expect(w.round).toBe(2);
+    idleUntil(w, 999);
+    expect(w.clock.t).toBe(180);
+    expect(w.emom.misses).toBe(1);
+    expect(w.result).toEqual({ completed: false, timeSec: 180 });
+    expect(wodScore(w)).toMatchObject({ rounds: 2, misses: 1, completed: false, text: '2/3 성공' });
+  });
+
+  it('마지막 1분은 늦게 시작해도 3분 전에 끝내면 성공이고, 끝은 정확히 180초다(STEP 26-1)', () => {
+    const w = runWod('emom3', { until: (x) => x.emom.interval === 2 });
+    idleUntil(w, 140); // 마지막 1분의 앞 20초를 그냥 보낸다
+    const b = createBeatBot('exact', { seed: 1 });
+    while (w.phase === 'run' && !w.emom.resting) stepWod(w, b.think(w), DT);
+    expect(w.emom.resting).toBe(true);
+    expect(w.clock.t).toBeLessThan(180);
+    // 180초 바로 앞까지는 쉬는 중이고 판이 돈다
+    idleUntil(w, 180 - 2 * DT);
+    expect(w.phase).toBe('run');
+    expect(w.emom.resting).toBe(true);
+    expect(emomInfo(w).left).toBeGreaterThan(0);
+    idleUntil(w, 999);
+    expect(w.clock.t).toBe(180);
+    expect(w.result).toEqual({ completed: true, timeSec: 180 });
+    expect(wodScore(w)).toMatchObject({ rounds: 3, misses: 0, text: '3/3 성공' });
+  });
+
+  it('마지막 1분을 쉬는 중이나 하는 중에 한 걸음이 끝까지 건너뛰어도 구간 수가 맞다(STEP 26-1)', () => {
+    // 쉬는 중에 끝으로: 세 구간 모두 성공
+    const a = runWod('emom3', { until: (x) => x.emom.interval === 2 && x.emom.resting });
+    expect(stepWod(a, false, 999)).toEqual(['end']);
+    expect(a.clock.t).toBe(180);
+    expect(a.result.completed).toBe(true);
+    expect(wodScore(a)).toMatchObject({ rounds: 3, misses: 0 });
+    // 하는 중에 끝으로: 마지막 구간만 미달
+    const b = runWod('emom3', { until: (x) => x.emom.interval === 2 && x.reps.deadlift >= 14 });
+    expect(b.emom.resting).toBe(false);
+    stepWod(b, false, 999);
+    expect(b.result.completed).toBe(false);
+    expect(wodScore(b)).toMatchObject({ rounds: 2, misses: 1 });
+    // 둘째 구간을 쉬는 중에 끝으로: 셋째 구간은 들어가 보지도 못해서 미달
+    const c = runWod('emom3', { until: (x) => x.emom.interval === 1 && x.emom.resting });
+    stepWod(c, false, 999);
+    expect(wodScore(c)).toMatchObject({ rounds: 2, misses: 1 });
+    for (const w of [a, b, c]) expect(w.round + w.emom.misses).toBe(3);
+  });
+
+  it('거리 운동은 마지막 1분을 쉬는 동안이나 끝날 때 거리가 두 번 쌓이지 않는다(STEP 26-1)', () => {
+    // emom3 의 운동을 로잉 하나로 바꾼 판: 운동이 하나라 이동 없이 제자리에서 쉬고, 끝날 때 거리 운동이 지금 운동이다
+    const w = createWod({ wodId: 'emom3' });
+    w.def = Object.freeze({ ...WODS.emom3, movements: Object.freeze([Object.freeze({ ex: 'rowing', target: 50 })]) });
+    w.ex = 'rowing';
+    startWod(w);
+    const b = createBeatBot('exact', { seed: 1 });
+    const atRest = [];
+    let was = false;
+    while (w.phase === 'run') {
+      stepWod(w, b.think(w), DT);
+      if (w.emom.resting && !was) atRest.push(w.rowMeters);
+      was = w.emom.resting;
+    }
+    expect(w.round).toBe(3);
+    expect(atRest).toHaveLength(3);
+    for (let i = 0; i < 3; i += 1) {
+      const got = atRest[i] - (atRest[i - 1] ?? 0);
+      expect(got).toBeGreaterThanOrEqual(50);
+      expect(got).toBeLessThan(60);
+    }
+    expect(w.rowMeters).toBe(atRest[2]); // 쉬다가 3분에 끝날 때 다시 더하지 않는다
+    expect(summarizeWod(w).rowM).toBe(Math.floor(atRest[2]));
   });
 
   it('하나도 못 하면 세 구간 모두 미달이고 3분에 끝난다', () => {
@@ -204,6 +303,21 @@ describe('EMOM(1분마다, STEP 26)', () => {
     expect(w.emom.resting).toBe(true);
     expect(emomInfo(w).left).toBeCloseTo(60 - w.clock.t, 6);
     expect(w.clock.t).toBeGreaterThan(t0);
+  });
+
+  it('쉬는 동안에는 누르든 안 누르든 박 판정(놓침 포함)이 하나도 늘지 않는다, 마지막 1분도 같다(STEP 26-1)', () => {
+    for (const interval of [0, 2]) {
+      const w = runWod('emom3', { until: (x) => x.emom.interval === interval && x.emom.resting });
+      const judged = cmdTotals(w);
+      const reps = { ...w.reps };
+      const points = w.points;
+      const end = (interval + 1) * 60 - 0.5;
+      for (let i = 0; w.phase === 'run' && w.clock.t < end; i += 1) stepWod(w, i % 7 < 3, DT);
+      expect(w.emom.resting).toBe(true);
+      expect(cmdTotals(w)).toEqual(judged);
+      expect(w.reps).toEqual(reps);
+      expect(w.points).toBe(points);
+    }
   });
 
   it('구간 경계는 게임 시간 60초에서 정확히 넘어가고, 성공 뒤 새 구간은 첫 운동부터 시작한다', () => {
@@ -240,6 +354,8 @@ describe('EMOM(1분마다, STEP 26)', () => {
     expect(w.result.completed).toBe(false);
     expect(wodScore(w)).toMatchObject({ rounds: 2, text: '2/3 성공' });
     expect(w.reps.deadlift).toBe(3 + 12); // 미달 구간에서 한 3회도 운동 횟수에는 남는다
+    expect(w.result.timeSec).toBe(180); // 앞 구간 미달 뒤 마지막을 해내도 3분에 끝난다(STEP 26-1)
+    expect(w.round + w.emom.misses).toBe(3);
   });
 
   it('한 걸음이 여러 구간을 건너뛰어도 건너뛴 구간을 미달로 센다', () => {
@@ -339,15 +455,45 @@ describe('짧은 판 보상 보정(STEP 26)', () => {
     }
   });
 
-  it('그 WOD 를 처음 하는 판은 보정 없이 예전 공식 그대로다(첫날 첫 WOD 와 온보딩 보상 보존)', () => {
-    for (const id of ['first1', 'tap12', 'emom3']) {
-      const w = runWod(id, { bot: 'human' });
-      const s = summarizeWod(w);
-      const plain = { ...s };
-      delete plain.lenMul;
-      delete plain.pointMul;
-      expect(computeReward({ ...s, firstRun: true })).toEqual(computeReward({ ...plain, firstRun: true }));
-      expect(computeReward(s).yen).toBeLessThan(computeReward(plain).yen);
+  it('first1 의 첫 판만 배율 없이 예전 공식 그대로다(첫날 온보딩 보상 보존, STEP 26-1)', () => {
+    const w = runWod('first1', { bot: 'human' });
+    const s = summarizeWod(w);
+    expect(s.onboarding).toBe(true);
+    const plain = { ...s };
+    delete plain.lenMul;
+    delete plain.pointMul;
+    expect(computeReward({ ...s, firstRun: true })).toEqual(computeReward({ ...plain, firstRun: true }));
+    // 되풀이 판은 줄인다(STEP 26 에서 승인된 first1 되풀이 축소)
+    expect(computeReward(s).yen).toBeLessThan(computeReward(plain).yen);
+  });
+
+  it('mix2 와 새 8종은 첫 판에도 길이와 점수 속도 배율을 쓰고, 첫 판 보너스 3000원과 200 XP 만 따로 더한다(STEP 26-1)', () => {
+    for (const id of [...NEW_WODS, 'mix2']) {
+      const s = summarizeWod(runWod(id, { bot: 'human' }));
+      expect(s.onboarding, id).toBeUndefined();
+      const first = computeReward({ ...s, firstRun: true });
+      const repeat = computeReward(s);
+      const { firstRun: yenBonus, ...yenRest } = first.parts.yen;
+      const { firstRun: xpBonus, ...xpRest } = first.parts.xp;
+      expect(yenBonus, id).toBe(3000);
+      expect(xpBonus, id).toBe(200);
+      expect(yenRest, id).toEqual(repeat.parts.yen);
+      expect(xpRest, id).toEqual(repeat.parts.xp);
+      // 되풀이 판이 바닥(최소 보상)이어도 첫 판은 그 위에 보너스만큼만 더 받는다
+      expect(first.yen, id).toBeLessThanOrEqual(repeat.yen + 3000);
+      expect(first.xp, id).toBeLessThanOrEqual(repeat.xp + 200);
+      expect(first.yen, id).toBeGreaterThan(3000);
+    }
+  });
+
+  it('12분 정식 판의 첫 판과 되풀이 판은 예전과 같다(배율 1, 첫 판은 보너스만 더)', () => {
+    for (const id of ['amrap12', 'intro5', 'fortime3', 'sprint8', 'fortime5', 'chipper']) {
+      const s = summarizeWod(runWod(id, { bot: 'human' }));
+      expect(s.onboarding).toBeUndefined();
+      const first = computeReward({ ...s, firstRun: true });
+      const repeat = computeReward(s);
+      expect(first.yen - repeat.yen, id).toBe(3000);
+      expect(first.xp - repeat.xp, id).toBe(200);
     }
   });
 

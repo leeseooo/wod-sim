@@ -62,6 +62,46 @@ describe('첫 도전 판별(STEP 21-3)', () => {
     expect(isFirstRun(createLog(), undefined)).toBe(true);
     expect(isFirstRun({ entries: [] }, 'x')).toBe(true);
   });
+
+  // main.js 의 정산 흐름 그대로: 일지로 첫 판을 가른 뒤 settleOnce 로 한 번만 정산한다
+  const settleFirst = (wallet, log, runId, w) => {
+    const base = summarizeWod(w);
+    const summary = base && isFirstRun(log, w.def.id) ? { ...base, firstRun: true } : base;
+    return settleOnce(wallet, log, runId, summary, ({ wallet: next, reward }) =>
+      entryFromWod(w, { runId, at: 1000, totalLb: 135, reward, level: next.level }),
+    );
+  };
+
+  it('첫 판 보너스는 WOD 마다 한 번이다: 포기, 시간 제한, 다시 정산, 저장 뒤 다시 열기(STEP 26-1)', () => {
+    // 포기한 판은 끝나지 않아 요약이 없다. 정산하지 않고 보너스도 쓰지 않는다
+    const aborted = createWod({ wodId: 'tap12' });
+    startWod(aborted);
+    stepWod(aborted, false, 1);
+    expect(summarizeWod(aborted)).toBeNull();
+    expect(settleFirst(createWallet(), createLog(), 'r0', aborted).ok).toBe(false);
+    // 연타 봇은 렙을 못 해 시간 제한(CAP)에 걸린다. 끝난 판이라 첫 판 보너스를 받고 일지에 남는다
+    const cap = playOut({ wodId: 'tap12', bot: 'mash' });
+    expect(cap.result.completed).toBe(false);
+    const a = settleFirst(createWallet(), createLog(), 'r1', cap);
+    expect(a.ok).toBe(true);
+    expect(a.reward.parts.yen.firstRun).toBe(3000);
+    expect(a.reward.parts.xp.firstRun).toBe(200);
+    // 같은 판을 다시 정산해도(다시 정산, 다시 하기) 두 번 받지 않는다
+    expect(settleFirst(a.wallet, a.log, 'r1', cap)).toMatchObject({ ok: false, reason: 'duplicate' });
+    // 저장했다가 다시 열어도 일지가 남아 있으니 다음 판은 첫 판이 아니다
+    const st = memStorage();
+    saveLog(st, a.log);
+    saveWallet(st, a.wallet);
+    const log2 = loadLog(st);
+    const wallet2 = loadWallet(st);
+    expect(isFirstRun(log2, 'tap12')).toBe(false);
+    const b = settleFirst(wallet2, log2, 'r2', playOut({ wodId: 'tap12', bot: 'human' }));
+    expect(b.ok).toBe(true);
+    expect(b.reward.parts.yen.firstRun).toBeUndefined();
+    expect(b.reward.parts.xp.firstRun).toBeUndefined();
+    expect(b.reward.yen).toBeLessThan(3000);
+    expect(b.wallet.yen - wallet2.yen).toBe(b.reward.yen);
+  });
 });
 
 describe('기록 비교', () => {

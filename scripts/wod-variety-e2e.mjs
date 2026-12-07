@@ -4,8 +4,8 @@
 //  2) 패드 Back 으로도 같은 순서로 돈다
 //  3) 배속 한도: 한도를 넘게 고르면 실제로 도는 배속과 그 이유가 시작 화면에 보인다
 //  4) 8종 모두 시작 → 결과 → 보상이 한 번만 정산된다(다시 정산, 다시 하기로 두 번 받지 않는다)
-//  5) EMOM: 라운드 자리에 MIN 이 보이고, 구간을 끝내면 쉬라는 안내가 뜨고, 결과가 n/3 성공이다
-//  6) 시간 제한(CAP)에 걸린 판도 한 번만 정산된다. 같은 판을 되풀이하면 보상이 훨씬 적다
+//  5) EMOM: 라운드 자리에 MIN 이 보이고, 구간을 끝내면 쉬라는 안내가 뜨고, 마지막 1분도 쉰 뒤 3분(180초)에 끝나 결과가 n/3 성공이다(STEP 26-1)
+//  6) 시간 제한(CAP)에 걸린 판도 한 번만 정산된다. 같은 판을 되풀이하면(새로 고침해 다시 열어도) 첫 판 보너스가 없다(STEP 26-1)
 //  7) 기록 판 포기(R 두 번)는 정산하지 않는다
 // --shots 를 주면 화면을 그 폴더에 남긴다(문서용은 local/ 데이터가 없는 서버에서 찍는다).
 // 봇이 누른 결과는 진행과 보상 검증일 뿐이다. 재미와 손맛은 사람이 판단한다.
@@ -173,7 +173,7 @@ async function checkSettledOnce(label, w0, n0) {
 
 // 4), 5) 8종 시작 → 결과 → 보상
 const table = [];
-const firstGain = {}; // 처음 하는 판은 첫 판 보너스가 붙고 짧은 판 배율을 안 쓴다
+const firstGain = {}; // 처음 하는 판은 첫 판 보너스(3000원, 200 XP)가 붙는다. 짧은 판 배율은 첫 판에도 쓴다(STEP 26-1)
 for (const id of NEW_WODS) {
   await page.evaluate(() => window.__wodSim.restart());
   assert.equal(await page.evaluate((x) => window.__wodSim.setWod(x), id), true);
@@ -183,6 +183,7 @@ for (const id of NEW_WODS) {
   await page.evaluate(() => window.__wodSim.start());
   assert.equal((await state()).phase, 'run');
   let restSeen = '';
+  let lastRestSeen = '';
   let minSeen = '';
   const s = await playOut('human', async (st) => {
     if (id !== 'emom3' || st.phase !== 'run') return;
@@ -192,18 +193,26 @@ for (const id of NEW_WODS) {
       restSeen = cue;
       await shot('emom-rest.png');
     }
+    // 마지막 구간을 끝내도 바로 끝나지 않고 남은 시간을 쉰다(STEP 26-1)
+    if (!lastRestSeen && /마지막 1분이 끝날 때까지 쉬어요/.test(cue)) {
+      lastRestSeen = cue;
+      assert.match(await text('#round'), /^MIN 3 \/ 3$/);
+      await shot('emom-last-rest.png');
+    }
   });
   assert.equal(s.result.completed, WODS[id].type === 'amrap' ? false : true, `${id} 완주 여부`);
   await page.waitForSelector('#result:not([hidden])', { timeout: 3000 });
   const reward = await text('#res-reward');
   assert.match(reward, /\d/);
   const r = await checkSettledOnce(id, w0, n0);
-  assert.ok(r.gained > 0, `${id} 보상이 없다`);
+  assert.ok(r.gained > 3000 && r.xp > 200, `${id} 첫 판인데 보너스가 안 붙었다(${r.gained}원 ${r.xp}XP)`);
   assert.equal(r.entry.wodId, id);
   if (id === 'emom3') {
     assert.match(minSeen, /^MIN \d \/ 3$/);
     assert.ok(restSeen, 'EMOM 쉬는 안내가 안 보였다');
+    assert.ok(lastRestSeen, 'EMOM 마지막 1분의 쉬는 안내가 안 보였다');
     assert.equal(s.text, '3/3 성공');
+    assert.ok(Math.abs(s.t - WODS.emom3.timeCapSec) < 0.1, `EMOM 이 ${s.t}초에 끝났다(180초여야 한다)`);
     await shot('result-emom3.png');
   }
   if (id === 'heavy3') await shot('result-heavy3.png');
@@ -218,17 +227,29 @@ for (const id of NEW_WODS) {
 }
 ok('새 WOD 8종', `시작 → 결과 → 보상 한 번(다시 정산 3번, 다시 하기에도 그대로): ${table.join(' | ')}`);
 
-// 4-1) 되풀이 판: 두 번째부터는 첫 판 보너스가 없고 짧은 판 배율이 붙어 훨씬 적다
+// 4-1) 되풀이 판: 저장한 뒤 새로 고침해 다시 열어도 두 번째 판부터는 첫 판 보너스가 없다(STEP 26-1).
+//      첫 판도 짧은 판 배율을 받으니(first1 만 예외) 첫 판과 되풀이 판의 차이는 거의 보너스 3000원이다
 {
-  await page.evaluate(() => window.__wodSim.restart());
+  const wSaved = await wallet();
+  const nSaved = (await log()).length;
+  await page.reload();
+  await page.waitForFunction(() => window.__wodSim, null, { timeout: 15000 });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => window.__wodSim.goto('gym'));
+  await page.waitForSelector('#plates:not([hidden])', { timeout: 5000 });
+  await page.evaluate(() => window.__wodSim.setManual(true));
+  assert.deepEqual(await wallet(), wSaved, '새로 고침 뒤 지갑이 다르다');
+  assert.equal((await log()).length, nSaved, '새로 고침 뒤 일지가 다르다');
   await page.evaluate(() => window.__wodSim.setWod('tap12'));
   const w0 = await wallet();
   const n0 = (await log()).length;
   await page.evaluate(() => window.__wodSim.start());
   const s = await playOut('human');
   const r = await checkSettledOnce('되풀이', w0, n0);
-  assert.ok(r.gained > 0 && r.gained * 4 < firstGain.tap12, `tap12 되풀이 ${r.gained}원이 첫 판 ${firstGain.tap12}원에 비해 크다`);
-  ok('되풀이 보상', `tap12 두 번째 판 ${s.t.toFixed(0)}s ${r.gained}원(첫 판 ${firstGain.tap12}원은 첫 판 보너스 3000원과 배율 면제)`);
+  assert.ok(r.gained > 0 && r.gained < 3000, `tap12 되풀이 ${r.gained}원에 첫 판 보너스가 붙은 것 같다`);
+  assert.ok(r.xp < 200, `tap12 되풀이 ${r.xp}XP 에 첫 판 보너스가 붙은 것 같다`);
+  assert.ok(Math.abs(firstGain.tap12 - r.gained - 3000) < 500, `tap12 첫 판 ${firstGain.tap12}원과 되풀이 ${r.gained}원의 차이가 보너스 3000원과 멀다`);
+  ok('되풀이 보상', `새로 고침 뒤 tap12 두 번째 판 ${s.t.toFixed(0)}s ${r.gained}원 +${r.xp}xp(첫 판 ${firstGain.tap12}원은 되풀이 몫에 첫 판 보너스 3000원을 더한 값)`);
 }
 
 // 6) 시간 제한(CAP): 연타 봇은 렙을 못 해 tap12 가 2분 제한에 걸린다

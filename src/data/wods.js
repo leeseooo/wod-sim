@@ -292,15 +292,17 @@ export const WODS = Object.freeze({
     ]),
     tier: 'normal',
     purpose: '꾸준한 페이스 유지',
-    goal: '1분마다 데드리프트 6번과 버피 4번을 하고 남은 시간은 쉬어요. 세 번 모두 1분 안에 끝내면 성공',
+    goal: '1분마다 데드리프트 6번과 버피 4번을 하고 남은 시간은 쉬어요. 3분 동안 세 번 모두 1분 안에 끝내면 성공',
     needs: '일정한 속도',
-    playSec: Object.freeze([158, 180]),
+    // 마지막 1분도 다 쉬고 3분에 끝난다(STEP 26-1). 봇 다섯 모두 180초
+    playSec: Object.freeze([180, 180]),
     recScale: 1,
     realMin: 10,
     // 1분마다 하고 쉬는 박자가 이 판의 뜻이라 줄이지 않는다(5배면 1분이 실제 12초라 사람 봇도 한 구간을 놓친다)
     maxScale: 1,
-    rewardSec: 154,
-    pointsPerMin: 11.4,
+    // 둘 다 봇 실측이다. 마지막 1분도 쉬고 180초에 끝나게 되어(STEP 26-1) 다시 쟀다(예전 154초, 1분당 11.4점)
+    rewardSec: 180,
+    pointsPerMin: 10,
   }),
   // 일반 2: 무거운 바벨을 적게. 라운드마다 횟수가 준다
   heavy3: Object.freeze({

@@ -446,15 +446,13 @@ function finishExercise(w) {
     endWod(w, true);
     return;
   }
-  // EMOM: 이 구간의 운동을 다 했다. 마지막 구간이면 바로 끝나고, 아니면 다음 구간이 올 때까지 쉰다(입력은 막는다)
+  // EMOM: 이 구간의 운동을 다 했다. 다음 구간이 올 때까지 쉰다(입력은 막는다).
+  // 마지막 구간도 바로 끝나지 않고 남은 시간을 쉰 뒤 시간 제한(emom3 는 180초)에 끝난다(STEP 26-1). 끝내는 일은 emomTick 이 한다
   if (w.emom && last) {
-    if (w.emom.interval >= w.def.rounds - 1) {
-      endWod(w, w.emom.misses === 0, true);
-      return;
-    }
     w.emom.resting = true;
     logEvent(w, 'emomRest', { interval: w.emom.interval });
-    if (order.length === 1) return; // 운동이 하나뿐이면 제자리에서 쉰다
+    // 운동이 하나뿐이거나 마지막 구간이면 제자리에서 쉰다(다음 구간이 없으니 첫 운동으로 걸어갈 까닭이 없다)
+    if (order.length === 1 || w.emom.interval >= w.def.rounds - 1) return;
   }
   w.trans = { left: TUNE.transitionSec, next, round };
   logEvent(w, 'switch', { from: w.ex, to: next });
@@ -466,11 +464,13 @@ function emomTick(w) {
   const sec = w.def.intervalSec;
   const n = w.def.rounds;
   if (w.clock.done) {
-    // 마지막 구간을 다 했으면 finishExercise 가 이미 끝냈다. 여기 왔으면 지금 구간은 쉬는 중이 아니면 미달이고,
-    // 한 걸음이 끝까지 건너뛰어 들어가 보지도 못한 구간도 미달이다
-    if (!w.emom.resting) w.emom.misses += 1;
+    // 시간 제한에서만 끝난다(STEP 26-1). 지금 구간은 쉬는 중(다 했다)이 아니면 미달이고,
+    // 한 걸음이 끝까지 건너뛰어 들어가 보지도 못한 구간도 미달이다. 그래서 성공 구간(round) + 미달 구간 = 구간 수다.
+    // 쉬는 중이면 거리 운동의 거리는 finishExercise 가 이미 쌓았으니 다시 더하지 않는다
+    const rested = w.emom.resting;
+    if (!rested) w.emom.misses += 1;
     w.emom.misses += n - 1 - w.emom.interval;
-    endWod(w, false);
+    endWod(w, w.emom.misses === 0, rested);
     return ['end'];
   }
   const idx = Math.min(n - 1, Math.floor(w.clock.t / sec + 1e-9));

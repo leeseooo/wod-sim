@@ -64,7 +64,7 @@ node scripts/wod-variety-e2e.mjs <주소> [--shots 폴더]  # 새 WOD 8종 고�
 ```
 
 - 화면 점검 스크립트(`scripts/shot.mjs` 등)는 개발 서버를 먼저 띄우고 시스템 Chrome 으로 Playwright 를 돌린다.
-- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 26, 2026-12-07): Vitest 125파일 2274개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 139.4 / late 123.0 / random 131.2 / mash 0(STEP 25-1 에서 데드리프트 들기를 8초 제한으로 놓지 않게 고쳐 human 만 136.8 에서 올랐다, 장부 v1.11. 새 운동 수치는 `exercise-compare` 와 장부 v1.10, 새 WOD 8종 수치는 `wod-variety-compare` 와 장부 v2). 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
+- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 26-1, 2026-12-07): Vitest 125파일 2287개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 139.4 / late 123.0 / random 131.2 / mash 0(STEP 25-1 에서 데드리프트 들기를 8초 제한으로 놓지 않게 고쳐 human 만 136.8 에서 올랐다, 장부 v1.11. 새 운동 수치는 `exercise-compare` 와 장부 v1.10, 새 WOD 8종 수치는 `wod-variety-compare` 와 장부 v2, EMOM 끝나는 규칙과 첫 도전 보상은 장부 v2.1). 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
 
 ## 개인 정보와 배포
 

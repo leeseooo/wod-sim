@@ -100,12 +100,15 @@ export function restAdviceOf(w, scale = 1) {
 }
 
 // EMOM 에서 이 구간을 끝내고 쉬는 동안의 안내(STEP 26). info 는 core/wod.emomInfo. 쉬는 중이 아니면 null.
+// 마지막 구간이면 다음 1분이 없고 판이 시간 제한에 끝나므로 그때까지 쉬라고 한다(STEP 26-1)
 export function emomRestOf(info, scale = 1) {
   if (!info?.resting) return null;
   const left = Math.ceil(info.left - 1e-9);
+  const lastMin = Number.isFinite(info.of) && info.interval >= info.of;
+  const until = lastMin ? '마지막 1분이 끝날 때까지' : '다음 1분이 올 때까지';
   return {
     left,
-    text: `성공! 다음 1분이 올 때까지 쉬어요 ${left}초${realSecText(info.left, scale)}`,
+    text: `성공! ${until} 쉬어요 ${left}초${realSecText(info.left, scale)}`,
     tone: 'rest',
   };
 }

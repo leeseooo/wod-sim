@@ -137,6 +137,7 @@ export function createBeatBot(kind, { seed = 1 } = {}) {
 
 function finish(w, kind, seed) {
   const sc = wodScore(w);
+  const summary = summarizeWod(w);
   return {
     bot: kind,
     seed,
@@ -146,7 +147,8 @@ function finish(w, kind, seed) {
     runScale: runTimeScale(w), // 판이 실제로 돈 배속(고른 배속이 이 판의 한도를 넘으면 한도 안의 배속, STEP 26)
     completed: !!sc.completed,
     misses: w.emom ? w.emom.misses : null, // EMOM 에서 못 끝낸 구간 수(STEP 26)
-    reward: computeReward(summarizeWod(w)), // 첫 판 보너스를 뺀 보상(원, 경험치)
+    reward: computeReward(summary), // 첫 판 보너스를 뺀 보상(원, 경험치)
+    firstReward: computeReward({ ...summary, firstRun: true }), // 그 WOD 를 처음 한 판이라면 받을 보상(첫 판 보너스 포함, STEP 26-1 비교용)
     points: sc.points,
     rounds: sc.rounds,
     text: sc.text,
