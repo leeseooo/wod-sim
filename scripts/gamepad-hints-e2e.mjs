@@ -142,6 +142,7 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   await sleep(500);
   assert.equal(await text('#start-cta'), '스페이스를 눌러 시작');
   assert.deepEqual(await lines('#start-keys'), [
+    '↑ ↓: WOD 목록에서 고르기',
     'W: WOD 바꾸기',
     'R: 처음부터 다시',
     'Esc: 박스에서 나가기',
@@ -210,6 +211,7 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   await sleep(500);
   assert.equal(await text('#start-cta'), 'A 를 눌러 시작');
   assert.deepEqual(await lines('#start-keys'), [
+    '십자키 ↑ ↓: WOD 목록에서 고르기',
     'Back: WOD 바꾸기',
     'X: 처음부터 다시',
     'B: 박스에서 나가기',

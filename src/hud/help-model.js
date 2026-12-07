@@ -2,10 +2,12 @@
 // 키 설명은 main.js 의 keydown 과 같아야 한다. help-model.test.js 가 코드 이름을 한 번씩 확인한다.
 // 키보드 글자와 패드 버튼 이름은 표기(mode)로 바꾼다(core/hints.js). 인수를 생략하면 지금까지의 키보드 글자다.
 import { dirLabel, keyLabel, keyLabelStrict, keyLabels } from '../core/hints.js';
+import { listKeyText } from './box-hint-model.js';
 
 export const HELP_TITLE = '도움말';
 
 // 한 줄: codes 는 누르는 키 코드(DIR 이면 걷기 방향), text 는 하는 일. 글자는 표기(mode)에 맞춰 만든다.
+// keysOf 는 키 표에 없는 글자를 표기에 맞춰 만드는 함수다(WOD 목록의 위아래, STEP 27).
 // 패드 버튼 이름은 여기 적지 않는다. 장면 ctx 에서 그 코드를 보내는 버튼을 core/hints.js 가 PAD_MAPS 에서 찾는다.
 const DIR = 'dir';
 const SECTION_SRC = Object.freeze([
@@ -29,6 +31,7 @@ const SECTION_SRC = Object.freeze([
     ctx: 'gym',
     rows: [
       { codes: ['Space'], text: '와드 시작, 막대와 표시에 맞춰 톡 누르기' },
+      { keysOf: listKeyText, text: 'WOD 목록 펴고 고르기(시작 화면)' },
       { codes: ['KeyW'], text: '다음 WOD 고르기' },
       { codes: ['Digit1', 'Digit2', 'Digit3'], text: '데드리프트, 버피, 로잉 연습' },
       { codes: ['Digit8', 'Digit9', 'Digit0'], sep: ', ', text: '스키에르그, 월볼, 스러스터 연습' },
@@ -92,6 +95,7 @@ export function helpSections(mode = 'keyboard') {
     rows: s.rows.map((r) => ({
       keys:
         r.keys ??
+        r.keysOf?.(mode) ??
         (r.codes === DIR
           ? dirLabel(mode)
           : r.strict

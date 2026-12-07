@@ -428,6 +428,80 @@ body {
   font-size: 13px;
   line-height: 1.5;
 }
+/* STEP 27: 시작 화면 WOD 목록. 펴면 카드를 조금 넓히고 고른 WOD 의 긴 안내 줄을 접어 둔다(목록 아래 한 줄로 대신한다) */
+/* 높이: 원판 패널이 떠 있으면 카드가 위 84px 아래에서 시작한다. 아래 도움말 두 줄(44px)을 가리지 않게 남은 높이에서 뺀다.
+   1280x720 에서는 스크롤 없이 다 들어가게 제목을 접고 줄 간격을 줄인다. 더 낮은 화면은 카드 안에서 스크롤한다 */
+#start.listing .card {
+  max-width: 600px;
+  max-height: calc(100% - 44px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 14px 28px;
+}
+#start.listing h1 {
+  display: none;
+}
+#start.listing .cta {
+  margin: 8px 0 4px;
+  font-size: 20px;
+}
+#start.listing .keys {
+  font-size: 12px;
+  line-height: 1.4;
+}
+#start.listing #start-desc,
+#start.listing #start-wod,
+#start.listing #start-info,
+#start.listing #start-log,
+#start.listing #start-mode,
+#start.listing #start-scale {
+  display: none;
+}
+.wod-list {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-align: left;
+}
+.wod-list .wl-head {
+  margin-bottom: 6px;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.85;
+}
+.wod-list .wl-row {
+  display: grid;
+  grid-template-columns: 8.2em 7.6em 1fr 9.4em;
+  gap: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  line-height: 1.35;
+}
+.wod-list .wl-cols {
+  opacity: 0.55;
+}
+.wod-list .wl-group {
+  margin: 4px 0 1px;
+  padding: 0 8px;
+  font-weight: 700;
+  color: #ffd166;
+}
+.wod-list .wl-row[data-on='1'] {
+  background: rgba(255, 209, 102, 0.18);
+  outline: 1px solid rgba(255, 209, 102, 0.6);
+  font-weight: 700;
+}
+.wod-list .wl-row span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wod-list .wl-detail {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  opacity: 0.85;
+}
 .card .sub.form {
   margin-bottom: 6px;
   font-weight: 700;

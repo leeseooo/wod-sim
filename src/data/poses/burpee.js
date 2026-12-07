@@ -86,10 +86,13 @@ export const PLANK = {
 };
 
 // 가슴이 바닥 가까이 내려간 자세(발과 손은 그대로)
+// hipZ 는 STEP 26-1 까지 -0.14 였다. 그러면 기준 몸(남)은 엉덩이에서 발목 목표까지가 다리 길이의 1.0049 배라
+// 가슴 내리기 0.72 부터 IK 가 다리를 끝까지 펴고 멈췄고, 그 순간 무릎이 한 프레임에 1 cm 튀었다(STEP 27).
+// 발끝을 축으로 몸이 돌면 엉덩이와 발 사이는 플랭크 때(0.994)와 거의 같아야 한다. -0.15 면 0.9937 이다.
 export const CHEST = {
   ...PLANK,
   hipY: 0.2,
-  hipZ: -0.14,
+  hipZ: -0.15,
   pitch: 86.5,
   spine: -4,
   neck: -35,
@@ -283,11 +286,34 @@ export function sampleBurpeeKeys(keys, p) {
   return sampleKeysEased(keys, x);
 }
 
+// 쪼그리기와 플랭크는 둘 다 저절로 넘어가는 단계라 한 동작으로 잇는다(STEP 27).
+// 두 단계를 한 시간 축 tau(쪼그리기 0..1, 플랭크 1..2)에 놓고, 플랭크 동작(발 뒤로 뻗기)을 쪼그리기가
+// KICK_OVERLAP 만큼 남았을 때부터 시작해 tau 2 에 끝낸다. 두 동작은 쪼그린 자세(SQUAT)에서 갈라지는 차이를 더해 겹친다.
+// 플랭크 동작이 0.25 초에서 0.31 초로 길어져 발이 날아가는 동안의 프레임 사이 가속 변화가 한도(0.03 m) 아래로 내려간다.
+// 쪼그리기 끝(tau 1)에서 발은 아직 거의 그대로다(플랭크 동작의 6% 쯤). 손이 바닥에 닿는 것과 발이 뒤로 가기 시작하는 것이 겹친다.
+// 코어는 쪼그리기를 끝낸 걸음의 남은 몫을 버리고 플랭크를 0 부터 세므로, 그 몫(state.lead)을 tau 에 더해 걸음 간격을 고르게 한다.
+export const KICK_OVERLAP = 0.25;
+
+function squatPlankPose(keys, tau) {
+  const squat = sampleBurpeeKeys(keys.squat, Math.min(1, tau));
+  const kick = sampleBurpeeKeys(keys.plank, (tau - (1 - KICK_OVERLAP)) / (1 + KICK_OVERLAP));
+  const base = keys.plank[0];
+  const out = {};
+  for (const k of Object.keys(squat)) out[k] = k === 'p' ? squat.p : squat[k] + kick[k] - base[k];
+  return out;
+}
+
 // 버피 상태 하나에 맞는 포즈 값. 뼈를 모른다(시험하기 쉽게 render 와 나눴다).
-// state: { phase, progress, landing, chestDepth }
+// state: { phase, progress, landing, chestDepth, lead }
 export function burpeePoseAt(state, keys = BURPEE_KEYS) {
   const p = state.progress ?? 0;
   const phase = state.phase in keys ? state.phase : 'stand';
+  const x = Math.min(1, Math.max(0, p));
+  if (phase === 'squat') return { ...squatPlankPose(keys, x), p: x };
+  if (phase === 'plank') {
+    const lead = Number.isFinite(state.lead) ? Math.max(0, state.lead) : 0;
+    return { ...squatPlankPose(keys, 1 + x + lead), p: x };
+  }
   if (phase === 'jump' && state.landing) return sampleBurpeeKeys(keys.land, p);
   if (phase !== 'push') return sampleBurpeeKeys(keys[phase], p);
   // 밀어 올림: 뗀 순간의 깊이(chestDepth)에서 시작해 끝(플랭크)으로 이어 간다

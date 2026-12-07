@@ -55,6 +55,9 @@ export function createWallball() {
     // 받기(catch)를 다 못 하고 앉기로 넘어갔을 때 받는 동작이 어디까지 갔는지(0..1). 판정과 시간에는 안 쓰고
     // 그림만 쓴다: 남은 받는 동작을 앉기 위에 겹쳐 끝까지 이어 그린다(STEP 25-1). 1 이면 다 받은 것이다
     catchP: 1,
+    // 저절로 넘어가는 단계(밀기 끝, 비행 끝, 낙하 끝)에서 코어가 버린 걸음 시간의 합(초). 판정과 시간에는 안 쓰고
+    // 그림만 쓴다: 비행, 낙하, 받기를 이만큼 앞당겨 그려 단계 경계에서 한 프레임 멈칫하지 않게 한다(STEP 27, wallballView)
+    lag: 0,
     power: TUNE.power.ready,
     enteredPhase: null,
   };
@@ -78,11 +81,42 @@ export function fallSecOf(apex) {
   return TUNE.fallSec * Math.sqrt((Math.max(0.05, apex) + TUNE.catchDrop) / (1 + TUNE.catchDrop));
 }
 
+// 이번 걸음(dt 초)에서 진행을 1 까지 채우고 남은 시간(초). sec 는 이 단계를 0 에서 1 까지 채우는 데 드는 시간이다.
+function leftover(before, dt, sec) {
+  return Math.max(0, dt - (1 - before) * sec);
+}
+
 function enter(s, id, events) {
   s.phase = id;
   s.progress = 0;
   s.enteredPhase = id;
   events.push('phaseEnter');
+}
+
+// 그림이 볼 단계와 진행. 코어는 저절로 넘어가는 단계에서 그 걸음의 남은 시간을 버리고 새 단계를 0 부터 센다
+// (판정과 박자는 그대로 둔다). 버린 시간(lag)만큼 비행, 낙하, 받기를 앞당겨 이어 그린다. 앞당긴 받기가 끝까지 가면
+// 받은 자세(공이 가슴, 멈춤)에서 코어가 따라올 때까지 기다린다. 다른 단계와 lag 0 이면 코어 값 그대로다.
+const VIEW_NEXT = { flight: 'fall', fall: 'catch' };
+export function wallballView(s) {
+  let phase = s.phase;
+  let progress = Math.min(1, Math.max(0, s.progress ?? 0));
+  let t = Number.isFinite(s.lag) ? Math.max(0, s.lag) : 0;
+  while (t > 0 && (phase === 'flight' || phase === 'fall' || phase === 'catch')) {
+    const sec = phase === 'flight' ? flightSecOf(s.apex) : phase === 'fall' ? fallSecOf(s.apex) : TUNE.catchSec;
+    const left = (1 - progress) * sec;
+    if (t < left) {
+      progress += t / sec;
+      t = 0;
+    } else if (phase === 'catch') {
+      progress = 1;
+      t = 0;
+    } else {
+      t -= left;
+      phase = VIEW_NEXT[phase];
+      progress = 0;
+    }
+  }
+  return { phase, progress };
 }
 
 // 한 걸음. 돌려주는 값은 이번 걸음에 생긴 사건 목록:
@@ -103,21 +137,27 @@ export function stepWallball(s, input, dt) {
     if (s.phase === 'catch') s.progress = Math.min(1, s.progress + dt / TUNE.catchSec);
     // 받는 중에도 누르면 그대로 다음 스쿼트로 이어진다(받으면서 앉기)
     if (press && !s.needRelease) {
-      s.catchP = s.phase === 'catch' ? s.progress : 1;
+      // 받다 만 진행도는 그림이 보던 받기 진행이다(앞당긴 lag 까지 넣는다)
+      s.catchP = s.phase === 'catch' ? wallballView(s).progress : 1;
+      s.lag = 0;
       enter(s, 'squat', events);
     } else if (s.phase === 'catch' && s.progress >= 1) {
+      s.lag = 0;
       enter(s, 'ready', events);
     }
   } else if (s.phase === 'squat' || s.phase === 'drive') {
     if (!press) {
       // 던지기 전에 놓으면 공을 안은 채 그냥 일어선다(렙도 노렙도 아니다)
+      s.lag = 0;
       enter(s, 'ready', events);
     } else if (s.phase === 'squat') {
       s.progress = Math.min(1, s.progress + dt / (TUNE.squatSec * mul));
       if (s.progress >= 1) enter(s, 'drive', events);
     } else {
+      const before = s.progress;
       s.progress = Math.min(1, s.progress + (dt / (TUNE.driveSec * mul)) * damp);
       if (s.progress >= 1) {
+        s.lag = leftover(before, dt, (TUNE.driveSec * mul) / damp);
         s.reach = forceMixOf(lim) / TUNE.need;
         s.hit = s.reach >= 1;
         s.apex = Math.min(s.reach, 1 + TUNE.over);
@@ -127,8 +167,11 @@ export function stepWallball(s, input, dt) {
       }
     }
   } else if (s.phase === 'flight') {
-    s.progress = Math.min(1, s.progress + dt / flightSecOf(s.apex));
+    const before = s.progress;
+    const sec = flightSecOf(s.apex);
+    s.progress = Math.min(1, s.progress + dt / sec);
     if (s.progress >= 1) {
+      s.lag += leftover(before, dt, sec);
       if (s.hit) {
         s.reps += 1;
         s.lastMiss = null;
@@ -141,8 +184,11 @@ export function stepWallball(s, input, dt) {
       enter(s, 'fall', events);
     }
   } else if (s.phase === 'fall') {
-    s.progress = Math.min(1, s.progress + dt / fallSecOf(s.apex));
+    const before = s.progress;
+    const sec = fallSecOf(s.apex);
+    s.progress = Math.min(1, s.progress + dt / sec);
     if (s.progress >= 1) {
+      s.lag += leftover(before, dt, sec);
       events.push('catch');
       enter(s, 'catch', events);
     }

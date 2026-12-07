@@ -1,9 +1,11 @@
 import { Bone, Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createBurpee, stepBurpee } from '../core/burpee.js';
-import { BURPEE_KEYS, STAND, burpeePoseAt, sampleBurpeeKeys } from '../data/poses/burpee.js';
+import { limitsAt } from '../core/stamina.js';
+import { BURPEE_KEYS, KICK_OVERLAP, STAND, burpeePoseAt, sampleBurpeeKeys } from '../data/poses/burpee.js';
 import { SOFT_CAP, SOFT_START, applyBurpee, easeArmTarget } from './pose-burpee.js';
 import { SLUMP_NECK, SLUMP_SPINE, createRig, fatigueSlump, uprightOf } from './pose.js';
+import { makeRig as makeBodyRig } from './rig-fixture.js';
 
 const PHASES = ['stand', 'squat', 'plank', 'chest', 'push', 'tuck', 'jump'];
 const FIELDS = Object.keys(STAND);
@@ -238,9 +240,35 @@ describe('버피 포즈 표 값 범위', () => {
     const stand = burpeePoseAt(at('stand', 0));
     expect(stand.toe).toBeCloseTo(0, 6);
     expect(stand.ballY).toBeCloseTo(0.02, 6);
+    // 쪼그린 자세(키) 자체는 발볼이 바닥에 그대로 있다
+    const key = BURPEE_KEYS.squat.at(-1);
+    expect(key.toe).toBeLessThanOrEqual(25);
+    expect(key.ballY).toBeCloseTo(0.02, 6);
+    // 그려지는 쪼그리기 끝은 발 뻗기가 막 시작된 자리라(STEP 27, KICK_OVERLAP) 발볼이 0.1 mm 안에서만 뜬다
     const squat = burpeePoseAt(at('squat', 1));
     expect(squat.toe).toBeLessThanOrEqual(25);
-    expect(squat.ballY).toBeCloseTo(0.02, 6);
+    expect(squat.ballY).toBeGreaterThanOrEqual(0.02 - 1e-6);
+    expect(squat.ballY).toBeLessThanOrEqual(0.0201);
+  });
+
+  it('쪼그리기와 플랭크는 한 동작으로 이어진다: 쪼그리기 끝과 플랭크 시작이 같은 자세고, 남은 몫(lead)만큼 앞선다(STEP 27)', () => {
+    const end = burpeePoseAt(at('squat', 1));
+    const start = burpeePoseAt(at('plank', 0));
+    expectSame(start, end);
+    // lead 는 플랭크 진행을 그만큼 앞당긴 것과 같다
+    expectSame(burpeePoseAt(at('plank', 0.3, { lead: 0.05 })), burpeePoseAt(at('plank', 0.35)));
+    // 발 뻗기는 쪼그리기가 KICK_OVERLAP 만큼 남았을 때 시작한다. 그 전에는 쪼그리기 키만 따른다
+    const before = burpeePoseAt(at('squat', 1 - KICK_OVERLAP - 0.01));
+    const only = sampleBurpeeKeys(BURPEE_KEYS.squat, 1 - KICK_OVERLAP - 0.01);
+    for (const k of Object.keys(only)) if (k !== 'p') expect(before[k], k).toBeCloseTo(only[k], 9);
+    // 쪼그리기 끝에서 발 뻗기는 아직 10% 아래다(손이 닿기 전에 발이 먼저 날아가지 않는다)
+    const sq = BURPEE_KEYS.plank[0];
+    const pl = BURPEE_KEYS.plank.at(-1);
+    expect(Math.abs(end.ballZ - sq.ballZ)).toBeLessThan(0.1 * Math.abs(pl.ballZ - sq.ballZ));
+    // 엉덩이 앞뒤(hipZ)는 플랭크 키 안에서 -0.2 -> -0.21 -> -0.185 로 오가서 끝 차이의 비율은 뜻이 없다. 거리로 본다(5 mm 아래)
+    expect(Math.abs(end.hipZ - sq.hipZ)).toBeLessThan(0.005);
+    // 플랭크 끝은 플랭크 키 그대로다(lead 가 있어도 넘치지 않는다)
+    expectSame(burpeePoseAt(at('plank', 1, { lead: 0.08 })), { ...pl, p: 1 });
   });
 
   it('플랭크에서는 발끝으로 서고(toe 40도 이상) 손은 바닥에 평평하다', () => {
@@ -549,7 +577,7 @@ describe('버피 한 사이클을 60fps 로 돌린 이어짐(맨 뼈대)', () =>
       else if (s.phase === 'tuck') press = s.progress >= 1;
       else if (s.phase === 'jump') press = !s.landing;
       stepBurpee(s, { press, fatigue }, DT);
-      applyBurpee(m.rig, { phase: s.phase, progress: s.progress, landing: s.landing, chestDepth: s.chestDepth }, { fatigue });
+      applyBurpee(m.rig, { phase: s.phase, progress: s.progress, landing: s.landing, chestDepth: s.chestDepth, lead: s.lead }, { fatigue });
       m.scene.updateMatrixWorld(true);
       const row = { ph: s.phase + (s.landing ? '-land' : '') };
       for (const b of BONES) row[b] = m.rig.bones[b].getWorldPosition(new Vector3());
@@ -567,10 +595,11 @@ describe('버피 한 사이클을 60fps 로 돌린 이어짐(맨 뼈대)', () =>
     return { worst, reps: s.reps };
   }
 
-  // 한계 0.036 m: 이 게임에서 가장 빠른 동작(버피 점프의 팔 휘두르기)이 매끈할 때 0.012 쯤이고, 그 3배다.
-  // plank 는 발이 1 m 가까이 13~15프레임에 날아가서 아무리 매끈해도 0.02~0.03 아래로는 못 내려간다. 맨 뼈대에서는 0.031 이 나온다.
+  // 한계 0.03 m: 게임 화면 점검(pose-continuity)의 한도와 같다.
+  // STEP 26-1 까지는 0.036 이었다. plank 는 발이 1 m 가까이 13~15프레임에 날아가 맨 뼈대에서 0.031 이 나왔다.
+  // STEP 27 에서 발 뻗기를 쪼그리기 끝에 겹쳐(KICK_OVERLAP) 0.018 로 내려서 0.03 으로 조였다(지금 가장 큰 단계는 tuck 0.028).
   // 옛 자세는 plank 시작에서 0.27~0.54 로 튀었다. 이 시험은 그때로 되돌아가는 것을 막는다.
-  const LIMIT = 0.036;
+  const LIMIT = 0.03;
 
   it('피로가 없을 때 모든 단계에서 프레임 사이 가속이 한계를 넘지 않는다', () => {
     const { worst, reps } = run(0);
@@ -583,4 +612,60 @@ describe('버피 한 사이클을 60fps 로 돌린 이어짐(맨 뼈대)', () =>
     const { worst } = run(1);
     for (const [ph, v] of Object.entries(worst)) expect(v, ph).toBeLessThan(LIMIT);
   });
+});
+
+// STEP 27: 캐릭터 뼈대(남, 여)로 빠른 몸(최소 시간 배율 1/q, q 는 1.21 까지 오른다)에서도 바닥 동작이 이어지는지 본다.
+// 위의 맨 뼈대 시험은 q=1 하나다. 플랭크(발 뻗기)는 STEP 26-1 까지 남 0.041, 여 0.041 이었다(q=1.21).
+// 가슴 내리기는 남자만 엉덩이에서 발목 목표까지가 다리 길이를 넘어(1.0049 배) IK 가 다리를 끝까지 펴고 멈췄고
+// q=1.1 에서 0.038 이 나왔다(CHEST 의 hipZ 를 -0.14 에서 -0.15 로 고쳤다).
+// 터크(tuck)와 점프 착지는 q 가 1.1 을 넘으면 0.04 를 넘는다. STEP 27 에서 고치지 않은 빚이라 이 시험에 넣지 않는다
+// (위 시험이 q=1 에서 모든 단계를 0.03 으로 본다).
+describe('빠른 몸에서도 바닥 동작이 이어지고 다리가 끝까지 펴져 멈추지 않는다(캐릭터 뼈대, STEP 27)', () => {
+  const BONES = ['hand_l', 'hand_r', 'lowerarm_l', 'upperarm_l', 'calf_l', 'foot_l', 'foot_r', 'pelvis', 'spine_03', 'Head'];
+  const PHASES = ['squat', 'plank', 'chest', 'push'];
+  const press = (s) => (s.phase === 'chest' ? s.progress < 1 : s.phase === 'push' ? false : !(s.phase === 'jump' && s.landing) && !s.needRelease);
+
+  function run(sex, q) {
+    const m = makeBodyRig(sex);
+    const b = m.rig.bones;
+    const s = createBurpee();
+    const limits = { ...limitsAt(0, 0), minTimeMul: 1 / q };
+    const rows = [];
+    let reach = 0;
+    for (let i = 0; i < 600; i += 1) {
+      stepBurpee(s, { press: press(s), limits }, 1 / 60);
+      applyBurpee(m.rig, s);
+      m.scene.updateMatrixWorld(true);
+      // 발을 뒤로 뻗고 엎드린 단계에서 다리가 얼마나 펴졌는지(엉덩이에서 발목까지 / 허벅지와 종아리 길이의 합)
+      if (s.phase === 'chest' || s.phase === 'push' || (s.phase === 'plank' && s.progress > 0.9)) {
+        const A = b.thigh_l.getWorldPosition(new Vector3());
+        const B = b.calf_l.getWorldPosition(new Vector3());
+        const C = b.foot_l.getWorldPosition(new Vector3());
+        reach = Math.max(reach, A.distanceTo(C) / (A.distanceTo(B) + B.distanceTo(C)));
+      }
+      const row = { ph: s.phase };
+      for (const n of BONES) row[n] = m.at(n).toArray();
+      rows.push(row);
+    }
+    const worst = {};
+    for (let i = 1; i < rows.length - 2; i += 1) {
+      const ph = rows[i].ph;
+      if (!PHASES.includes(ph)) continue;
+      for (const n of BONES) {
+        const [a, c, d, e] = [rows[i - 1][n], rows[i][n], rows[i + 1][n], rows[i + 2][n]];
+        worst[ph] = Math.max(worst[ph] ?? 0, Math.hypot(...[0, 1, 2].map((k) => e[k] - 3 * d[k] + 3 * c[k] - a[k])));
+      }
+    }
+    return { worst, reach };
+  }
+
+  for (const sex of ['male', 'female'])
+    for (const q of [1, 1.1, 1.21])
+      it(`${sex} q=${q}: 쪼그리기, 플랭크, 가슴, 팔굽혀가 0.03 m 아래고 엎드린 동안 다리가 끝까지 펴지지 않는다`, () => {
+        const { worst, reach } = run(sex, q);
+        expect(Object.keys(worst).sort()).toEqual([...PHASES].sort());
+        for (const [ph, v] of Object.entries(worst)) expect(v, ph).toBeLessThan(0.03);
+        // IK 가 끝까지 펴고 멈추면 0.9999 다(고치기 전 남자의 가슴 내리기). 지금은 남 0.9944, 여 0.9897 이다
+        expect(reach).toBeLessThan(0.996);
+      });
 });

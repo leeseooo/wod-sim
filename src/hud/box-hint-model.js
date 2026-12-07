@@ -48,8 +48,16 @@ export function exerciseTip(ex, modeKey, mode = 'keyboard') {
   }
 }
 
+// 시작 화면 WOD 목록을 펴고 고르는 키(STEP 27). 박스 장면의 패드는 십자키 위아래(왼쪽 스틱 위아래도 같다)가 방향키를 보낸다
+export const listKeyText = (mode = 'keyboard') => (mode === 'pad' ? '십자키 ↑ ↓' : '↑ ↓');
+
+// 목록을 폈을 때 맨 위 한 줄
+export const listHeadText = (mode = 'keyboard') =>
+  `WOD 목록: ${listKeyText(mode)} 로 고르고 ${mode === 'pad' ? withRo(k('Space', mode)) : '스페이스로'} 시작`;
+
 // 시작 화면 아래 키 안내(여러 줄)
 export const startKeyLines = (mode = 'keyboard') => [
+  `${listKeyText(mode)}: WOD 목록에서 고르기`,
   `${k('KeyW', mode)}: WOD 바꾸기`,
   `${k('KeyR', mode)}: 처음부터 다시`,
   `${k('Escape', mode)}: 박스에서 나가기`,

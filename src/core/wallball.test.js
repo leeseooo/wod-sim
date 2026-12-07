@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWallball, fallSecOf, flightSecOf, stepWallball, TUNE } from './wallball.js';
+import { createWallball, fallSecOf, flightSecOf, stepWallball, TUNE, wallballView } from './wallball.js';
 import { limitsAt } from './stamina.js';
 
 const DT = 1 / 60;
@@ -139,7 +139,10 @@ describe('wallball: 받으면서 앉기', () => {
     }
     expect(s.phase).toBe('catch');
     for (let i = 0; i < 4; i += 1) stepWallball(s, { press: false }, DT);
-    const at = s.progress + DT / TUNE.catchSec; // 누르는 프레임에도 받기가 한 프레임 간다
+    // 누르는 프레임에도 받기가 한 프레임 간다. 받다 만 진행도는 그림이 보던 받기 진행이라 앞당긴 lag(STEP 27)도 더한다
+    expect(s.lag).toBeGreaterThan(0);
+    expect(s.lag).toBeLessThan(3 * DT);
+    const at = s.progress + (DT + s.lag) / TUNE.catchSec;
     stepWallball(s, { press: true }, DT);
     expect(s.phase).toBe('squat');
     expect(s.catchP).toBeCloseTo(at, 9);
@@ -168,8 +171,87 @@ describe('wallball: 받으면서 앉기', () => {
       stepWallball(a, { press: press(a) }, DT);
       stepWallball(b, { press: press(b) }, DT);
       b.catchP = 1; // 그림 값을 지워도
+      b.lag = 0;
       expect([b.phase, b.progress, b.reps, b.noReps]).toEqual([a.phase, a.progress, a.reps, a.noReps]);
     }
     expect(a.reps).toBeGreaterThan(4);
+  });
+});
+
+// STEP 27: 코어는 밀기 끝, 비행 끝, 낙하 끝에서 그 걸음의 남은 시간을 버리고 새 단계를 0 부터 센다.
+// 버린 시간(lag)은 그림만 쓴다. 그림이 보는 단계와 진행은 공을 놓은 실제 순간부터 흐른 시간과 맞아야 한다.
+describe('wallball: 단계 경계에서 버린 시간(lag)', () => {
+  // 그림이 보는 상태를 공을 놓은 뒤 흐른 초로 바꾼다(받기가 끝까지 가면 그 뒤는 멈춤)
+  const viewSec = (s) => {
+    const v = wallballView(s);
+    const fl = flightSecOf(s.apex);
+    const fa = fallSecOf(s.apex);
+    if (v.phase === 'flight') return v.progress * fl;
+    if (v.phase === 'fall') return fl + v.progress * fa;
+    return fl + fa + v.progress * TUNE.catchSec;
+  };
+  const DTS = [1 / 60, 1 / 30, 1 / 144, 0.0213];
+  for (const dt of DTS) {
+    it(`걸음 ${dt.toFixed(4)} 초: 비행, 낙하, 받기를 그림은 실제 시간대로 잇는다`, () => {
+      const s = createWallball();
+      let t = 0;
+      let thrownAt = null;
+      let checked = 0;
+      for (let i = 0; i < Math.round(4 / dt); i += 1) {
+        if (thrownAt !== null && s.phase === 'ready') break;
+        const before = s.progress;
+        const was = s.phase;
+        stepWallball(s, { press: s.phase === 'ready' || s.phase === 'squat' || s.phase === 'drive' }, dt);
+        t += dt;
+        if (was === 'drive' && s.phase === 'flight') {
+          // 밀기를 1 까지 채운 순간: 걸음 시작 + (1 - before) 만큼의 시간
+          const sec = (dt - s.lag) / (1 - before);
+          thrownAt = t - dt + (1 - before) * sec;
+          expect(s.lag).toBeGreaterThanOrEqual(0);
+          expect(s.lag).toBeLessThan(dt + 1e-12);
+        }
+        if (thrownAt === null || s.phase === 'ready') continue;
+        const real = t - thrownAt;
+        const end = flightSecOf(s.apex) + fallSecOf(s.apex) + TUNE.catchSec;
+        expect(viewSec(s)).toBeCloseTo(Math.min(real, end), 9);
+        checked += 1;
+      }
+      expect(checked).toBeGreaterThan(5);
+      expect(s.phase).toBe('ready');
+      expect(s.lag).toBe(0);
+    });
+  }
+
+  it('lag 이 0 이면 그림은 코어 값 그대로이고, 다른 단계는 lag 을 보지 않는다', () => {
+    for (const phase of ['ready', 'squat', 'drive', 'flight', 'fall', 'catch'])
+      expect(wallballView({ phase, progress: 0.37, apex: 1, lag: 0 })).toEqual({ phase, progress: 0.37 });
+    for (const phase of ['ready', 'squat', 'drive'])
+      expect(wallballView({ phase, progress: 0.37, apex: 1, lag: 0.05 })).toEqual({ phase, progress: 0.37 });
+  });
+
+  it('앞당긴 진행이 단계 끝을 넘으면 다음 단계로, 받기 끝은 넘지 않는다', () => {
+    const fl = flightSecOf(1);
+    const fa = fallSecOf(1);
+    const a = wallballView({ phase: 'flight', progress: 0.9, apex: 1, lag: 0.1 * fl + 0.25 * fa });
+    expect(a.phase).toBe('fall');
+    expect(a.progress).toBeCloseTo(0.25, 9);
+    const b = wallballView({ phase: 'fall', progress: 0.99, apex: 1, lag: 0.01 * fa + 0.5 * TUNE.catchSec });
+    expect(b.phase).toBe('catch');
+    expect(b.progress).toBeCloseTo(0.5, 9);
+    expect(wallballView({ phase: 'catch', progress: 0.95, apex: 1, lag: 1 })).toEqual({ phase: 'catch', progress: 1 });
+  });
+
+  it('던지기 전에 놓거나 새로 앉으면 lag 이 0 이다', () => {
+    const s = createWallball();
+    for (let i = 0; i < 60 * 4 && s.phase !== 'catch'; i += 1)
+      stepWallball(s, { press: s.phase === 'ready' || s.phase === 'squat' || s.phase === 'drive' }, DT);
+    expect(s.lag).toBeGreaterThan(0);
+    stepWallball(s, { press: true }, DT);
+    expect(s.phase).toBe('squat');
+    expect(s.lag).toBe(0);
+    for (let i = 0; i < 40 && s.phase !== 'drive'; i += 1) stepWallball(s, { press: true }, DT);
+    stepWallball(s, { press: false }, DT);
+    expect(s.phase).toBe('ready');
+    expect(s.lag).toBe(0);
   });
 });

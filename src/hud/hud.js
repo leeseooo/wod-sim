@@ -4,6 +4,7 @@ import { callText, comboText, hudModel, noteReason, noteText } from './model.js'
 import { noRepReasonOf } from './workout-ux-model.js';
 import { speak } from './voice.js';
 import {
+  listHeadText,
   practiceKeys,
   resultCtaText,
   resultKeyLines,
@@ -47,6 +48,7 @@ export function createHud() {
     startDesc: $('start-desc'),
     startWod: $('start-wod'),
     startInfo: $('start-info'), // STEP 26: 난이도, 예상 시간, 쉬운 목표, 필요한 능력
+    startList: $('start-list'), // STEP 27: WOD 목록(위아래로 펴고 고른다)
     result: $('result'),
     resScore: $('res-score'),
     resRounds: $('res-rounds'),
@@ -124,7 +126,59 @@ export function createHud() {
     });
   }
 
+  // WOD 목록(STEP 27). list 는 wod-list-model 의 wodListModel 값이고 null 이면 접는다.
+  // 고른 줄이나 배속, 표기가 바뀔 때만 다시 그린다(매 프레임 불려도 DOM 을 건드리지 않는다)
+  let listKey = null;
+  function paintWodList(list) {
+    const box = el.startList;
+    if (!box) return;
+    const open = !!list;
+    el.start.classList.toggle('listing', open);
+    box.hidden = !open;
+    if (!open) {
+      listKey = null;
+      return;
+    }
+    const mode = getHintMode();
+    const key = `${list.key}|${mode}`;
+    if (key === listKey) return;
+    listKey = key;
+    const div = (cls, text) => {
+      const d = document.createElement('div');
+      d.className = cls;
+      if (text != null) d.textContent = text;
+      return d;
+    };
+    const row = (cells, cls = 'wl-row') => {
+      const r = div(cls);
+      for (const c of cells) {
+        const sp = document.createElement('span');
+        sp.textContent = c;
+        sp.title = c; // 칸이 좁아 잘려도 마우스를 올리면 다 보인다
+        r.append(sp);
+      }
+      return r;
+    };
+    const nodes = [div('wl-head', listHeadText(mode)), row(['이름', '예상 시간', '운동', '목적'], 'wl-row wl-cols')];
+    let onRow = null;
+    for (const g of list.groups) {
+      nodes.push(div('wl-group', g.label));
+      for (const x of g.rows) {
+        const r = row([x.name, x.time, x.moves, x.purpose]);
+        r.dataset.id = x.id;
+        r.dataset.on = x.on ? '1' : '0';
+        if (x.on) onRow = r;
+        nodes.push(r);
+      }
+    }
+    nodes.push(div('wl-detail', `${list.pos}/${list.total}  ${list.detail}`));
+    box.replaceChildren(...nodes);
+    // 화면이 낮아 카드가 스크롤되면 고른 줄이 보이게 한다
+    onRow?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   return {
+    paintWodList,
     // 시작 단추 글(불러오기가 끝났을 때). 표기에 맞춰 쓴다.
     setStartReady() {
       if (el.startCta) el.startCta.textContent = startCtaText(getHintMode());

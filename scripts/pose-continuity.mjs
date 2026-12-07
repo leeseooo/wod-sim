@@ -5,6 +5,8 @@
 // 새 운동은 뼈에 더해 장비(스키 손잡이, 월볼 공, 스러스터 바의 손잡이 자리)도 같은 기준으로 잰다. 기존 세 운동은 전과 같은 뼈만 잰다.
 // 사용: node scripts/pose-continuity.mjs [url] [초=20] [--json 파일] [--ex deadlift|burpee|rowing|skierg|wallball|thruster] [--sex male|female]
 // 개발 서버가 먼저 떠 있어야 한다(npx vite --port 5180 --host 127.0.0.1).
+// STEP 27: 재는 동안 게임 자체 루프(requestAnimationFrame)를 얼린다. 루프가 봇 걸음 사이에 끼면 1~2 ms 짜리 걸음이 숨어 들어
+// 고른 프레임 검사(0.002 초)를 지나치고 튐이 실제보다 크게 나왔다(버피 0.0285 가 0.03 으로). 얼리면 건너뛰는 프레임 없이 모든 프레임을 잰다.
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { chromium } from 'playwright-core';
@@ -41,6 +43,12 @@ try {
       try {
         localStorage.setItem('wod-sim.profile', JSON.stringify({ created: true, name: '측정', sex: s }));
       } catch {}
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) =>
+        raf((t) => {
+          if (window.__freezeRaf) window.__heldRaf = cb;
+          else cb(t);
+        });
     }, sex);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -51,18 +59,26 @@ try {
       const run = await page.evaluate(
         async ({ ex, seconds, FPS, BONES }) => {
           const S = window.__wodSim;
-          S.practice(ex);
-          const frames = [];
-          const n = Math.round(seconds * FPS);
-          for (let i = 0; i < n; i++) {
-            await S.botAdvance('pace', 1 / FPS);
-            const p = S.probe();
-            const st = S.state();
-            const row = { ph: st.phase, pr: +st.progress.toFixed(3), reps: st.reps, t: S.wodState().t };
-            for (const b of BONES) row[b] = p[b];
-            frames.push(row);
+          window.__freezeRaf = true;
+          try {
+            S.practice(ex);
+            const frames = [];
+            const n = Math.round(seconds * FPS);
+            for (let i = 0; i < n; i++) {
+              await S.botAdvance('pace', 1 / FPS);
+              const p = S.probe();
+              const st = S.state();
+              const row = { ph: st.phase, pr: +st.progress.toFixed(3), reps: st.reps, t: S.wodState().t };
+              for (const b of BONES) row[b] = p[b];
+              frames.push(row);
+            }
+            return frames;
+          } finally {
+            window.__freezeRaf = false;
+            const cb = window.__heldRaf;
+            window.__heldRaf = null;
+            if (cb) requestAnimationFrame(cb);
           }
-          return frames;
         },
         { ex, seconds, FPS, BONES: tracked },
       );

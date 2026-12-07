@@ -56,6 +56,9 @@ export function createBurpee() {
     repped: false, // 이번 반복은 이미 rep 로 셈
     holdT: 0,
     chestDepth: 0, // 뗀 순간의 가슴 깊이(0..1). push 첫 포즈를 이어 붙일 때 렌더가 읽는다
+    // 이번 단계에 들어온 걸음에서 이미 지나간 몫(그 단계 진행 단위). 쪼그리기가 걸음 도중에 끝나 플랭크로 넘어갈 때만
+    // 0 이 아니다. 진행(progress)은 0 부터 다시 세니 판정과 시간은 그대로고, 렌더가 두 단계를 한 동작으로 이을 때만 읽는다
+    lead: 0,
     enteredPhase: null, // 이번 걸음에 들어간 단계(없으면 null). phaseEnter 사건과 함께 쓴다
     speed: 0, // 마지막 걸음의 progress 변화 속도(초당)
     power: TUNE.power.stand, // 이번 걸음에 내는 출력(W). 바깥 틀이 stamina.spend 에 넘긴다
@@ -70,6 +73,7 @@ function enter(s, id, events) {
   s.phase = id;
   s.progress = 0;
   s.enteredPhase = id;
+  s.lead = 0;
   events.push('phaseEnter');
   if (id === 'stand') {
     s.failed = false;
@@ -107,8 +111,15 @@ export function stepBurpee(s, input, dt) {
   if (s.phase === 'stand') {
     if (press && !s.needRelease) enter(s, 'squat', events);
   } else if (s.phase === 'squat') {
-    s.progress = Math.min(1, s.progress + grow(TUNE.squatSec, 'squat'));
-    if (s.progress >= 1) enter(s, 'plank', events);
+    const g = grow(TUNE.squatSec, 'squat');
+    s.progress = Math.min(1, s.progress + g);
+    if (s.progress >= 1) {
+      // 이 걸음에서 쪼그리기를 끝내고 남은 몫. 플랭크 진행은 그대로 0 부터 세고(박자와 판정은 바뀌지 않는다),
+      // 남은 몫은 lead 로만 넘겨 렌더가 쪼그리기와 플랭크를 끊김 없이 잇게 한다
+      const over = g > 0 ? Math.max(0, before + g - 1) / g : 0;
+      enter(s, 'plank', events);
+      s.lead = over * grow(TUNE.plankSec, 'plank');
+    }
   } else if (s.phase === 'plank') {
     s.progress = Math.min(1, s.progress + grow(TUNE.plankSec, 'plank'));
     if (s.progress >= 1) enter(s, 'chest', events);

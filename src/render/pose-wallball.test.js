@@ -1,6 +1,6 @@
 import { Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createWallball, stepWallball, TUNE } from '../core/wallball.js';
+import { createWallball, forceMixOf, stepWallball, TUNE } from '../core/wallball.js';
 import { limitsAt } from '../core/stamina.js';
 import {
   BALL_R,
@@ -262,6 +262,35 @@ describe.each(SEXES)('월볼 이어짐 (%s)', (sex) => {
       expect(w.v, `${sex} ${label} ${w.name} 프레임 ${w.i}`).toBeLessThan(JERK_LIMIT);
     });
   }
+});
+
+// STEP 27: 공이 닿는 높이(apex)마다 비행과 낙하 길이가 달라서, 코어가 단계 경계(밀기 끝, 비행 끝, 낙하 끝)에서
+// 버리는 걸음 몫이 달라진다. 위 경우들은 높이가 몇 개뿐이라 놓쳤다. STEP 26-1 까지는 apex 1.000 에서 받는 순간
+// 남 lowerarm_l 0.044, 여 0.039 m 로 팔이 한 프레임 멈칫했다(게임 화면 점검이 가끔 실패). 지금은 버린 시간(lag)만큼
+// 그림을 앞당긴다. 가장 지친 몸의 높이(모든 부위 힘이 가장 낮을 때)부터 가장 높은 높이까지 훑는다.
+describe.each(SEXES)('월볼 이어짐: 공 높이마다 (%s)', (sex) => {
+  it(`지친 몸의 가장 낮은 높이부터 가장 높은 높이까지 3차 차분이 ${JERK_LIMIT} m 아래`, () => {
+    const lowest = forceMixOf(limitsAt(1, 0)) / TUNE.need;
+    const highest = 1 + TUNE.over;
+    expect(lowest).toBeGreaterThan(0.9);
+    expect(lowest).toBeLessThan(1);
+    let worst = { v: 0 };
+    let runs = 0;
+    for (let A = lowest; A <= highest + 1e-9; A += 0.004) {
+      for (const pressInCatch of [null, 0.3]) {
+        const lim = limitsAt(0, 0);
+        for (const k of Object.keys(lim.force)) lim.force[k] = A * TUNE.need; // 무게 합이 1 이라 reach 가 A 다
+        const { frames, core, seen } = simulate(sex, { seconds: 2.9, limits: lim, pressInCatch });
+        expect(seen.has('catch')).toBe(true);
+        expect(core.apex).toBeCloseTo(Math.min(A, highest), 9);
+        const w = worstJerk(frames);
+        if (w.v > worst.v) worst = { ...w, A, pressInCatch };
+        runs += 1;
+      }
+    }
+    expect(runs).toBeGreaterThan(80);
+    expect(worst.v, `${sex} apex ${worst.A?.toFixed(3)} ${worst.name} 프레임 ${worst.i}`).toBeLessThan(JERK_LIMIT);
+  });
 });
 
 describe('상수', () => {

@@ -143,19 +143,22 @@ export function solveElbow(S, W, pole) {
   return { E, flexion };
 }
 
+// 회복 때 손잡이를 드는 높이(m). phase 가 'recovery' 이고 pos 가 있을 때만 든다
+export const recoveryLift = (phase, pos) =>
+  phase === 'recovery' && pos !== null && pos !== undefined
+    ? RECOVERY_LIFT * Math.sin(Math.PI * Math.min(1, Math.max(0, pos)))
+    : 0;
+
 // 한 시점의 목표 값. 몸이 이것을 따라간다.
 // phase 가 'recovery' 이고 pos 가 있으면 손잡이를 무릎 위로 살짝 들어 올린다(드라이브보다 높은 길).
-export function rowingTargets({ legs = 0, body = 0, arms = 0, phase = 'drive', pos = null }) {
+// lift 를 주면 그 높이를 쓴다(연습 목표를 채우고 다시 시작할 때 그림이 드는 높이도 이어 준다, STEP 27)
+export function rowingTargets({ legs = 0, body = 0, arms = 0, phase = 'drive', pos = null, lift = recoveryLift(phase, pos) }) {
   const seatS = ROWING.seatCatch - ROWING.seatTravel * legs;
   const lean = sampleCurve(LEAN_KEYS, body);
   const hipY = ROWING.seatTop + HIP.above - HIP.leanDrop * Math.max(0, lean);
   const hipZ = seatS + HIP.forward;
   const T = ROWING.handleTravel;
   const handleZ = ROWING.handleCatch.z - (T.legs * legs + T.body * body + T.arms * arms);
-  const lift =
-    phase === 'recovery' && pos !== null
-      ? RECOVERY_LIFT * Math.sin(Math.PI * Math.min(1, Math.max(0, pos)))
-      : 0;
   const handleY = ROWING.handleCatch.y + BODY_RISE * body + ARMS_RISE * arms + lift;
   return {
     arms,

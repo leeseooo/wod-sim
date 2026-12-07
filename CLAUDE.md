@@ -61,10 +61,14 @@ node scripts/gamepad-practice-e2e.mjs <주소> [--shots 폴더]  # 패드만으�
 node scripts/beginner-shots.mjs <주소> [폴더] [--sex male|female]  # 운동별 안내, 도움말 두 절, 지친 월볼의 쉬라는 안내와 쉬고 다시 하기 화면(개발 서버 필요, 기본 docs/assets/step25-1)
 node scripts/wod-variety-compare.mjs        # 새 WOD 8종 봇 비교(배속 4가지 x 봇 다섯, 목표 실제 시간, 되풀이 보상)
 node scripts/wod-variety-e2e.mjs <주소> [--shots 폴더]  # 새 WOD 8종 고르기(키보드, 패드), 시작부터 보상까지, EMOM, 한 번만 정산(개발 서버 필요)
+node scripts/wod-list-e2e.mjs <주소> [--shots 폴더]  # 시작 화면 WOD 목록(↑ ↓, 패드 십자키), 16줄 내용, 화면 크기별로 잘림 없는지(개발 서버 필요)
+node scripts/practice-seam.mjs <주소>        # 연습 시간 제한과 로잉, 스키에르그 거리 목표에서 다시 시작할 때 프레임 튐(개발 서버 필요, 한도 0.03 m)
 ```
 
 - 화면 점검 스크립트(`scripts/shot.mjs` 등)는 개발 서버를 먼저 띄우고 시스템 Chrome 으로 Playwright 를 돌린다.
-- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 26-1, 2026-12-07): Vitest 125파일 2287개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 139.4 / late 123.0 / random 131.2 / mash 0(STEP 25-1 에서 데드리프트 들기를 8초 제한으로 놓지 않게 고쳐 human 만 136.8 에서 올랐다, 장부 v1.11. 새 운동 수치는 `exercise-compare` 와 장부 v1.10, 새 WOD 8종 수치는 `wod-variety-compare` 와 장부 v2, EMOM 끝나는 규칙과 첫 도전 보상은 장부 v2.1). 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
+- E2E 가 도는 중에 소스를 고치면 개발 서버가 페이지를 새로고침해 시험이 엉뚱하게 실패할 수 있다. 회귀를 돌리는 동안에는 소스를 건드리지 않는다(`save-file-e2e` 는 `scripts/hold-dev-reloads.mjs` 로 막는다).
+- 사용자 플레이 검수 동선과 비경험자 시험 양식은 `docs/playtest.md` 다.
+- 기준선 수치의 정본은 `docs/baselines.md` 다. 지금(STEP 27, 2026-12-07): Vitest 127파일 2346개(`npx vitest run --dir src --exclude '.claude/**'`), beat-compare S 의 exact 162.0 / human 139.4 / late 123.0 / random 131.2 / mash 0(STEP 25-1 에서 데드리프트 들기를 8초 제한으로 놓지 않게 고쳐 human 만 136.8 에서 올랐다, 장부 v1.11. 새 운동 수치는 `exercise-compare` 와 장부 v1.10, 새 WOD 8종 수치는 `wod-variety-compare` 와 장부 v2, EMOM 끝나는 규칙과 첫 도전 보상은 장부 v2.1, STEP 27 은 수치를 바꾸지 않고 장부 「v2.1 추가」에 측정 값만 더했다). 조작은 S 하나이고 옛 A, B, C, C2 수치(149, 143, 133, 132)는 퇴역했다. 바뀌면 이유를 설명할 수 있어야 한다.
 
 ## 개인 정보와 배포
 

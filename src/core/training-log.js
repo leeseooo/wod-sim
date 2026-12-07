@@ -9,6 +9,11 @@
 // 기록 비교는 같은 WOD, 같은 WOD 정의 버전, 같은 조작, 같은 바벨 무게끼리만 한다(조건이 다르면 점수를 견주지 않는다).
 // wodVersion 이 없는 옛 항목은 처음 버전(1)으로 읽는다. 정의 버전을 올리면 새 버전은 「첫 기록」부터 다시 쌓인다.
 // 저장 키는 새로 만든다(wod-sim.trainingLog). 기존 profile, wallet, liftHistory 는 건드리지 않는다.
+//
+// v2(STEP 27): 일지에 played(한 번이라도 정산한 WOD id 목록)를 더한다. 일지는 300판에서 잘려 옛 항목이 밀려나지만
+// played 는 잘리지 않아, 첫 판 보너스(isFirstRun)가 일지 길이와 상관없이 WOD 마다 한 번만 나온다.
+// v1 저장은 save-schema 의 이전 함수(migrateLogV1)로 올린다. 그때 played 는 v1 일지에 남아 있는 항목의 WOD 로만 채운다.
+// 이미 밀려나 사라진 판은 v1 에 흔적이 없어 되살릴 수 없다(그 WOD 의 항목이 하나도 안 남았으면 첫 판 보너스가 한 번 더 나올 수 있다).
 
 import { newExerciseFields, settleRun } from './economy.js';
 import { createAthlete, sanitizeAthlete } from './athlete.js';
@@ -17,7 +22,7 @@ import { sanitizeTimeScale } from './timescale.js';
 import { TIME_SCALES } from '../data/timescale.js';
 import { getWod, isWodId, scaleForWod } from '../data/wods.js';
 
-export const LOG_VERSION = 1;
+export const LOG_VERSION = 2;
 export const LOG_KEY = 'wod-sim.trainingLog';
 export const LOG_CAP = 300; // 넘으면 오래된 것부터 버리되, 조건별 최고 기록은 남긴다(capEntries)
 
@@ -25,14 +30,44 @@ const nonNeg = (n) => (Number.isFinite(n) ? Math.max(0, n) : 0);
 const count = (n) => Math.floor(nonNeg(n));
 
 export function createLog() {
-  return { v: LOG_VERSION, entries: [] };
+  return { v: LOG_VERSION, entries: [], played: [] };
+}
+
+export const PLAYED_CAP = 1000; // played 목록 상한(WOD 는 지금 16종이라 한참 아래다. 이상한 저장이 끝없이 크지 않게)
+const isPlayedId = (id) => typeof id === 'string' && id !== '' && id.length <= 64;
+
+// played 를 고르게 한다: 문자열 id 만, 겹치지 않게, 처음 나온 순서대로. extra(항목의 wodId 등)를 뒤에 더한다
+function mergePlayed(list, extra = []) {
+  const out = [];
+  const seen = new Set();
+  for (const id of [...(Array.isArray(list) ? list : []), ...extra]) {
+    if (!isPlayedId(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out.slice(-PLAYED_CAP);
+}
+
+// 일지의 played(옛 일지 꼴이라 없으면 항목에서 읽는다). 항목에 있는 WOD 는 늘 들어 있다
+export const playedOf = (log) =>
+  mergePlayed(log?.played, (log?.entries ?? []).map((e) => e?.wodId));
+
+// v1 -> v2 이전(save-schema 가 부른다). 항목은 그대로 두고, played 를 v1 에 남은 항목의 WOD 로 채운다.
+// 이미 300판에서 잘려 나간 판은 알 길이 없어 되살리지 않는다.
+export function migrateLogV1(data) {
+  const entries = Array.isArray(data?.entries) ? data.entries : [];
+  const ids = entries.map((e) => (cleanEntry(e) ? e.wodId : null));
+  return { ...data, v: 2, played: mergePlayed([], ids) };
 }
 
 export const hasRun = (log, runId) =>
   typeof runId === 'string' && log.entries.some((e) => e.runId === runId);
 
-// 그 WOD 를 지금까지 한 번도 안 했는가(일지에 항목이 없다). 판을 정산하기 전에 물어야 한다(정산하면 그 판이 일지에 들어간다).
-export const isFirstRun = (log, wodId) => !log.entries.some((e) => e.wodId === wodId);
+// 그 WOD 를 지금까지 한 번도 정산하지 않았는가(played 에도 일지 항목에도 없다). 판을 정산하기 전에 물어야 한다
+// (정산하면 그 판이 일지와 played 에 들어간다). played 는 300판에서 잘리지 않으니 오래된 판이 밀려나도 다시 첫 판이 되지 않는다.
+export const isFirstRun = (log, wodId) =>
+  !(Array.isArray(log.played) && log.played.includes(wodId)) &&
+  !log.entries.some((e) => e.wodId === wodId);
 
 // ---------- 기록 비교 ----------
 
@@ -170,7 +205,7 @@ export function settleOnce(wallet, log, runId, summary, build) {
   return {
     ok: true,
     wallet: settled.wallet,
-    log: { v: LOG_VERSION, entries },
+    log: { v: LOG_VERSION, entries, played: mergePlayed(playedOf(log), [entry.wodId]) },
     reward: settled.reward,
     entry,
     record,
@@ -219,6 +254,7 @@ function cleanEntry(e) {
 
 // 저장 데이터(문자열이나 객체)를 일지로. 깨졌거나 모르는 버전이면 { log: 빈 일지, invalid: true }.
 // 항목 하나가 깨져도 그것만 버리고, runId 가 겹치면 먼저 나온 것만 남긴다.
+// v1 은 migrateLogV1 로 올려서 읽는다(저장소의 원문은 save-guard 가 같은 이전 함수로 바꿔 쓴다).
 export function parseLog(raw) {
   let data = raw;
   if (typeof raw === 'string') {
@@ -228,8 +264,11 @@ export function parseLog(raw) {
       data = null;
     }
   }
+  if (data !== null && typeof data === 'object' && !Array.isArray(data) && data.v === 1)
+    data = migrateLogV1(data);
   if (data === null || typeof data !== 'object' || Array.isArray(data) || data.v !== LOG_VERSION)
     return { log: createLog(), invalid: true };
+  // played 가 배열이 아니면(손으로 고친 저장 등) 버리고 항목에서 다시 채운다. 그것 하나로 일지 전체를 버리지 않는다
   const seen = new Set();
   const entries = [];
   for (const raw of Array.isArray(data.entries) ? data.entries : []) {
@@ -238,11 +277,12 @@ export function parseLog(raw) {
     seen.add(e.runId);
     entries.push(e);
   }
-  return { log: { v: LOG_VERSION, entries: capEntries(entries) }, invalid: false };
+  const played = mergePlayed(data.played, entries.map((e) => e.wodId));
+  return { log: { v: LOG_VERSION, entries: capEntries(entries), played }, invalid: false };
 }
 
 export const serializeLog = (log) =>
-  JSON.stringify({ v: LOG_VERSION, entries: capEntries(log.entries) });
+  JSON.stringify({ v: LOG_VERSION, entries: capEntries(log.entries), played: playedOf(log) });
 
 // 저장소(localStorage 꼴)에서 읽는다. 없거나 깨졌거나 접근이 막혀도 빈 일지로 돈다.
 export function loadLog(storage) {

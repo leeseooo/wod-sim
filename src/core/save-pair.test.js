@@ -64,6 +64,23 @@ describe('commitPair: 지갑과 일지를 같이 저장한다', () => {
     expect(loadLog(st).entries).toHaveLength(2);
   });
 
+  it('지갑 쓰기가 실패하면 일지의 played 도 직전 값으로 돌아간다(STEP 27)', () => {
+    const st = memStorage({ failOn: (n, k) => n > 2 && k === WALLET_KEY });
+    const { w, wallet, log } = seeded(st);
+    const before = st.getItem(LOG_KEY);
+    expect(JSON.parse(before).played).toEqual(['amrap12']);
+    const tap = createWod({ wodId: 'tap12' });
+    startWod(tap);
+    const b = createBeatBot('mash', { seed: 1 });
+    for (let i = 0; i < 60 * 900 && tap.phase === 'run'; i += 1) stepWod(tap, b.think(tap), DT);
+    const next = settle(wallet, log, 'run-2', tap);
+    expect(next.log.played).toEqual(['amrap12', 'tap12']);
+    expect(commitPair(st, next.wallet, next.log)).toEqual({ ok: false, reason: 'wallet' });
+    expect(st.getItem(LOG_KEY)).toBe(before);
+    expect(loadLog(st).played).toEqual(['amrap12']);
+    expect(w.def.id).toBe('amrap12');
+  });
+
   it('저장 키 이름과 값 형식은 그대로다(고정 글자와 비교한다)', () => {
     const st = memStorage();
     const wallet = {
@@ -74,12 +91,13 @@ describe('commitPair: 지갑과 일지를 같이 저장한다', () => {
       owned: ['a', 'b'],
       equipped: { top: 'a' },
     };
-    const log = { v: 1, entries: [{ runId: 'r1', at: 5 }] };
+    // 일지는 STEP 27 에서 v2 로 올렸다(played 를 더함, 옛 v1 은 save-schema 가 올린다). 지갑 형식은 그대로다
+    const log = { v: 2, entries: [{ runId: 'r1', at: 5 }], played: ['first1'] };
     expect(commitPair(st, wallet, log).ok).toBe(true);
     expect(st.getItem(WALLET_KEY)).toBe(
       '{"v":1,"yen":1500,"xp":120,"runs":2,"owned":["a","b"],"equipped":{"top":"a"}}',
     );
-    expect(st.getItem(LOG_KEY)).toBe('{"v":1,"entries":[{"runId":"r1","at":5}]}');
+    expect(st.getItem(LOG_KEY)).toBe('{"v":2,"entries":[{"runId":"r1","at":5}],"played":["first1"]}');
     expect([...st.raw.keys()].sort()).toEqual(['wod-sim.trainingLog', 'wod-sim.wallet']);
   });
 

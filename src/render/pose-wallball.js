@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { flightSecOf, fallSecOf, TUNE } from '../core/wallball.js';
+import { flightSecOf, fallSecOf, TUNE, wallballView } from '../core/wallball.js';
 import {
   BODY,
   CATCH_GRIP,
@@ -216,8 +216,10 @@ export function applyWallball(rig, gear, state, opts = {}) {
   const info = restInfo(rig);
   const fatigue = opts.fatigue ?? 0;
   const targetH = opts.targetH ?? TARGET_H.male;
-  const phase = state.phase ?? 'ready';
-  const p = Math.min(1, Math.max(0, state.progress ?? 0));
+  // 코어가 단계 경계에서 버린 시간(lag)만큼 앞당긴 단계와 진행(STEP 27). lag 이 없으면 코어 값 그대로다
+  const view = wallballView({ ...state, phase: state.phase ?? 'ready' });
+  const phase = view.phase;
+  const p = view.progress;
   const apex = Math.min(1.2, Math.max(0.3, state.apex > 0 ? state.apex : 1));
 
   // 기준점: 서 있는 몸에서 재는 가슴 자리, 놓는 자리, 받는 자리, 표적에서 가장 높은 자리

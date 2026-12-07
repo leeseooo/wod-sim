@@ -2,7 +2,7 @@
 //
 // 각 저장 키는 「지금 형식의 버전(current)」과 「그 키의 값이 어떤 버전인지 읽는 법(versionOf)」,
 // 「지금 형식으로 읽을 수 있는 값인가(accept)」, 「옛 버전을 한 단계 위로 올리는 함수(migrations)」를 가진다.
-// 지금은 모든 키가 v1 이라 migrations 는 비어 있다. 형식을 바꿀 때는 그 키의 current 를 올리고
+// 훈련일지만 v2 이고(STEP 27, v1 -> v2 이전 하나), 나머지 키는 v1 이라 migrations 가 비어 있다. 형식을 바꿀 때는 그 키의 current 를 올리고
 // migrations[옛 버전] 에 「옛 데이터(JSON 으로 읽은 값) -> 다음 버전 데이터」 함수를 하나 더한다.
 //
 // checkRaw(key, raw) 는 저장소에서 읽은 원문 한 줄을 판정한다:
@@ -20,7 +20,7 @@ import { DAY_KEY, DAY_VERSION, parseDay } from './day.js';
 import { WALLET_KEY, WALLET_VERSION, parseWallet } from './economy.js';
 import { parseBarbell } from './plates.js';
 import { STORAGE_KEY as PROFILE_KEY } from './profile.js';
-import { LOG_KEY, LOG_VERSION, parseLog } from './training-log.js';
+import { LOG_KEY, LOG_VERSION, migrateLogV1, parseLog } from './training-log.js';
 import { HISTORY_KEY } from './wod-weights.js';
 import { STORAGE_KEY as BARBELL_KEY } from '../hud/plates-model.js';
 
@@ -63,7 +63,8 @@ export const SCHEMAS = Object.freeze({
     current: LOG_VERSION,
     versionOf: strictV,
     accept: (raw) => !parseLog(raw).invalid,
-    migrations: {},
+    // v1 -> v2(STEP 27): 첫 판 보너스를 일지 길이와 따로 기억하는 played 를 더한다
+    migrations: { 1: migrateLogV1 },
   },
   [WALLET_KEY]: {
     label: '지갑',

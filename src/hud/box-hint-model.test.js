@@ -28,7 +28,9 @@ describe('박스 안 안내: 키보드는 옛 글자 그대로', () => {
     }
   });
   it('시작과 결과 화면 줄(조작 바꾸기 줄이 없다)', () => {
+    // STEP 27: 맨 위에 WOD 목록 줄을 더했다(의도된 변경)
     expect(startKeyLines()).toEqual([
+      '↑ ↓: WOD 목록에서 고르기',
       'W: WOD 바꾸기',
       'R: 처음부터 다시',
       'Esc: 박스에서 나가기',
@@ -48,6 +50,7 @@ describe('박스 안 안내: 패드 표기', () => {
     expect(modeHelpOf('S')).toContain('스페이스를 한 번');
     expect(modeHelpOf('S', 'pad')).toContain('A 를 한 번');
     expect(startKeyLines('pad')).toEqual([
+      '십자키 ↑ ↓: WOD 목록에서 고르기',
       'Back: WOD 바꾸기',
       'X: 처음부터 다시',
       'B: 박스에서 나가기',

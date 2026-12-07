@@ -553,7 +553,7 @@ function stepFree(w, raw, dt) {
     // 쉬라는 안내는 옛 시계의 시각을 잰다. 시계가 처음으로 돌면 지난 노렙도 잊는다(STEP 25-1)
     w.noRepStreak = 0;
     w.noRepAt = -1;
-    return [];
+    // 시계가 도는 걸음에도 운동은 이 걸음만큼 간다. 여기서 멈추면 그 프레임에 자세가 튄다(STEP 27)
   }
   const lim = { ...staminaLimits(createStamina()), level: 0 };
   let events;
@@ -571,6 +571,7 @@ function stepFree(w, raw, dt) {
   out.push(...events);
   callPractice(w, events);
   // 연습 중 거리 운동의 목표를 채우면 처음부터 다시 해 볼 수 있게 한다
+  // 새 코어는 캐치 자세에서 시작한다. 젓던 몸이 튀지 않게 이어 주는 일은 그리는 쪽(render/pose-carry.js)이 한다(STEP 27)
   if (w.practice && isMeterEx(w.ex) && currentCore(w).done) enterExercise(w, w.ex);
   return out;
 }

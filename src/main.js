@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frameDt, splitDt } from './core/clock.js';
 import { FIRST_WOD_ID, getWod, isWodId, nextWodId } from './data/wods.js';
 import { boardLinesOf } from './hud/model.js';
+import { stepListId, wodListModel } from './hud/wod-list-model.js';
 import { setMuted } from './hud/voice.js';
 import { playSfx } from './hud/sfx.js';
 import {
@@ -92,6 +93,9 @@ import {
   snapFollower,
   trailAt,
 } from './render/pose-smooth.js';
+import { carryAt, createCarry, noteDrawn, resetCarry, startCarry } from './render/pose-carry.js';
+import { recoveryLift } from './data/poses/rowing.js';
+import { isMeterEx } from './data/exercises.js';
 import { createFeel, pushFeel, resetFeel, rumbleOf, sampleFeel } from './render/feel-model.js';
 import { createFxBus, fxEventsOf } from './core/fx.js';
 import { attachBox } from './render/box.js';
@@ -285,6 +289,7 @@ const game = {
   feel: createFeel(),
   feelT: 0, // 연출 시계(초)
   feelClock: wod.clock, // 연출이 속한 판의 코어 시계. 바뀌면 새 판이라 연출을 비운다(syncFeelSession)
+  drawBase: 0, // 그림 시간(drawGym 의 t) = drawBase + 시계 real. 연습 시계가 시간 제한에서 처음으로 돌아도 그림 시간은 뒤로 가지 않는다(STEP 27)
   feelDrawn: null, // 지난번 그린 연출 값(개발 훅용)
   feelApplied: 0, // 지난번 그림에서 카메라를 옮긴 거리(m, 개발 훅용)
   dlTrail: createTrail(), // 코어 progress 의 지난 자취. 히트스톱 동안 데드리프트 그림은 「delay 초 전」 자세를 그린다
@@ -293,9 +298,14 @@ const game = {
   thSquatTrail: createTrail(), // 스러스터 그림도 히트스톱 동안 「delay 초 전」 자세를 그린다(데드리프트와 같은 틀)
   thPressTrail: createTrail(),
   skiView: createFollower(), // 스키에르그 그림이 코어 pos 를 부드럽게 따라가는 값(후속 박마다 당기는 빠르기가 바뀌는 곳이 튀지 않게, STEP 25)
+  // 로잉과 스키에르그 연습이 목표 거리를 채우고 새 코어로 다시 시작할 때 그림만 이어 주는 값(render/pose-carry.js, STEP 27)
+  rowCarry: createCarry(),
+  skiCarry: createCarry(),
+  wheelBase: 0, // 다시 시작해도 플라이휠이 한 프레임에 돌아가지 않게 지난 코어들의 거리를 더해 그린다(m)
   pull: false, // 스페이스를 누르고 있는가
   swallow: false, // 시작하려고 누른 스페이스는 놓을 때까지 입력으로 치지 않는다
   ready: false, // 모델 불러오기가 끝나야 시작할 수 있다(실패해도 끝나면 열린다)
+  wodList: false, // 시작 화면 WOD 목록을 폈는가(STEP 27). 고를 수 없는 때가 되면 그릴 때 접는다
   manual: false, // true 면 rAF 로 시간이 가지 않고 advance 로만 간다(시험, 스크린샷)
   bot: null, // 개발 훅 botAdvance 가 쓰는 봇
   model: {
@@ -469,10 +479,14 @@ function emit(events, ex = wod.ex) {
 function syncFeelSession() {
   if (game.feelClock === wod.clock) return;
   game.feelClock = wod.clock;
+  game.drawBase = 0;
   resetFeel(game.feel);
   resetTrail(game.dlTrail);
   snapFollower(game.dlView, wod.dl.progress);
   snapFollower(game.skiView, wod.ski?.pos ?? 0);
+  resetCarry(game.rowCarry);
+  resetCarry(game.skiCarry);
+  game.wheelBase = 0;
   resetTrail(game.thSquatTrail);
   resetTrail(game.thPressTrail);
   snapFollower(game.thSquatView, wod.th?.squat ?? 0);
@@ -486,9 +500,33 @@ function stepOnce(raw, dt) {
   const ex = wod.ex;
   if (before === 'run' && !wod.practice && !wod.free) game.runId ??= newRunId();
   game.feelT += dt;
-  emit(stepWod(wod, raw, dt), ex);
+  const clock0 = wod.clock;
+  const core0 = currentCore(wod);
+  const events = stepWod(wod, raw, dt);
+  // 연습과 자유 모드는 시간 제한에 닿으면 시계만 처음으로 돌린다(core/wod.js 의 stepFree). 새 판이 아니라서
+  // 연출과 그림의 자취, 따라가기를 버리지 않고 그림 시간도 이어 간다. 버리면 데드리프트 손이 0.06 m,
+  // 스러스터와 스키에르그 손이 0.3 m 넘게 한 프레임에 튀었다(STEP 27). stepWod 안에서 시계를 바꾸는 길은 이것뿐이다.
+  // 사건(emit)보다 먼저 한다. 효과 사건을 듣는 쪽도 syncFeelSession 을 불러서, 늦으면 새 판으로 잘못 보고 버린다
+  if (wod.clock !== clock0 && clock0.done && (wod.practice || wod.free)) {
+    game.drawBase += clock0.real;
+    game.feelClock = wod.clock;
+  }
+  // 로잉과 스키에르그 연습은 목표 거리를 채운 걸음에 코어를 새로 만든다(캐치 자세부터). 그림은 젓던 자세에서 이어 준다
+  if (wod.practice && wod.ex === ex && isMeterEx(ex) && core0?.done && currentCore(wod) !== core0) carryMeterRestart(ex, core0);
+  emit(events, ex);
   if (before === 'run' && wod.phase === 'done' && !wod.practice && !wod.free) recordLifts();
   settleRunIfDone();
+}
+
+// 로잉 그림에 넣는 자세 값(코어 값과 회복 때 드는 높이)
+const rowPoseOf = (r) => ({ legs: r.legs, body: r.body, arms: r.arms, lift: recoveryLift(r.phase, r.pos) });
+
+// 연습 거리 목표를 채우고 새 코어로 바뀐 걸음. old 는 옛 코어가 이 걸음까지 간 값이다
+function carryMeterRestart(ex, old) {
+  const t = game.drawBase + wod.clock.real; // drawGym 의 그림 시간과 같은 눈금
+  game.wheelBase += old.distance ?? 0;
+  if (ex === 'rowing') startCarry(game.rowCarry, t, rowPoseOf(old), rowPoseOf(wod.row));
+  else if (ex === 'skierg') startCarry(game.skiCarry, t, { pos: old.pos }, { pos: wod.ski.pos });
 }
 
 // 지갑을 바꾸고 저장한다(보상, 개발 훅, 나중의 상점 화면이 같은 길로)
@@ -883,8 +921,11 @@ function advance(sec, rawOverride = null) {
 
 // 박스 장면 그리기(기존 그대로)
 function drawGym() {
-  const t = wod.clock.real; // 애니메이션은 정상 속도다(시간 압축은 게임 시계만 빠르다)
+  syncFeelSession(); // 새 시계면 drawBase 와 자취를 먼저 비운다(아래 t 가 지난 판의 drawBase 로 한 프레임 어긋나지 않게)
+  const t = game.drawBase + wod.clock.real; // 애니메이션은 정상 속도다(시간 압축은 게임 시계만 빠르다). 연습 시계가 돌아도 이어진다
   hud.update(wod, cmdTotals(wod));
+  if (game.wodList && !canPickWod()) game.wodList = false; // 판이 시작되거나 연습, 박스를 나가면 접는다
+  hud.paintWodList(game.wodList ? wodListModel(wod.def.id, wod.timeScale) : null);
   platesUi.update();
   applySceneShift(platesUi.shift());
   game.barbellPlates?.setState(game.barbell);
@@ -911,7 +952,6 @@ function drawGym() {
     view.resize();
   }
   // 손맛 연출(STEP 24): 지금 걸린 카메라, 느려짐, 바 출렁임, 가장자리 색. 느려짐과 바는 지금 운동의 효과만 받는다.
-  syncFeelSession();
   const feel = sampleFeel(game.feel, game.feelT, { reduced: reducedNow(), ex: wod.ex });
   game.feelDrawn = feel; // 개발 훅(fx)이 마지막으로 그린 값을 본다
   hud.tint(feel.tint);
@@ -927,18 +967,23 @@ function drawGym() {
   if (game.rig) {
     if (wod.ex === 'burpee')
       applyBurpee(game.rig, wod.burpee, { time: t, fatigue: wod.lim?.level ?? 0 });
-    else if (wod.ex === 'rowing')
-      applyRowing(game.rig, game.model.rowing?.scene ?? null, wod.row, {
+    else if (wod.ex === 'rowing') {
+      const pose = carryAt(game.rowCarry, t, rowPoseOf(wod.row));
+      noteDrawn(game.rowCarry, t, pose);
+      const state = { ...wod.row, ...pose, distance: wod.row.distance + game.wheelBase };
+      applyRowing(game.rig, game.model.rowing?.scene ?? null, state, {
         time: t,
         fatigue: wod.lim?.level ?? 0,
       });
-    else if (wod.ex === 'skierg') {
+    } else if (wod.ex === 'skierg') {
       // 몸과 손잡이는 pos 하나에서 나온다(core/ski.js 의 bodyAt). 그림은 따라가는 pos 로 다시 구한다.
-      const pos = followTo(game.skiView, wod.ski.pos, t);
+      const carried = carryAt(game.skiCarry, t, { pos: wod.ski.pos });
+      noteDrawn(game.skiCarry, t, carried);
+      const pos = followTo(game.skiView, carried.pos, t);
       applySki(
         game.rig,
         ski ?? null,
-        { ...wod.ski, ...skiBodyAt(pos) },
+        { ...wod.ski, ...skiBodyAt(pos), distance: wod.ski.distance + game.wheelBase },
         { time: t, fatigue: wod.lim?.level ?? 0 },
       );
     } else if (wod.ex === 'thruster') {
@@ -1068,7 +1113,10 @@ function hideGymProps() {
 
 // 장면 하나를 화면에 올린다. 월드 그룹은 한 번 만들어 두고 visible 만 바꾼다.
 function applyScene(next) {
-  if (next !== game.scene) resetFeel(game.feel); // 장면을 떠나면 걸려 있던 연출을 버린다(돌아왔을 때 지난 번쩍임이 다시 보이지 않게)
+  if (next !== game.scene) {
+    resetFeel(game.feel); // 장면을 떠나면 걸려 있던 연출을 버린다(돌아왔을 때 지난 번쩍임이 다시 보이지 않게)
+    game.wodList = false; // 편 WOD 목록도 접는다(박스에 다시 들어왔을 때 저절로 펴져 있지 않게, STEP 27)
+  }
   game.scene = next;
   document.body.dataset.scene = next;
   music?.setScene(next);
@@ -1267,6 +1315,20 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// 시작 화면에서 WOD 를 고를 수 있는 때(STEP 27 목록). 원판 패널과 같은 때다: 박스 장면의 시작 대기, 연습이나 자유 훈련이 아님
+const canPickWod = () =>
+  game.scene === SCENE_GYM && game.ready && wod.phase === 'ready' && !wod.practice && !wod.free;
+
+// 위아래(패드는 십자키나 왼쪽 스틱): 처음 누르면 목록만 펴고, 편 뒤로는 목록 순서로 한 칸씩 고른다(STEP 27).
+// 고르는 즉시 WOD 가 바뀌어 화이트보드도 따라 바뀐다. 시작은 원래대로 스페이스(패드 A)다
+function stepWodList(dir) {
+  if (!canPickWod()) return false;
+  if (!game.wodList) game.wodList = true;
+  else setWodDef(wod, stepListId(wod.def.id, dir));
+  draw();
+  return true;
+}
+
 // W 키: 시작 대기에서 다음 WOD 로(도는 중이나 연습 중에는 안 바뀐다)
 function chooseNextWod() {
   if (wod.phase === 'run' || wod.practice) return;
@@ -1388,6 +1450,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (platesUi.handleKey(e)) return; // 원판 패널 키(방향키 좌우, Enter, Backspace, Delete, B, 4 5 6 7)
+  if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    e.preventDefault();
+    stepWodList(e.code === 'ArrowUp' ? -1 : 1); // 시작 화면 WOD 목록(STEP 27). 꾹 누르면 키 반복으로 이어 고른다
+    return;
+  }
   if (ARROWS.has(e.code)) {
     e.preventDefault(); // 박스 안에서 방향키는 쓰지 않는다. 페이지 스크롤과 포커스 이동만 막는다
     return;
@@ -1644,6 +1711,7 @@ if (DEV) {
         scale: wodTimeScale(wod), // 지금 실제로 도는 배속(연습과 자유 모드는 1)
         timeLeft: clockText(wod),
         wodId: wod.def.id,
+        wodList: game.wodList, // 시작 화면 WOD 목록을 폈는가(STEP 27)
         result: wod.result ? { ...wod.result } : null,
         points: sc.points,
         text: sc.text,
