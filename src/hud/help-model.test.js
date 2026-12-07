@@ -9,8 +9,9 @@ import {
 } from './help-model.js';
 
 describe('도움말 내용', () => {
-  it('걷기, 박스 안, 하루와 일주일 세 묶음이 있다', () => {
-    expect(HELP_SECTIONS.map((s) => s.id)).toEqual(['walk', 'gym', 'week']);
+  it('걷기, 박스 안, 운동 6가지, 낱말 뜻, 하루와 일주일 묶음이 있다', () => {
+    // STEP 25-1: 운동 6가지와 낱말 뜻 묶음을 더했다(의도된 변경)
+    expect(HELP_SECTIONS.map((s) => s.id)).toEqual(['walk', 'gym', 'moves', 'words', 'week']);
   });
   it('모든 줄에 키와 설명이 있다', () => {
     for (const s of HELP_SECTIONS) {
@@ -27,6 +28,21 @@ describe('도움말 내용', () => {
     for (const k of ['Shift', 'E', 'N', 'T', 'Space', 'W', 'R', 'Esc', 'M', '1 2 3']) {
       expect(all).toContain(k);
     }
+  });
+  it('운동 6가지는 여섯 운동을 한 줄씩, 언제 1회가 되는지까지 말한다(STEP 25-1)', () => {
+    const moves = HELP_SECTIONS.find((s) => s.id === 'moves');
+    expect(moves.rows.map((r) => r.keys)).toEqual(['데드리프트', '버피', '로잉', '스키에르그', '월볼', '스러스터']);
+    for (const r of moves.rows) expect(r.text).toMatch(/1회\.$|끝\.$/);
+  });
+  it('낱말 뜻은 AMRAP, 포 타임, Rx, Scaled, NO REP 를 쉬운 말로 푼다(STEP 25-1)', () => {
+    const words = HELP_SECTIONS.find((s) => s.id === 'words');
+    const keys = words.rows.map((r) => r.keys);
+    for (const k of ['AMRAP', '포 타임', "Rx'd", 'Scaled', 'NO REP']) expect(keys).toContain(k);
+    expect(words.rows.find((r) => r.keys === 'NO REP').text).toContain('쉬면');
+  });
+  it('운동 이름과 낱말은 패드 표기에서도 그대로다', () => {
+    const pick = (mode) => helpSections(mode).filter((s) => s.id === 'moves' || s.id === 'words');
+    expect(pick('pad')).toEqual(pick('keyboard'));
   });
   it('사람이 읽는 글에 가운뎃점과 줄표를 쓰지 않는다', () => {
     const text = JSON.stringify([HELP_SECTIONS, HELP_KEY_HINTS]);

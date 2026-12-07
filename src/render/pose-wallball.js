@@ -209,7 +209,7 @@ function placeArms(rig, info, H, grip, bendOut) {
 }
 
 // 월볼 상태(core/wallball.js)를 캐릭터 뼈와 공에 적용한다. 돌려주는 값은 공의 월드 위치(Vector3).
-// state: { phase, progress, apex }. opts: { time, fatigue, targetH }. 같은 상태와 옵션이면 같은 자세가 나온다.
+// state: { phase, progress, apex, catchP }. opts: { time, fatigue, targetH }. 같은 상태와 옵션이면 같은 자세가 나온다.
 // gear 는 wallball.glb 의 최상위 노드('WallBall', 안에 'Ball' 메시)이고 없으면 몸과 공 위치만 정한다.
 // 공은 gear 의 부모 기준 로컬 좌표로 옮긴다(최상위 노드는 월드 (0, 0, WALLBALL_Z) 에 놓는다).
 export function applyWallball(rig, gear, state, opts = {}) {
@@ -231,13 +231,37 @@ export function applyWallball(rig, gear, state, opts = {}) {
   // 손이 공을 놓을 때 올라가는 속도(m/s). 일어서며 공이 가속하는 곡선의 끝 속도에서 구한다
   const driveSpeed = (DRIVE_END * v3(RELEASE_OFF).distanceTo(v3(HOLD_OFF))) / TUNE.driveSec;
 
+  // 받는 동작: 받는 자리에서 가슴으로 가져오는 공의 길(받기 진행도 q). 받기 단계와, 받다 만 채 앉을 때 쓴다
+  const catchBall = (q) => {
+    const vy = (-FALL_END * fallDist) / fallSec; // m/s, 받는 순간 공의 속도(아래)
+    const dy = hold.y - catchAt.y;
+    const m0y = Math.max(vy * TUNE.catchSec, 2.9 * dy);
+    return new Vector3(
+      mix(catchAt.x, hold.x, smoothFrac(q)),
+      hermite(catchAt.y, hold.y, m0y, 0, q),
+      mix(catchAt.z, hold.z, smoothFrac(q)),
+    );
+  };
+  const catchGrip = (q) => mixGrip(CATCH_GRIP, HOLD_GRIP, smoother(q));
+
+  // 받다 만 채 앉기로 넘어갔으면(catchP < 1) 남은 받는 동작을 겹친다. 받는 무릎 굽힘은 앉은 정도에 더하고,
+  // 공은 받는 길에서 그 굽힘의 가슴 자리를 뺀 만큼 비켜 둔다. 넘어가는 프레임에 받기 자세와 똑같고 catchP 가 1 이면 0 이다.
+  const cp = Math.min(1, Math.max(0, state.catchP ?? 1));
+  const carry = cp < 1 && (phase === 'ready' || phase === 'squat' || phase === 'drive');
+  let rest = null;
+  if (carry) {
+    const dipBody = poseBody(rig, info, depthAt('catch', cp), fatigue);
+    rest = catchBall(cp).sub(torsoPoint(dipBody.S, dipBody.tilt, HOLD_OFF));
+  }
+
   // 몸: 이 단계의 앉은 정도
-  const d = depthAt(phase, p);
+  const d = Math.min(1, depthAt(phase, p) + (carry ? depthAt('catch', cp) : 0));
   const body = poseBody(rig, info, d, fatigue);
 
   let ball;
   let hand; // 손이 잡으려는 공 자리(공이 손을 떠나면 공과 다르다)
-  let grip = HOLD_GRIP;
+  const holdGrip = carry ? catchGrip(cp) : HOLD_GRIP;
+  let grip = holdGrip;
   let bend = 0.45;
 
   if (phase === 'ready' || phase === 'squat') {
@@ -252,7 +276,7 @@ export function applyWallball(rig, gear, state, opts = {}) {
     ];
     ball = torsoPoint(body.S, body.tilt, off);
     hand = ball;
-    grip = mixGrip(HOLD_GRIP, PUSH_GRIP, e);
+    grip = mixGrip(holdGrip, PUSH_GRIP, e);
   } else if (phase === 'flight') {
     // 공은 놓는 순간 손과 같은 속도로 시작해 가속했다가 표적 높이에서 멈춘다
     const flightSec = flightSecOf(apex);
@@ -278,17 +302,11 @@ export function applyWallball(rig, gear, state, opts = {}) {
     grip = CATCH_GRIP;
   } else {
     // catch: 떨어지던 속도로 받아서 가슴으로 가져온다
-    const vy = (-FALL_END * fallDist) / fallSec; // m/s, 받는 순간 공의 속도(아래)
-    const dy = hold.y - catchAt.y;
-    const m0y = Math.max(vy * TUNE.catchSec, 2.9 * dy);
-    ball = new Vector3(
-      mix(catchAt.x, hold.x, smoothFrac(p)),
-      hermite(catchAt.y, hold.y, m0y, 0, p),
-      mix(catchAt.z, hold.z, smoothFrac(p)),
-    );
+    ball = catchBall(p);
     hand = ball;
-    grip = mixGrip(CATCH_GRIP, HOLD_GRIP, smoother(p));
+    grip = catchGrip(p);
   }
+  if (rest) ball.add(rest); // hand 는 ball 과 같은 점이다
 
   placeArms(rig, info, hand, grip, bend);
 

@@ -222,8 +222,9 @@ const WALK_PAD = '왼쪽 스틱으로 걷기, B 로 뛰기';
   const kbd = await page.evaluate(() =>
     [...document.querySelectorAll('#side button[data-ex] kbd')].map((n) => n.textContent),
   );
-  // 새 운동 셋은 패드 버튼이 없어 키보드 글자 그대로다(STEP 25 남은 문제)
-  assert.deepEqual(kbd, ['LB', 'RB', 'LT', '8', '9', '0']);
+  // STEP 25-1: 새 운동 셋은 같은 버튼을 한 번 더 눌러 고른다(LT 두 번 스키에르그, RB 두 번 월볼, LB 두 번 스러스터)
+  assert.deepEqual(kbd, ['LB', 'RB', 'LT', 'LT 두 번', 'RB 두 번', 'LB 두 번']);
+  assert.ok(kbd.every((k) => !/^[0-9]$/.test(k)), '패드 표기에 키보드 숫자가 남지 않는다');
   await page.screenshot({ path: `${SHOTS}/gym-pad.png` });
   await goHome();
   await sleep(200);

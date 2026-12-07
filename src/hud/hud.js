@@ -102,6 +102,7 @@ export function createHud() {
   let lastKey = null;
   let lastRunKey = null; // 판(phase, 연습, 운동)이 바뀌면 지난 판정 이유를 지운다(STEP 23)
   let lastCallId = 0;
+  let resting = false; // 월볼 노렙 뒤 쉬는 중(STEP 25-1). 쉬느라 그냥 찬 막대는 탓하지 않는다
   let lastTint = '0.000'; // 가장자리 색 막의 지금 opacity(STEP 24)
 
   function setText(node, text) {
@@ -140,7 +141,7 @@ export function createHud() {
       node.classList.add('pop');
       const why = el.rhythmReason;
       if (!why) return;
-      const reason = noteReason(kind, last);
+      const reason = noteReason(kind, last, resting);
       why.classList.remove('show');
       why.textContent = reason;
       if (reason) {
@@ -182,8 +183,8 @@ export function createHud() {
         void el.callout.offsetWidth;
         el.callout.classList.add('pop');
         speak(c.say, c.tone);
-        // STEP 25: 노렙이면 까닭 한 줄을 판정 이유 자리에 띄운다(월볼, 스러스터)
-        const why = call.kind === 'noRep' ? noRepReasonOf(call.ex) : '';
+        // STEP 25: 노렙이면 까닭 한 줄을 판정 이유 자리에 띄운다(월볼, 스러스터). 25-1: 이어지면 쉬는 시간까지 말한다
+        const why = call.kind === 'noRep' ? noRepReasonOf(call.ex, w.noRepStreak) : '';
         if (why && el.rhythmReason) {
           el.rhythmReason.classList.remove('show');
           el.rhythmReason.textContent = why;
@@ -236,6 +237,7 @@ export function createHud() {
       el.staminaFill.dataset.tone = m.tone;
       setText(el.staminaVal, m.staminaText);
       el.rhythm.hidden = !m.showRhythm;
+      resting = !!m.rhythm?.rest;
       if (m.rhythm) {
         const r = m.rhythm;
         setText(el.rhythmCue, r.cue.text);

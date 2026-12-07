@@ -128,4 +128,48 @@ describe('wallball: 받으면서 앉기', () => {
     }
     expect(order.slice(0, 6)).toEqual(['squat', 'drive', 'flight', 'fall', 'catch', 'squat']);
   });
+
+  // STEP 25-1: 받다 만 동작은 그림이 마저 끝내도록 진행도만 남긴다(판정과 시간에는 안 쓴다)
+  it('받다 만 진행도를 남기고 받기와 같은 빠르기로 1 까지 채운다', () => {
+    const s = createWallball();
+    expect(s.catchP).toBe(1);
+    // 한 번 던지고 공이 떨어져 받기가 시작될 때까지(받는 동안은 누르지 않는다)
+    for (let i = 0; i < 60 * 4 && s.phase !== 'catch'; i += 1) {
+      stepWallball(s, { press: s.phase === 'ready' || s.phase === 'squat' || s.phase === 'drive' }, DT);
+    }
+    expect(s.phase).toBe('catch');
+    for (let i = 0; i < 4; i += 1) stepWallball(s, { press: false }, DT);
+    const at = s.progress + DT / TUNE.catchSec; // 누르는 프레임에도 받기가 한 프레임 간다
+    stepWallball(s, { press: true }, DT);
+    expect(s.phase).toBe('squat');
+    expect(s.catchP).toBeCloseTo(at, 9);
+    expect(s.catchP).toBeLessThan(1);
+    const frames = Math.ceil((1 - at) * TUNE.catchSec * 60 - 1e-9);
+    for (let i = 0; i < frames - 1; i += 1) stepWallball(s, { press: true }, DT);
+    expect(s.catchP).toBeLessThan(1);
+    stepWallball(s, { press: true }, DT);
+    expect(s.catchP).toBe(1);
+  });
+
+  it('서 있다가 누르거나 받기를 다 하면 받다 만 진행도가 없다(1)', () => {
+    const s = createWallball();
+    stepWallball(s, { press: true }, DT);
+    expect(s.phase).toBe('squat');
+    expect(s.catchP).toBe(1);
+    run(s, 4);
+    expect(s.catchP).toBe(1);
+  });
+
+  it('받다 만 진행도는 렙, 노렙, 단계 시간을 바꾸지 않는다', () => {
+    const press = (c) => c.phase !== 'flight' && c.phase !== 'fall';
+    const a = createWallball();
+    const b = createWallball();
+    for (let i = 0; i < 60 * 12; i += 1) {
+      stepWallball(a, { press: press(a) }, DT);
+      stepWallball(b, { press: press(b) }, DT);
+      b.catchP = 1; // 그림 값을 지워도
+      expect([b.phase, b.progress, b.reps, b.noReps]).toEqual([a.phase, a.progress, a.reps, a.noReps]);
+    }
+    expect(a.reps).toBeGreaterThan(4);
+  });
 });

@@ -31,10 +31,40 @@ const SECTION_SRC = Object.freeze([
       { codes: ['Space'], text: '와드 시작, 막대와 표시에 맞춰 톡 누르기' },
       { codes: ['KeyW'], text: '다음 WOD 고르기' },
       { codes: ['Digit1', 'Digit2', 'Digit3'], text: '데드리프트, 버피, 로잉 연습' },
+      { codes: ['Digit8', 'Digit9', 'Digit0'], sep: ', ', text: '스키에르그, 월볼, 스러스터 연습' },
       { codes: ['KeyR'], text: '다시 준비하기' },
       { codes: ['Escape'], text: '박스에서 나가기' },
       { codes: ['KeyM'], text: '소리 켜고 끄기' },
       { codes: ['KeyT'], strict: true, text: '시간 압축 배속 바꾸기(실시간, 5배속, 10배속, 30배속). 시작 전에만' },
+    ],
+  },
+  {
+    // STEP 25-1: 크로스핏을 몰라도 여섯 운동이 무슨 동작이고 언제 1회가 되는지 한 줄씩
+    id: 'moves',
+    title: '운동 6가지',
+    lead: '모두 막대가 밝은 구간에 오면 톡, 이어서 표시가 오면 톡 누른다.',
+    ctx: 'gym',
+    rows: [
+      { keys: '데드리프트', text: '바닥의 바벨을 들고 끝까지 일어선다. 서면 1회.' },
+      { keys: '버피', text: '엎드렸다 일어나 점프한다. 점프하면 1회.' },
+      { keys: '로잉', text: '앉아서 손잡이를 몸쪽으로 당긴다. 거리(m)를 채우면 끝.' },
+      { keys: '스키에르그', text: '서서 위의 손잡이를 끌어내린다. 거리(m)를 채우면 끝.' },
+      { keys: '월볼', text: '앉았다 일어서며 공을 벽 표적에 던진다. 표적에 닿으면 1회.' },
+      { keys: '스러스터', text: '앉았다 일어서며 바벨을 머리 위로 민다. 팔을 다 펴면 1회.' },
+    ],
+  },
+  {
+    id: 'words',
+    title: '낱말 뜻',
+    lead: '박스에서 쓰는 말을 쉬운 말로 풀었다.',
+    ctx: 'gym',
+    rows: [
+      { keys: 'WOD', text: '오늘 할 운동 묶음' },
+      { keys: 'AMRAP', text: '정해진 시간 안에 최대한 많이 돌기' },
+      { keys: '포 타임', text: '정해진 양을 가장 빨리 끝내기' },
+      { keys: "Rx'd", text: '정식 무게 그대로 하기' },
+      { keys: 'Scaled', text: '무게를 가볍게 줄여서 하기' },
+      { keys: 'NO REP', text: '동작이 모자라 1회로 안 셈. 지쳤으면 잠깐 쉬면 힘이 돌아온다' },
     ],
   },
   {
@@ -64,7 +94,7 @@ export function helpSections(mode = 'keyboard') {
           ? dirLabel(mode)
           : r.strict
             ? r.codes.map((c) => keyLabelStrict(c, s.ctx, mode)).join(' ')
-            : keyLabels(r.codes, s.ctx, mode)),
+            : keyLabels(r.codes, s.ctx, mode, mode === 'pad' && r.sep ? r.sep : ' ')),
       text: r.text,
     })),
   }));

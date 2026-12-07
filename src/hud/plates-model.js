@@ -248,6 +248,7 @@ function goalView(goals, current, locked) {
       lb: o.lb,
       text: `${o.label} ${o.lb}`,
       aria: `${g.label} ${o.label} ${o.lb} lb 로 자동 구성`,
+      hint: o.hint ?? '',
       active: o.lb === current,
       disabled: locked || o.lb === null,
     })),

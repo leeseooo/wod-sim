@@ -118,6 +118,25 @@ export const PAD_MAPS = Object.freeze({
   }),
 });
 
+// 박스 연습의 짝 운동(STEP 25-1). 패드 버튼이 다 쓰여 새 운동(키보드 8 9 0)을 따로 둘 버튼이 없다.
+// 그래서 연습 중인 운동의 버튼을 한 번 더 누르면 짝 운동으로 바뀐다: LB 데드리프트와 스러스터, RB 버피와 월볼, LT 로잉과 스키에르그.
+// 키는 첫 운동의 코드이고 값은 짝 운동의 코드다(main.js 의 PRACTICE_KEY 와 같은 키 코드).
+export const PRACTICE_PAIRS = Object.freeze({ Digit1: 'Digit0', Digit2: 'Digit9', Digit3: 'Digit8' });
+const PAIR_FIRST = Object.freeze(
+  Object.fromEntries(Object.entries(PRACTICE_PAIRS).map(([first, second]) => [second, first])),
+);
+
+// 짝 운동의 코드면 그 짝의 첫 운동 코드(패드로는 그 버튼을 두 번 누른다). 아니면 null.
+export const practicePairFirstOf = (code) => PAIR_FIRST[code] ?? null;
+
+// 패드 버튼이 보낼 연습 코드. current 는 지금 연습 중인 운동의 키 코드(연습이 아니면 null).
+// 지금 하는 운동의 버튼을 또 누르면 짝으로, 그 밖에는 원래 코드(첫 누름은 STEP 25 와 같다).
+export function padPracticeCode(code, current) {
+  const second = PRACTICE_PAIRS[code];
+  if (!second) return code;
+  return current === code ? second : code;
+}
+
 const TAP_CTX = new Set(['gym', 'menu']);
 const AXIS_OF = { up: 'v', down: 'v', left: 'h', right: 'h' };
 const TRIGGERS = ['lt', 'rt'];
@@ -231,7 +250,8 @@ function diff(before, after) {
 // 한 번 읽기. snap 이 없거나 ctx 가 없으면 모두 뗀 것으로 친다(패드가 뽑힘, 글 치는 중, 창이 가려짐).
 // tune: 스틱 문턱 { on, off }. 생략하면 기존 값(normal)이다.
 // 돌려주는 값: { state, events: [{ type: 'down' | 'up', code, repeat? }] }
-export function padStep(state, snap, ctx, tune = STICK_TUNE.normal) {
+// practice: 박스에서 지금 연습 중인 운동의 키 코드(없으면 null). 연습 버튼을 또 누르면 짝 운동 코드를 보낸다.
+export function padStep(state, snap, ctx, tune = STICK_TUNE.normal, { practice = null } = {}) {
   const map = PAD_MAPS[ctx];
   if (!snap || !map) return padReleaseAll(state, snap, tune);
   const tap = TAP_CTX.has(ctx);
@@ -242,7 +262,9 @@ export function padStep(state, snap, ctx, tune = STICK_TUNE.normal) {
   for (const [s, code] of Object.entries(state.held)) if (pressed.includes(s)) held[s] = code;
   for (const s of pressed) {
     if (s in held || suppress.includes(s)) continue;
-    held[s] = map[mapKeyOf(s)] ?? null; // 매핑이 없는 버튼도 뗄 때까지는 자리를 잡아 둔다
+    const code = map[mapKeyOf(s)] ?? null; // 매핑이 없는 버튼도 뗄 때까지는 자리를 잡아 둔다
+    // 누를 때 정한 코드는 뗄 때까지 그대로다(누르는 사이 운동이 바뀌어도 같은 코드로 뗀다)
+    held[s] = ctx === PAD_CTX.gym && code ? padPracticeCode(code, practice) : code;
   }
   const events = diff(state.held, held);
   if (ctx === PAD_CTX.world) {

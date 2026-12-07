@@ -12,17 +12,15 @@ import { timeScaleLabel } from '../core/timescale.js';
 import { limits, TUNE as STAMINA } from '../core/stamina.js';
 import { formScore, hasFormScore } from '../core/beat.js';
 import { BEAT_EXERCISES, BEAT_TUNE } from '../data/beats.js';
-import { FIRST_WOD_ID } from '../data/wods.js';
 import { EXERCISE_IDS, exBoardOf, exNameOf, isMeterEx } from '../data/exercises.js';
 import {
   exerciseTip,
-  firstWodTip,
   modeHelpOf,
   modeLabelOf,
   resultScaleText,
   scaleLineOf,
 } from './box-hint-model.js';
-import { cueOf, narrowOf, reasonOf, staminaText } from './workout-ux-model.js';
+import { cueOf, narrowOf, reasonOf, restAdviceOf, staminaText } from './workout-ux-model.js';
 
 // 조작은 S 하나다(STEP 21-4). 예전 저장의 일지에 남은 A, B, C, C2 는 이름만 읽고 그리지 않는다.
 export const MODE_LABEL = {
@@ -35,9 +33,9 @@ export function wodDesc(def) {
     .map((m) => `${exNameOf(m.ex)} ${m.target}${isMeterEx(m.ex) ? 'm' : ''}`)
     .join(', ');
   if (def.type === 'fortime') {
-    return `${def.rounds}라운드 포 타임 (${Math.round(def.timeCapSec / 60)}분 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
+    return `${def.rounds}라운드 포 타임(빨리 끝내기, ${Math.round(def.timeCapSec / 60)}분 제한): ${moves} 를 한 라운드로 가장 빨리 끝낸다`;
   }
-  return `${Math.round(def.timeCapSec / 60)}분 AMRAP: ${moves} 를 한 라운드로 돈다`;
+  return `${Math.round(def.timeCapSec / 60)}분 AMRAP(시간 안에 최대한 많이): ${moves} 를 한 라운드로 돈다`;
 }
 
 // 박스 벽 화이트보드 5줄(제목, WOD 이름, 운동 3줄). 정의에서 만든다.
@@ -98,14 +96,8 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
   const beat = usesBeatHud(w);
   const showRhythm = beat;
   const scale = wodTimeScale(w); // 연습과 자유 모드는 1
-  // 첫 WOD 가 도는 동안은 지금 운동의 조작 안내가 도움말 자리에 나온다(STEP 21-3).
-  // 새 운동(STEP 25)은 판이 돌거나 연습하는 동안 늘 그 운동의 안내가 나온다.
-  const tip =
-    w.phase === 'run' && !w.practice && w.def.id === FIRST_WOD_ID
-      ? firstWodTip(w.ex, w.mode, mode)
-      : w.phase === 'run' || w.practice
-        ? exerciseTip(w.ex, w.mode, mode)
-        : undefined;
+  // 판이 돌거나 연습하는 동안은 지금 운동의 한 줄 안내가 도움말 자리에 나온다(STEP 21-3 첫 WOD, 25 새 운동, 25-1 여섯 운동 모두).
+  const tip = w.phase === 'run' || w.practice ? exerciseTip(w.ex, w.mode, mode) : undefined;
   let rhythm = null;
   if (beat) {
     // 조작 S: 같은 막대에 좋음 구간(바깥)과 완벽 구간(안)을 그린다. 일찍 눌러 멈춘 동안은 wait.
@@ -132,6 +124,9 @@ export function hudModel(w, totals = null, mode = 'keyboard') {
     // STEP 23: 지금 눌러야 할 것(cue)과 구간이 좁아진 까닭(narrow). 판이 돌거나 연습 중일 때만 말한다(시작 화면에서는 안 한다).
     const playing = w.phase === 'run' || !!w.practice;
     rhythm.cue = playing ? cueOf(rhythm, mode) : { text: '', tone: 'none' };
+    // STEP 25-1: 월볼 노렙이 이어지면 쉬는 동안 막대 안내 대신 쉬라는 안내를 남긴다(동작 중에는 후속 박 안내가 먼저다)
+    rhythm.rest = playing ? restAdviceOf(w) : null;
+    if (rhythm.rest && rhythm.state !== 'act') rhythm.cue = { text: rhythm.rest.text, tone: rhythm.rest.tone };
     rhythm.narrow = playing ? narrowOf(w.ex, limits(w.st), effLoadOf(w)) : null;
   }
   return {
@@ -203,7 +198,9 @@ export function noteText(kind) {
 }
 
 // 판정 이유 한 줄(STEP 23). last 는 코어의 b.last. kind 가 사건과 다르면(오래된 값) 말하지 않는다.
-export function noteReason(kind, last) {
+// resting: 노렙 뒤 쉬는 중이면 true. 쉬느라 막대가 그냥 찬 것(놓침)은 탓하지 않는다(STEP 25-1)
+export function noteReason(kind, last, resting = false) {
+  if (resting && kind === 'miss' && last?.where === 'bar') return '';
   return last && last.kind === kind ? reasonOf(last) : '';
 }
 

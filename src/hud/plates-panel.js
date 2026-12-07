@@ -41,7 +41,7 @@ export function createPlatesPanel({
   set,
   active,
   goals = () => [],
-  exWeight = () => null, // 바벨이 아닌 운동의 무게 글(월볼 공). 없으면 바벨 무게를 보인다
+  exWeight = () => null, // 바벨이 아닌 운동의 무게 자리 글(월볼 공, 맨몸, 기구). null 이면 바벨 무게를 보인다
   hud = $('hud'),
   root = $('plates'),
 }) {
@@ -173,6 +173,7 @@ export function createPlatesPanel({
         b.dataset.on = String(o.active);
         b.disabled = o.disabled;
         b.setAttribute('aria-label', o.aria);
+        if (o.hint) b.title = o.hint;
         row.append(b);
       }
       return row;

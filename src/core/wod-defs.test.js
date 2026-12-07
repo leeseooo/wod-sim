@@ -217,10 +217,13 @@ describe('HUD 모델', () => {
   });
 
   it('시작 화면 설명이 정의에서 만들어진다', () => {
+    // STEP 25-1: AMRAP 과 포 타임에 쉬운 말 풀이를 붙였다(의도된 변경)
     expect(wodDesc(WODS.amrap12)).toBe(
-      '12분 AMRAP: 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다',
+      '12분 AMRAP(시간 안에 최대한 많이): 데드리프트 10, 버피 10, 로잉 200m 를 한 라운드로 돈다',
     );
-    expect(wodDesc(WODS.fortime3)).toContain('3라운드 포 타임');
+    expect(wodDesc(WODS.fortime3)).toBe(
+      '3라운드 포 타임(빨리 끝내기, 10분 제한): 데드리프트 5, 버피 5, 로잉 100m 를 한 라운드로 가장 빨리 끝낸다',
+    );
     expect(hudModel(createWod({ wodId: 'intro5' })).wodName).toBe('입문 5분 AMRAP');
   });
 

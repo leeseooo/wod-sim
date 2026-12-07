@@ -102,5 +102,17 @@ if (tired.exact.wbNoReps !== 0) fail(`지친 mix2 에서 정확 봇 월볼 노�
 if (!(tired.late.wbNoReps > 0)) fail('지친 mix2 에서 늦음 봇 월볼 노렙이 없다(노렙 길이 죽었다)');
 if (tired.mash.points !== 0) fail(`지친 mix2 에서 연타가 ${tired.mash.points} 점`);
 
+// STEP 25-1: 노렙이 이어지면 HUD 가 「손을 떼고 쉬어요」 를 띄운다(core/norep-rest.js). 그 안내를 따르면 다시 되는지 본다.
+// 판정과 힘은 그대로다. 쉬어서 풀린 피로만으로 진행되어야 한다.
+const rested = wodTable('지친 채로(피로 0.9) mix2, 노렙이 이어지면 안내대로 쉰다, 시드 1~5 평균', { fatigue: 0.9, heedRest: true });
+const WB_TOTAL = 12; // mix2 월볼 6 x 2라운드
+if (!(rested.late.wallball >= WB_TOTAL)) fail(`쉬어도 지친 늦음 봇이 월볼을 다 못 한다(${rested.late.wallball}/${WB_TOTAL})`);
+if (!(rested.late.points > tired.late.points)) fail('쉬라는 안내를 따라도 지친 늦음 봇 점수가 늘지 않는다');
+for (const kind of ['exact', 'human', 'late', 'random']) {
+  if (rested[kind].points + 1e-9 < tired[kind].points) fail(`쉬라는 안내를 따르면 ${kind} 점수가 준다`);
+  if (rested[kind].wbNoReps > tired[kind].wbNoReps + 1e-9) fail(`쉬라는 안내를 따르면 ${kind} 월볼 노렙이 는다`);
+}
+if (rested.mash.points !== 0) fail(`쉬는 안내를 따른 mix2 에서 연타가 ${rested.mash.points} 점`);
+
 console.log(ok ? '\n새 운동 기준 통과' : '\n새 운동 기준 미달');
 process.exit(ok ? 0 : 1);

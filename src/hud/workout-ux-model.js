@@ -2,7 +2,9 @@
 // 처음 보는 사람이 설명 없이 「지금 무엇을 눌러야 하나」와 「방금 왜 그 판정이었나」를 알게 하는 글만 만든다.
 // 판정과 점수는 코어(core/beat.js)가 정한다. 여기서는 읽기만 한다.
 import { windowFactors } from '../core/beat.js';
+import { NO_REP_REST, restLeftOf } from '../core/norep-rest.js';
 import { keyLabel, withReul } from '../core/hints.js';
+import { isBarbellEx, WALLBALL_LB } from '../data/exercises.js';
 
 // 안내에 쓰는 박 키 이름. 키보드는 기존 안내 문구처럼 「스페이스」, 패드는 그 장면의 버튼 이름(A).
 export function pressName(mode = 'keyboard') {
@@ -66,14 +68,25 @@ export function reasonOf(last) {
   }
 }
 
-// 노렙이 난 까닭 한 줄(STEP 25). 크로스핏을 몰라도 무엇이 모자랐는지 알게 한다.
+// 노렙이 난 까닭과 다음 행동 한 줄(STEP 25, 25-1). 크로스핏을 몰라도 무엇이 모자랐고 어떻게 하면 되는지 알게 한다.
 // 조작 S 에서 노렙이 나는 운동은 월볼(공이 표적에 못 닿음)과 스러스터(머리 위에서 버티기 전에 놓음)뿐이다.
+// 월볼 노렙은 지쳤을 때만 난다. 그래서 박을 맞추라는 말을 하고, 이어지면 쉬는 시간을 정해 준다(core/norep-rest.js).
 const NO_REP_WHY = {
-  wallball: '공이 표적까지 못 갔어요. 지치면 박을 더 정확히',
-  thruster: '머리 위에서 팔을 다 펴고 버텨야 해요',
+  wallball: '노렙(1회로 안 셈): 지쳐서 공이 표적에 못 닿았어요. 박을 가운데에 맞추거나 잠깐 쉬어요',
+  thruster: '노렙(1회로 안 셈): 머리 위에서 팔을 다 펴고 버텨야 해요',
 };
-export function noRepReasonOf(ex) {
+export function noRepReasonOf(ex, streak = 1) {
+  if (ex === NO_REP_REST.ex && streak >= NO_REP_REST.streak)
+    return `노렙 ${streak}번 연속. 손을 떼고 ${NO_REP_REST.sec}초 쉬면 힘이 돌아와요`;
   return NO_REP_WHY[ex] ?? '';
+}
+
+// 월볼 노렙이 이어진 뒤 쉬는 동안의 안내. w 는 wod 상태. 쉴 때가 아니면 null. left 는 남은 초(올림).
+export function restAdviceOf(w) {
+  const rest = restLeftOf(w);
+  if (rest <= 0) return null;
+  const left = Math.ceil(rest - 1e-9);
+  return { left, text: `손을 떼고 쉬어요. 힘이 돌아오는 중 ${left}초`, tone: 'rest' };
 }
 
 // 구간이 좁아진 까닭. 10% 보다 덜 좁으면 말하지 않는다. lim 은 stamina.limits, loadRel 은 선수가 느끼는 중량.
@@ -112,4 +125,13 @@ export function abortText(action, mode = 'keyboard') {
   if (action === 'restart') return `${r} 한 번 더 누르면 이 판을 포기하고 처음부터 해요`;
   if (action === 'leave') return `도는 중에는 나갈 수 없어요. ${r} 두 번 누르면 이 판을 포기해요`;
   return '';
+}
+
+// 와드 중 무게 자리 글(STEP 25-1). 바벨 운동이면 null(바벨 무게를 그대로 보인다).
+// 바벨을 안 쓰는 운동에 「바벨 135 lb」 가 남지 않게 그 운동이 쓰는 것을 적는다.
+const GEAR_TEXT = { burpee: '맨몸 운동', rowing: '로잉 기구', skierg: '스키에르그 기구' };
+export function exWeightText(ex, sex = 'male') {
+  if (isBarbellEx(ex)) return null;
+  if (ex === 'wallball') return `월볼 공 ${WALLBALL_LB[sex] ?? WALLBALL_LB.male} lb`;
+  return GEAR_TEXT[ex] ?? '';
 }

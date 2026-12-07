@@ -183,6 +183,8 @@ export function createWod({
     skiMeters: 0, // 스키에르그로 간 거리(m)
     noReps: { deadlift: 0, burpee: 0, wallball: 0, thruster: 0 },
     noRepCount: 0,
+    noRepStreak: 0, // 지금 운동에서 렙 없이 이어진 노렙 수(렙이 나거나 운동이 바뀌면 0). HUD 가 쉬라는 안내에 쓴다(STEP 25-1)
+    noRepAt: -1, // 마지막 노렙이 난 판 시각(초, 게임 시간). 없으면 -1
     call: null, // 옆 사람이 외치는 소리: { id, kind: 'rep'|'last'|'noRep'|'meter', ex, n, target }(HUD 와 소리가 읽는다)
     callSeq: 0,
     strokes: 0,
@@ -221,6 +223,8 @@ function syncLoad(w) {
 
 function enterExercise(w, ex) {
   w.ex = ex;
+  w.noRepStreak = 0;
+  w.noRepAt = -1;
   freshCore(w, ex);
   renewCommand(w);
 }
@@ -345,6 +349,12 @@ function addScore(w, n) {
 
 const ROW_CALL_M = 50; // 거리 운동은 이 거리마다 외쳐 준다
 
+// 노렙이 이어진 수와 시각(쉬라는 안내가 읽는다). 렙이 나면 handleEvents, callPractice 가 0 으로 돌린다
+function markNoRep(w) {
+  w.noRepStreak += 1;
+  w.noRepAt = w.clock.t;
+}
+
 function callOut(w, kind, ex, n, target) {
   w.callSeq += 1;
   w.call = { id: w.callSeq, kind, ex, n, target };
@@ -370,11 +380,13 @@ function handleEvents(w, events) {
       addScore(w, wt);
       addFatigue(w.st, key, relOf(), wt);
       logEvent(w, 'rep', { ex });
+      w.noRepStreak = 0;
       if (n >= plan.phys) finished = true;
       callOut(w, finished ? 'last' : 'rep', ex, Math.min(targetOf(w, ex), (n - 1) * plan.k + wt), targetOf(w, ex));
     } else if (e === 'noRep') {
       w.noReps[ex] += 1;
       w.noRepCount += 1;
+      markNoRep(w);
       addFatigue(w.st, key, relOf(), weight); // 실패한 시도도 힘은 쓴다
       logEvent(w, 'noRep', { ex });
       callOut(w, 'noRep', ex, Math.min(targetOf(w, ex), currentCore(w).reps * plan.k), targetOf(w, ex));
@@ -441,8 +453,10 @@ function callPractice(w, events) {
   for (const e of events) {
     if (e === 'rep') {
       const last = core.reps >= targetOf(w, ex);
+      w.noRepStreak = 0;
       callOut(w, last ? 'last' : 'rep', ex, core.reps, targetOf(w, ex));
     } else if (e === 'noRep') {
+      markNoRep(w);
       callOut(w, 'noRep', ex, core.reps, targetOf(w, ex));
     }
   }
@@ -464,6 +478,9 @@ function stepFree(w, raw, dt) {
   if (w.clock.done) {
     // 연습과 자유 모드는 끝이 없다. 시간 제한에 닿으면 시계만 처음으로 돌린다(멈춰 버리지 않게).
     w.clock = createClock(w.def.timeCapSec);
+    // 쉬라는 안내는 옛 시계의 시각을 잰다. 시계가 처음으로 돌면 지난 노렙도 잊는다(STEP 25-1)
+    w.noRepStreak = 0;
+    w.noRepAt = -1;
     return [];
   }
   const lim = { ...staminaLimits(createStamina()), level: 0 };

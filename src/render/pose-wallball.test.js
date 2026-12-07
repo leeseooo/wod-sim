@@ -186,7 +186,8 @@ const FPS = 60;
 const JERK_LIMIT = 0.03;
 
 // 플레이어처럼: 던지기 전까지(flight 가 될 때까지) 누르고, ready 가 될 때까지 뗀다
-function simulate(sex, { seconds = 15, fatigue = 0, limits = null } = {}) {
+// pressInCatch 가 있으면 받는 중(catch)에 그 진행도가 되자마자 다시 누른다(받으면서 앉기)
+function simulate(sex, { seconds = 15, fatigue = 0, limits = null, pressInCatch = null } = {}) {
   const S = setup(sex);
   const core = createWallball();
   const frames = [];
@@ -194,11 +195,15 @@ function simulate(sex, { seconds = 15, fatigue = 0, limits = null } = {}) {
   const dt = 1 / FPS;
   const n = Math.round(seconds * FPS);
   const seen = new Set();
+  let cuts = 0; // 받는 중에 눌러 바로 앉기로 넘어간 수
   for (let i = 0; i < n; i += 1) {
     if (core.phase === 'flight') holding = false;
     else if (core.phase === 'ready') holding = true;
+    else if (core.phase === 'catch' && pressInCatch !== null && core.progress >= pressInCatch) holding = true;
     const input = { press: holding, limits: limits ?? limitsAt(fatigue, 0) };
+    const before = core.phase;
     stepWallball(core, input, dt);
+    if (before === 'catch' && core.phase === 'squat') cuts += 1;
     seen.add(core.phase);
     const ball = S.ball(
       { ...core },
@@ -208,7 +213,7 @@ function simulate(sex, { seconds = 15, fatigue = 0, limits = null } = {}) {
     for (const name of TRACKED) row[name] = S.at(name);
     frames.push(row);
   }
-  return { frames, seen, core };
+  return { frames, seen, core, cuts };
 }
 
 function worstJerk(frames) {
@@ -238,11 +243,17 @@ describe.each(SEXES)('월볼 이어짐 (%s)', (sex) => {
     ['기본', {}],
     ['피로 0.8', { fatigue: 0.8 }],
     ['노렙', { limits: lowReachLimits(), fatigue: 0.5 }],
+    // STEP 25-1: 받는 중에 누르면 받는 자세에서 앉는 자세로 한 프레임에 넘어가던 튐(재현과 회귀)
+    ['받자마자 누름', { pressInCatch: 0 }],
+    ['받는 중간에 누름', { pressInCatch: 0.4 }],
+    ['받는 끝에 누름', { pressInCatch: 0.8 }],
+    ['지쳐서 받는 중간에 누름', { pressInCatch: 0.4, fatigue: 0.8 }],
   ];
   for (const [label, opts] of cases) {
     it(`${label}: 모든 점의 3차 차분이 ${JERK_LIMIT} m 아래`, () => {
-      const { frames, seen, core } = simulate(sex, opts);
+      const { frames, seen, core, cuts } = simulate(sex, opts);
       for (const ph of ['squat', 'drive', 'flight', 'fall', 'catch']) expect(seen.has(ph)).toBe(true);
+      if (opts.pressInCatch !== undefined) expect(cuts, `${label} 받는 중 누름이 실제로 났다`).toBeGreaterThan(2);
       if (label === '노렙') expect(core.noReps).toBeGreaterThan(0);
       else expect(core.reps).toBeGreaterThanOrEqual(4);
       const w = worstJerk(frames);

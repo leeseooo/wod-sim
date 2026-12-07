@@ -329,6 +329,9 @@ describe('무게 목표 세 선택지', () => {
     expect(v.goals[0].options.map((o) => o.text)).toEqual(["Rx'd 225", 'Scaled 155', '추천 190']);
     // 처음은 135 lb 라 어느 것에도 불이 안 켜진다
     expect(v.goals[0].options.some((o) => o.active)).toBe(false);
+    // STEP 25-1: 칩 글자는 그대로, 쉬운 말 풀이는 따로 넘긴다(마우스를 올리면 보인다)
+    expect(v.goals[0].options.map((o) => o.hint)).toEqual(goals[0].options.map((o) => o.hint));
+    expect(v.goals[0].options.every((o) => o.hint.length > 0)).toBe(true);
   });
 
   it('선택지를 누르면 그 무게로 원판이 채워지고 정렬되어 있다', () => {

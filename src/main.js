@@ -79,7 +79,6 @@ import { loadTownData } from './world/real/load.js';
 import { installTownData } from './world/real/town-place.js';
 import { applyBurpee } from './render/pose-burpee.js';
 import { applyRowing } from './render/pose-rowing.js';
-import { WALLBALL_LB } from './data/exercises.js';
 import { applySki, SKI_Z } from './render/pose-ski.js';
 import { applyThruster } from './render/pose-thruster.js';
 import { bodyAt as skiBodyAt } from './core/ski.js';
@@ -135,7 +134,7 @@ import { rewardMulOf } from './core/timescale.js';
 import { stickTuneOf } from './core/gamepad.js';
 import { getHintDevice, getHintMode, setHintDevice, setHintPref } from './hud/hint-mode.js';
 import { ABORT_CONFIRM_SEC, createAbortGuard } from './hud/abort-guard.js';
-import { abortText } from './hud/workout-ux-model.js';
+import { abortText, exWeightText } from './hud/workout-ux-model.js';
 import { createEmitGuard, createMouseGate } from './core/hints.js';
 import {
   appendLift,
@@ -425,8 +424,7 @@ const platesUi = createPlatesPanel({
   get: () => game.barbell,
   set: setBarbell,
   goals: () => goalOptions({ sex: game.profile.sex, st: wod.st, history: game.lifts }),
-  exWeight: () =>
-    wod.ex === 'wallball' ? `월볼 ${WALLBALL_LB[game.profile.sex] ?? WALLBALL_LB.male} lb` : null,
+  exWeight: () => exWeightText(wod.ex, game.profile.sex),
   active: () => game.scene === SCENE_GYM && wod.phase === 'ready' && !wod.practice && !wod.free,
 });
 
@@ -1327,7 +1325,8 @@ function requestLeave() {
 }
 
 // 연습: 옆 패널(또는 1, 2, 3 키)로 운동 하나를 점수 없이 해 본다. WOD 도중에는 안 된다.
-// 4 5 6 7 은 시작 화면의 원판 목표 키라서 STEP 25 새 운동은 8 9 0 이다
+// 4 5 6 7 은 시작 화면의 원판 목표 키라서 STEP 25 새 운동은 8 9 0 이다.
+// 패드는 버튼이 모자라 같은 버튼을 한 번 더 누르면 짝 운동이다(core/gamepad.js 의 PRACTICE_PAIRS)
 const PRACTICE_KEY = {
   Digit1: 'deadlift',
   Digit2: 'burpee',
@@ -1336,6 +1335,7 @@ const PRACTICE_KEY = {
   Digit9: 'wallball',
   Digit0: 'thruster',
 };
+const practiceCodeOf = (ex) => Object.keys(PRACTICE_KEY).find((k) => PRACTICE_KEY[k] === ex) ?? null;
 function practice(ex) {
   if (!startPractice(wod, ex)) return;
   game.swallow = game.pull; // 누르고 있던 스페이스는 새 운동의 첫 입력이 아니다
@@ -1474,6 +1474,8 @@ const gamepad = createGamepadBridge({
   getTune: () => stickTuneOf(deadzoneOf(game.settings)),
   // 패드 버튼이 새로 눌리면(매핑이 없는 버튼도) 안내 글자를 패드 표기로
   onActivity: () => setHintDevice('pad'),
+  // 연습 중인 운동의 키 코드. 같은 패드 버튼을 또 누르면 짝 운동으로 바뀐다(STEP 25-1)
+  getPractice: () => (wod.practice ? practiceCodeOf(wod.ex) : null),
   // 진짜 키처럼 body 에서 올려 보낸다(window 에 바로 쏘면 캡처 단계 메뉴가 먼저 못 가로챈다)
   emit: ({ type, code, repeat }) =>
     emitGuard.run(() =>
@@ -1657,6 +1659,7 @@ if (DEV) {
             (wod.phase === 'run' && wod.ex === 'skierg' && !wod.trans ? wod.ski.distance : 0),
         ),
         noRep: wod.noRepCount,
+        noRepStreak: wod.noRepStreak ?? 0, // STEP 25-1: 렙 없이 이어진 노렙 수(쉬라는 안내의 기준)
         W: wod.st.W,
         depleted: wod.st.depleted,
         cmd: { ...wod.cmd, stats: { ...wod.cmd.stats }, totals: cmdTotals(wod) },
@@ -1710,10 +1713,12 @@ if (DEV) {
     practice,
     // 봇이 sec 초 동안 대신 눌러 준다(kind: pace | spam | rush | early). 스크린샷용
     // 조작 S 봇으로 옮긴다(pace, rush 는 exact, early 는 human, spam 은 mash). 막대를 보고 스페이스를 톡 누른다.
+    // STEP 25-1: 조작 S 봇 이름(exact, human, late, random, mash)을 그대로 넘겨도 된다. 옛 이름의 뜻은 그대로다.
     botAdvance: async (kind, sec) => {
       const beat = await import('./sim/beat-bots.js');
-      const beatKind =
-        { pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact';
+      const beatKind = beat.BEAT_BOT_KINDS.includes(kind)
+        ? kind
+        : ({ pace: 'exact', rush: 'exact', early: 'human', spam: 'mash' }[kind] ?? 'exact');
       if (!game.bot || game.bot.kind !== beatKind)
         game.bot = beat.createBeatBot(beatKind, { seed: 1 });
       for (const dt of splitDt(sec)) stepOnce(game.bot.think(wod), dt);
@@ -1800,6 +1805,14 @@ if (DEV) {
     // 피로 자세 확인용(개발): 연습에서도 피로 수준(0..1)을 정한다. 코어 규칙은 거치지 않고 그리는 쪽만 바뀐다.
     setFatigue: (level) => {
       wod.lim = { ...(wod.lim ?? {}), level };
+      draw();
+    },
+    // 부위 피로 확인용(개발, STEP 25-1): 모든 부위 피로를 level(0..1)로 둔다. 봇 비교의 fatigue 옵션과 같은 상태라
+    // 지친 월볼의 노렙과 쉬라는 안내를 실제 화면에서 찍을 수 있다. 저장에는 남지 않는다.
+    // WOD 판(run)에서만 효과가 있다. 연습은 늘 새 체력으로 돈다(core/wod.js 의 stepFree).
+    setPartFatigue: (level) => {
+      const v = Math.min(1, Math.max(0, Number(level) || 0));
+      for (const p of Object.keys(wod.st.fatigue)) wod.st.fatigue[p] = v;
       draw();
     },
     // 바벨 원판(보여주기용): 지금 구성을 읽고 바꾼다

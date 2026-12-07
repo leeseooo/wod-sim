@@ -90,7 +90,7 @@ async function playOut(page) {
   assert.equal(await hook(page, () => window.__wodSim.helpOpen()), true, '월드에서 H 로 열린다');
   assert.ok(await page.locator('.hp').isVisible(), '창이 보인다');
   const sections = await page.locator('.hp-sec-title').allInnerTexts();
-  assert.deepEqual(sections, ['동네 걷기', '박스 안 운동', '하루와 일주일', '설정', '컨트롤러']);
+  assert.deepEqual(sections, ['동네 걷기', '박스 안 운동', '운동 6가지', '낱말 뜻', '하루와 일주일', '설정', '컨트롤러']);
   await page.screenshot({ path: SHOT('help') });
   await page.keyboard.press('h');
   assert.equal(await hook(page, () => window.__wodSim.helpOpen()), false, 'H 로 닫힌다');

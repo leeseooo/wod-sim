@@ -52,6 +52,9 @@ export function createWallball() {
     apex: 0,
     hit: false,
     lastMiss: null, // 'short'(표적에 못 닿음) | null
+    // 받기(catch)를 다 못 하고 앉기로 넘어갔을 때 받는 동작이 어디까지 갔는지(0..1). 판정과 시간에는 안 쓰고
+    // 그림만 쓴다: 남은 받는 동작을 앉기 위에 겹쳐 끝까지 이어 그린다(STEP 25-1). 1 이면 다 받은 것이다
+    catchP: 1,
     power: TUNE.power.ready,
     enteredPhase: null,
   };
@@ -93,11 +96,14 @@ export function stepWallball(s, input, dt) {
   const damp = Math.sqrt(Math.min(1, lim.powerCap / TUNE.power.drive));
 
   if (s.needRelease && !press) s.needRelease = false;
+  // 받다 만 동작은 받기와 같은 빠르기로 마저 끝난다(그림 전용)
+  if (s.phase !== 'catch' && s.catchP < 1) s.catchP = Math.min(1, s.catchP + dt / TUNE.catchSec);
 
   if (s.phase === 'ready' || s.phase === 'catch') {
     if (s.phase === 'catch') s.progress = Math.min(1, s.progress + dt / TUNE.catchSec);
     // 받는 중에도 누르면 그대로 다음 스쿼트로 이어진다(받으면서 앉기)
     if (press && !s.needRelease) {
+      s.catchP = s.phase === 'catch' ? s.progress : 1;
       enter(s, 'squat', events);
     } else if (s.phase === 'catch' && s.progress >= 1) {
       enter(s, 'ready', events);

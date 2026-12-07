@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createWod, startPractice, startWod, stepWod } from '../core/wod.js';
 import { getWod } from '../data/wods.js';
 import { limitsAt } from '../core/stamina.js';
-import { exerciseTip, firstWodTip } from './box-hint-model.js';
+import { exerciseTip } from './box-hint-model.js';
 import { boardLinesOf, callText, EX_LABEL, hudModel, wodDesc } from './model.js';
 import { narrowOf, noRepReasonOf } from './workout-ux-model.js';
 
@@ -50,14 +50,15 @@ describe('새 운동 HUD: 안내와 까닭', () => {
     expect(hudModel(w).help).toBe(exerciseTip(w.ex, 'S'));
   });
 
-  it('기존 운동의 안내는 그대로다(새 안내가 끼어들지 않는다)', () => {
+  // STEP 25-1: 기존 세 운동도 같은 자리에 같은 모양의 안내가 나온다(의도된 변경. 전에는 새 운동만)
+  it('기존 운동도 같은 모양의 안내가 나온다', () => {
     for (const ex of ['deadlift', 'burpee', 'rowing']) {
-      expect(exerciseTip(ex, 'S')).toBeUndefined();
       const w = createWod();
       startPractice(w, ex);
-      expect(hudModel(w).helpTip).toBe(false);
+      const m = hudModel(w);
+      expect(m.helpTip).toBe(true);
+      expect(m.help).toBe(exerciseTip(ex, 'S'));
     }
-    expect(firstWodTip('wallball', 'S')).toBeUndefined();
   });
 
   it('패드 표기에서는 키 이름이 버튼으로 바뀐다', () => {

@@ -15,6 +15,12 @@ import { TUNE as STAMINA_TUNE, fatigueLevel } from './stamina.js';
 
 export const KINDS = Object.freeze(['rx', 'scaled', 'recommend']);
 export const KIND_LABELS = Object.freeze({ rx: "Rx'd", scaled: 'Scaled', recommend: '추천' });
+// 크로스핏을 몰라도 알게 붙이는 쉬운 말 풀이(STEP 25-1). 칩 글자는 그대로 두고 풀이는 마우스를 올리면 보인다.
+export const KIND_HINTS = Object.freeze({
+  rx: '정식 무게(대회에서 정한 그대로)',
+  scaled: '가볍게 줄인 무게',
+  recommend: '지금 내 힘에 맞춘 무게',
+});
 export const HISTORY_KEY = 'wod-sim.liftHistory';
 
 const ROUND_LB = 5;
@@ -64,6 +70,7 @@ export function goalOptions({ sex, st = null, history = [], exercises = barbellE
       options: KINDS.map((kind) => ({
         kind,
         label: KIND_LABELS[kind],
+        hint: KIND_HINTS[kind],
         lb:
           kind === 'recommend'
             ? recommendLb({ exId: id, sex, st, history })

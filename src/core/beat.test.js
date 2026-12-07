@@ -22,11 +22,13 @@ const FRESH = limits(createStamina());
 
 function makeCore(ex, loadRel = 0.5) {
   if (ex === 'deadlift') return createDeadlift({ loadRel });
+  if (ex === 'thruster') return createThruster({ loadRel });
   if (ex === 'burpee') return createBurpee();
   return createRowing({ targetM: 5000 });
 }
 function stepCoreOf(ex, c, out) {
   if (ex === 'deadlift') return stepDeadlift(c, { pull: out.signal, limits: out.limits }, DT);
+  if (ex === 'thruster') return stepThruster(c, { press: out.signal, limits: out.limits }, DT);
   if (ex === 'burpee') return stepBurpee(c, { press: out.signal, limits: out.limits }, DT);
   return stepRowing(c, { pull: out.signal, limits: out.limits }, DT);
 }
@@ -310,6 +312,26 @@ describe('beat: 시간 제한이 노렙을 만들지 않는다', () => {
     expect(seen).not.toContain('noRep');
     expect(c.reps).toBe(1);
   });
+
+  // STEP 25-1: 데드리프트도 바닥나면 들어 올리기만 8 초를 넘긴다(lv 0.6, sn 0.3, 바닥남에서 약 8.7 초).
+  // 락아웃 전에 놓으면 렙이 말없이 사라지므로, 들어 올리는 중에도 시간 제한으로 놓지 않는다.
+  it('데드리프트가 들어 올리는 중 8 초가 되어도 놓지 않는다', () => {
+    const c = createDeadlift({ loadRel: 0.5 });
+    c.phase = 'lift';
+    c.progress = 0.5;
+    const { b } = actingAtLimit('deadlift', c, 'lift');
+    const out = stepBeat(b, 'deadlift', c, false, FRESH, DT, { loadRel: 0.5 });
+    expect(out.signal).toBe(true);
+  });
+
+  // 가장 나쁜 경우(모두 지침, 숨 바닥, 가장 무거움)에도 박을 맞게 치면 렙이 끝까지 된다. 1 렙이 8 초를 크게 넘긴다.
+  for (const ex of ['deadlift', 'thruster']) {
+    it(`${ex}: 극한 피로와 최대 중량에서도 박만 맞으면 렙이 사라지지 않는다`, () => {
+      const { c, noReps } = drive(ex, { pressAt: 0.72, sec: 40, loadRel: 1, lim: limitsAt(1, 1, true) });
+      expect(noReps).toBe(0);
+      expect(c.reps).toBeGreaterThanOrEqual(1);
+    });
+  }
 
   it('월볼이 앉는 중 8 초가 되어도 놓지 않는다(던지기 전에 놓으면 렙이 사라진다)', () => {
     const c = createWallball();

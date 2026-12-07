@@ -26,7 +26,8 @@ const ACTION_HARD_CAP_SEC = 60; // 놓으면 노렙이 나는 자리에서도 �
 // 지금 놓으면 코어가 노렙으로 세는 자리인가. S 는 노렙이 없어야 하므로 이런 자리에서는 시간 제한으로 놓지 않는다.
 // (많이 지쳐서 아주 느리게 올라가는 동작이 8 초를 넘기면, 락아웃 직전에 놓여 노렙이 되던 문제를 막는다)
 function releaseMakesNoRep(unit, c) {
-  if (unit === 'lift') return c.phase === 'lockout';
+  // 데드리프트는 들어 올리는 중에 놓아도 렙이 사라진다(바닥나면 들기만 8 초를 넘긴다, STEP 25-1). 60 초 상한은 그대로
+  if (unit === 'lift') return c.phase === 'lift' || c.phase === 'lockout';
   if (unit === 'down') return c.phase === 'chest' && c.progress < 1;
   if (unit === 'jump') return c.phase === 'jump' && !c.landing;
   // 스러스터는 미는 중에 놓아도 렙이 사라진다. 바닥나면 밀기만 8 초를 넘길 수 있어 밀기도 붙든다(60 초 상한은 그대로)

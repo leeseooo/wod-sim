@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWod, startPractice, startWod, stepWod } from '../core/wod.js';
 import { FIRST_WOD_ID } from '../data/wods.js';
-import { firstWodTip } from './box-hint-model.js';
+import { exerciseTip } from './box-hint-model.js';
 import {
   MODE_LABEL,
   callText,
@@ -243,7 +243,7 @@ describe('hud model: 시간 압축 배속', () => {
   });
 });
 
-describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
+describe('hud model: 운동 한 줄 안내(STEP 21-3, 25-1)', () => {
   const runFirst = (wodId = FIRST_WOD_ID) => {
     const w = createWod({ wodId });
     w.phase = 'run';
@@ -252,11 +252,11 @@ describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
 
   it('첫 WOD 가 도는 동안은 지금 운동의 안내가 도움말 자리에 나온다', () => {
     const m = hudModel(runFirst());
-    expect(m.help).toBe(firstWodTip('deadlift', 'S'));
+    expect(m.help).toBe(exerciseTip('deadlift', 'S'));
     expect(m.helpTip).toBe(true);
     const w = runFirst();
     w.ex = 'burpee';
-    expect(hudModel(w).help).toBe(firstWodTip('burpee', 'S'));
+    expect(hudModel(w).help).toBe(exerciseTip('burpee', 'S'));
   });
 
   it('시작 화면(ready)에서는 평소 도움말이다(안내 표시도 없다)', () => {
@@ -265,21 +265,30 @@ describe('hud model: 첫 WOD 조작 안내(STEP 21-3)', () => {
     expect(m.helpTip).toBe(false);
   });
 
-  it('다른 WOD 는 달라진 게 없다', () => {
-    const m = hudModel(runFirst('amrap12'));
-    expect(m.helpTip).toBe(false);
-    expect(m.help).toBe(hudModel(createWod()).help);
+  // STEP 25-1: 첫 WOD 가 아니어도, 연습 중에도 여섯 운동 모두 안내가 나온다(의도된 변경. 전에는 첫 WOD 와 새 운동만)
+  it('다른 WOD 가 도는 동안에도 지금 운동의 안내가 나온다', () => {
+    const w = runFirst('amrap12');
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      w.ex = ex;
+      const m = hudModel(w);
+      expect(m.helpTip).toBe(true);
+      expect(m.help).toBe(exerciseTip(ex, 'S'));
+    }
   });
 
-  it('연습 중에는 안내를 바꾸지 않는다', () => {
-    const w = createWod({ wodId: FIRST_WOD_ID });
-    startPractice(w, 'deadlift');
-    expect(hudModel(w).helpTip).toBe(false);
+  it('연습 중에도 그 운동의 안내가 나온다', () => {
+    for (const ex of ['deadlift', 'burpee', 'rowing']) {
+      const w = createWod({ wodId: FIRST_WOD_ID });
+      startPractice(w, ex);
+      const m = hudModel(w);
+      expect(m.helpTip).toBe(true);
+      expect(m.help).toBe(exerciseTip(ex, 'S'));
+    }
   });
 
   it('패드 표기를 따른다', () => {
     const m = hudModel(runFirst(), null, 'pad');
-    expect(m.help).toBe(firstWodTip('deadlift', 'S', 'pad'));
+    expect(m.help).toBe(exerciseTip('deadlift', 'S', 'pad'));
   });
 });
 
